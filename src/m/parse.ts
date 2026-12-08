@@ -32,6 +32,26 @@ const ID_RE = /[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*/uy;
 const HASH_RE = /#[\p{L}_][\p{L}\p{N}_]*/uy;
 const NUM_RE = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
 
+function decodeEscape(src: string, at: number): { text: string; end: number } {
+  // `at` points at '#', followed by '('.
+  const close = src.indexOf(')', at);
+  if (close < 0) throw new MSyntaxError('unterminated #( escape', at);
+  let text = '';
+  for (const raw of src.slice(at + 2, close).split(',')) {
+    const part = raw.trim();
+    if (part === 'lf') text += String.fromCharCode(10);
+    else if (part === 'cr') text += String.fromCharCode(13);
+    else if (part === 'tab') text += String.fromCharCode(9);
+    else if (part === '#') text += '#';
+    else if (/^[0-9a-fA-F]{4}$/.test(part) || /^[0-9a-fA-F]{8}$/.test(part)) {
+      const cp = parseInt(part, 16);
+      if (cp > 0x10ffff) throw new MSyntaxError(`invalid code point #(${part})`, at);
+      text += String.fromCodePoint(cp);
+    } else throw new MSyntaxError(`unsupported escape #(${part})`, at);
+  }
+  return { text, end: close + 1 };
+}
+
 function readQuoted(src: string, start: number): { value: string; end: number } {
   let out = '';
   let i = start + 1;
@@ -39,6 +59,12 @@ function readQuoted(src: string, start: number): { value: string; end: number } 
     if (src[i] === '"') {
       if (src[i + 1] === '"') { out += '"'; i += 2; continue; }
       return { value: out, end: i + 1 };
+    }
+    if (src[i] === '#' && src[i + 1] === '(') {
+      const esc = decodeEscape(src, i);
+      out += esc.text;
+      i = esc.end;
+      continue;
     }
     out += src[i++];
   }

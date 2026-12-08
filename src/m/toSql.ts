@@ -5,7 +5,19 @@ import { MSyntaxError, parseM, type MExpr } from './parse';
 export interface FileNeed { originalPath: string; fileName: string; encoding: number }
 
 export type LoadPlan =
-  | { ok: true; needs: FileNeed[]; sql(registered: Map<string, string>): string[] }
+  | {
+      ok: true;
+      needs: FileNeed[];
+      sql(registered: Map<string, string>): string[];
+      /**
+       * Present when the partition casts column types. One SELECT returning a row (`column`, `failed`)
+       * per typed column whose source text was non-empty but became NULL under TRY_CAST. Run after sql(),
+       * before cleanupSql().
+       */
+      castCheckSql?(registered: Map<string, string>): string;
+      /** Statements dropping the staging table that castCheckSql reads. */
+      cleanupSql?(): string[];
+    }
   | { ok: false; reason: string };
 
 class PlanError extends Error {}
@@ -33,7 +45,8 @@ const MODEL_TYPE_MAP: Record<DataType, string> = {
 };
 
 type Registered = Map<string, string>;
-interface Rel { kind: 'rel'; sql(reg: Registered): string; cols: string[] | null }
+/** `base` yields the relation before type casts; `casts` (column, DuckDB type) are applied on top of it. */
+interface Rel { kind: 'rel'; base(reg: Registered): string; casts: Array<[string, string]>; cols: string[] | null }
 interface Csv { kind: 'csv'; path: string; delim: string; quote: string; header: boolean }
 type Val = { kind: 'file'; path: string } | Csv | Rel;
 
@@ -109,10 +122,23 @@ class Planner {
     let quote = '"';
     for (const f of opts.fields) {
       if (f.name === 'Delimiter') delim = strOf(f.value, 'Delimiter');
-      else if (f.name === 'Encoding' && f.value.k === 'num') encoding = f.value.value;
-      else if (f.name === 'QuoteStyle' && f.value.k === 'id') quote = f.value.name === 'QuoteStyle.None' ? '' : '"';
+      else if (f.name === 'Columns') {
+        // Not enforced: columns are selected by header name, so a width mismatch fails loudly at run time.
+        if (f.value.k !== 'num') throw new PlanError('M Csv.Document option Columns must be a number');
+      } else if (f.name === 'Encoding') {
+        if (f.value.k === 'num') encoding = f.value.value;
+        else if (f.value.k === 'id' && f.value.name === 'TextEncoding.Utf8') encoding = 65001;
+        else if (f.value.k === 'id' && f.value.name === 'TextEncoding.Windows') encoding = 1252;
+        else throw new PlanError('M Csv.Document option Encoding');
+      } else if (f.name === 'QuoteStyle') {
+        if (f.value.k === 'id' && f.value.name === 'QuoteStyle.None') quote = '';
+        else if (f.value.k === 'id' && f.value.name === 'QuoteStyle.Csv') quote = '"';
+        else throw new PlanError('M Csv.Document option QuoteStyle');
+      } else throw new PlanError(`M Csv.Document option ${f.name}`);
     }
-    if (!this.needs.some((n) => n.originalPath === src.path)) {
+    const known = this.needs.find((n) => n.originalPath === src.path);
+    if (known && known.encoding !== encoding) throw new PlanError(`file ${src.path} is read with two different encodings`);
+    if (!known) {
       this.needs.push({ originalPath: src.path, fileName: src.path.split(/[\\/]/).pop() ?? src.path, encoding });
     }
     return { kind: 'csv', path: src.path, delim, quote, header: false };
@@ -124,7 +150,8 @@ class Planner {
     return {
       kind: 'rel',
       cols: null,
-      sql: (reg) => {
+      casts: [],
+      base: (reg) => {
         const name = reg.get(v.path);
         if (name === undefined) throw new Error(`File not registered: ${v.path}`);
         // null_padding keeps short rows (Power BI pads them with null) instead of failing.
@@ -144,9 +171,9 @@ class Planner {
       if (src.cols && !src.cols.includes(name)) throw new PlanError(`column ${name} not found in source`);
       casts.push([name, typeOf(item.items[1])]);
     }
-    if (casts.length === 0) return src;
-    const repl = casts.map(([n, t]) => `TRY_CAST(${sqlIdent(n)} AS ${t}) AS ${sqlIdent(n)}`).join(', ');
-    return { kind: 'rel', cols: src.cols, sql: (reg) => `SELECT * REPLACE (${repl}) FROM (${src.sql(reg)})` };
+    const merged = new Map(src.casts);
+    for (const [n, t] of casts) merged.set(n, t);
+    return { ...src, casts: [...merged] };
   }
 
   private inlineTable(a: MExpr[]): Rel {
@@ -169,7 +196,7 @@ class Planner {
     const sql = tuples.length
       ? `SELECT ${select} FROM (VALUES ${tuples.join(', ')}) AS v(${cols.map((_, i) => `c${i}`).join(', ')})`
       : `SELECT ${empty} WHERE FALSE`;
-    return { kind: 'rel', cols: cols.map((c) => c.name), sql: () => sql };
+    return { kind: 'rel', cols: cols.map((c) => c.name), casts: [], base: () => sql };
   }
 }
 
@@ -178,9 +205,10 @@ function loadedColumns(table: Table): Column[] {
 }
 
 /**
- * Turns a table's M partition into DuckDB statements. Plan time knows no file contents, so a column
- * that is missing from a CSV header (or a type step naming one) surfaces as a DuckDB binder error
- * when the SQL runs, never as a silent NULL column. Inline `#table` sources are checked here.
+ * Turns a table's M partition into DuckDB statements. Plan time knows no file contents, and model
+ * columns are selected by header name (not position; `Columns=N` is not enforced). A column missing
+ * from a CSV header, or a type step naming one, therefore fails loudly as a DuckDB binder error when
+ * the SQL runs, never as a silent NULL column. Inline `#table` sources are checked here.
  */
 export function planPartition(table: Table): LoadPlan {
   const p = table.partitions[0];
@@ -197,10 +225,30 @@ export function planPartition(table: Table): LoadPlan {
       for (const s of picked) if (!rel.cols.includes(s)) throw new PlanError(`column ${s} not found in source`);
     }
     const select = cols.map((c, i) => `${sqlIdent(picked[i])} AS ${sqlIdent(c.name)}`).join(', ');
+    const create = (from: string) => `CREATE OR REPLACE TABLE ${sqlIdent(table.name)} AS SELECT ${select} FROM (${from})`;
+    if (rel.casts.length === 0) {
+      return { ok: true, needs: planner.needs, sql: (reg) => [create(rel.base(reg))] };
+    }
+    // Stage the uncast text so castCheckSql can compare it with the TRY_CAST result.
+    const stage = sqlIdent(`__stage_${table.name}`);
+    const repl = rel.casts.map(([n, t]) => `TRY_CAST(${sqlIdent(n)} AS ${t}) AS ${sqlIdent(n)}`).join(', ');
+    const checks = rel.casts
+      .filter(([, t]) => t !== 'VARCHAR')
+      .map(
+        ([n, t]) =>
+          `SELECT ${sqlString(n)} AS "column", COUNT(*) FILTER (WHERE trim(CAST(${sqlIdent(n)} AS VARCHAR)) <> '' AND TRY_CAST(${sqlIdent(n)} AS ${t}) IS NULL) AS failed FROM ${stage}`,
+      );
     return {
       ok: true,
       needs: planner.needs,
-      sql: (reg) => [`CREATE OR REPLACE TABLE ${sqlIdent(table.name)} AS SELECT ${select} FROM (${rel.sql(reg)})`],
+      sql: (reg) => [
+        `CREATE OR REPLACE TABLE ${stage} AS ${rel.base(reg)}`,
+        create(`SELECT * REPLACE (${repl}) FROM ${stage}`),
+      ],
+      ...(checks.length
+        ? { castCheckSql: () => `SELECT * FROM (${checks.join(' UNION ALL ')}) WHERE failed > 0` }
+        : {}),
+      cleanupSql: () => [`DROP TABLE IF EXISTS ${stage}`],
     };
   } catch (e) {
     if (e instanceof PlanError) return { ok: false, reason: e.message };

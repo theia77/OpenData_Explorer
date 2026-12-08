@@ -142,3 +142,102 @@ describe('parseM', () => {
     expect(() => parseM('"unterminated')).toThrow(MSyntaxError);
   });
 });
+
+describe('M escapes', () => {
+  test('hashEscapesInStrings', () => {
+    const e = parseM('{"a#(lf)b", "#(cr,lf)", "#(tab)", "#(#)(", "#(0041)", "#(0001F600)"}');
+    expect(e).toMatchObject({
+      k: 'list',
+      items: [
+        { value: 'a\nb' }, { value: '\r\n' }, { value: '\t' }, { value: '#(' }, { value: 'A' }, { value: '\u{1F600}' },
+      ],
+    });
+    expect(() => parseM('"#(bogus)"')).toThrow(MSyntaxError);
+  });
+
+  test('escapedCellAndTabDelimiter', async () => {
+    const inline = mTable(`let S = #table(type table [a = text], {{"a#(lf)b"}}) in S`, [['a', 'string']], 'Esc');
+    const p1 = planPartition(inline);
+    if (!p1.ok) throw new Error(p1.reason);
+    for (const s of p1.sql(new Map())) await engine.exec(s);
+    expect(await engine.query('SELECT a FROM "Esc"')).toEqual([{ a: 'a\nb' }]);
+
+    const tab = mTable(
+      `let S = Csv.Document(File.Contents("tab.csv"),[Delimiter="#(tab)", Encoding=65001, QuoteStyle=QuoteStyle.None]),
+        H = Table.PromoteHeaders(S) in H`,
+      [['x', 'string'], ['y', 'string']],
+      'Tab',
+    );
+    const p2 = planPartition(tab);
+    if (!p2.ok) throw new Error(p2.reason);
+    await engine.registerFile('tab.csv', new TextEncoder().encode('x\ty\n1\t2\n'));
+    for (const s of p2.sql(new Map([['tab.csv', 'tab.csv']]))) await engine.exec(s);
+    expect(await engine.query('SELECT x, y FROM "Tab"')).toEqual([{ x: '1', y: '2' }]);
+  });
+});
+
+const csvM = (file: string, extra = '', types = '') =>
+  `let S = Csv.Document(File.Contents("${file}"),[Delimiter=",", Columns=2, Encoding=65001, QuoteStyle=QuoteStyle.None${extra}]),
+    H = Table.PromoteHeaders(S)${types ? `, C = Table.TransformColumnTypes(H,{${types}}) in C` : ' in H'}`;
+
+describe('cast warnings', () => {
+  test('castCheckReportsFailedCasts', async () => {
+    const plan = planPartition(mTable(csvM('chk.csv', '', '{"A", Int64.Type}').replace('Columns=2', 'Columns=1'), [['A', 'int64']], 'Chk'));
+    if (!plan.ok) throw new Error(plan.reason);
+    await engine.registerFile('chk.csv', new TextEncoder().encode('A\n\nx\n5'));
+    const reg = new Map([['chk.csv', 'chk.csv']]);
+    for (const s of plan.sql(reg)) await engine.exec(s);
+    expect(await engine.query(plan.castCheckSql!(reg))).toEqual([{ column: 'A', failed: 1 }]);
+    for (const s of plan.cleanupSql!()) await engine.exec(s);
+    await expect(engine.query('SELECT * FROM "__stage_Chk"')).rejects.toThrow();
+  });
+
+  test('noCastsMeansNoCheck', () => {
+    const plan = planPartition(mTable(`let S = #table(type table [a = text], {{"x"}}) in S`, [['a', 'string']]));
+    expect(plan.ok && plan.castCheckSql).toBeFalsy();
+  });
+});
+
+describe('loud failures', () => {
+  async function run(name: string, content: string, m: string, cols: Array<[string, 'int64' | 'string' | 'double']>) {
+    const plan = planPartition(mTable(m, cols, name));
+    if (!plan.ok) throw new Error(plan.reason);
+    await engine.registerFile(`${name}.csv`, new TextEncoder().encode(content));
+    const reg = new Map([[`${name}.csv`, `${name}.csv`]]);
+    for (const s of plan.sql(reg)) await engine.exec(s);
+  }
+
+  test('headerLackingModelColumnThrows', async () => {
+    await expect(run('F1', 'A,B\n1,2\n', csvM('F1.csv'), [['A', 'string'], ['Z', 'string']])).rejects.toThrow();
+  });
+  test('shortFileMissingColumnThrows', async () => {
+    await expect(run('F2', 'A\n1\n', csvM('F2.csv'), [['A', 'string'], ['B', 'string']])).rejects.toThrow();
+  });
+  test('typeStepOnAbsentColumnThrows', async () => {
+    await expect(run('F3', 'A,B\n1,2\n', csvM('F3.csv', '', '{"Q", Int64.Type}'), [['A', 'string']])).rejects.toThrow();
+  });
+});
+
+describe('Csv.Document option strictness', () => {
+  const plan = (opts: string, extraPath = 'a.csv') =>
+    planPartition(mTable(`let S = Csv.Document(File.Contents("${extraPath}"),[${opts}]) in S`, [['a', 'string']]));
+  test('unknownOptionIsPlanError', () => {
+    expect(plan('Delimiter=",", Foo=1')).toEqual({ ok: false, reason: 'M Csv.Document option Foo' });
+  });
+  test('nonNumericEncodingIsPlanError', () => {
+    expect(plan('Encoding=Bogus').ok).toBe(false);
+  });
+  test('textEncodingMapped', () => {
+    const p = plan('Encoding=TextEncoding.Windows');
+    expect(p.ok && p.needs[0].encoding).toBe(1252);
+  });
+  test('sameFileTwoEncodingsIsPlanError', () => {
+    const p = planPartition(
+      mTable(
+        `let A = Csv.Document(File.Contents("a.csv"),[Encoding=1252]), B = Csv.Document(File.Contents("a.csv"),[Encoding=65001]) in B`,
+        [['a', 'string']],
+      ),
+    );
+    expect(p.ok).toBe(false);
+  });
+});
