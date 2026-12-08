@@ -1,0 +1,173 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import type { Model } from '../../src/model/types';
+import { parseDax } from '../../src/dax/parse';
+import type { ColFilter } from '../../src/dax/context';
+import { compileQuery, type VisualQuery } from '../../src/dax/compile';
+import { SqlEvaluator } from '../../src/dax/evaluator';
+import { createNodeEngine } from '../helpers/nodeEngine';
+
+const col = (table: string, name: string, dataType: 'string' | 'int64') => ({
+  table, name, dataType, summarizeBy: 'none', isHidden: false,
+});
+const model: Model = {
+  culture: 'en-US',
+  sourceQueryCulture: 'en-US',
+  tables: [
+    {
+      name: 'f',
+      columns: [
+        col('f', 'airport', 'string'), col('f', 'airline', 'string'),
+        col('f', 'cancelled', 'int64'), col('f', 'delayed', 'int64'),
+      ],
+      measures: [
+        { table: 'f', name: 'Ops', expression: 'CALCULATE(COUNTROWS(f), f[cancelled]=0)' },
+        { table: 'f', name: 'Del', expression: 'CALCULATE(COUNTROWS(f), f[delayed]=1)' },
+        { table: 'f', name: 'Rate', expression: 'DIVIDE([Del],[Ops],0)' },
+      ],
+      partitions: [],
+    },
+    { name: 'c', columns: [col('c', 'cause', 'string')], measures: [], partitions: [] },
+  ],
+  relationships: [],
+  unsupported: [],
+  docs: [],
+};
+
+const airport = { table: 'f', column: 'airport' };
+const m = (key: string, dax: string) => ({ key, expr: parseDax(dax) });
+const inList = (table: string, column: string, values: (string | number)[]): ColFilter => ({
+  col: { table, column },
+  sql: (c) => `${c} IN (${values.map((v) => (typeof v === 'string' ? `'${v}'` : String(v))).join(', ')})`,
+});
+const q = (p: Partial<VisualQuery>): VisualQuery => ({
+  groupBy: [], measures: [], filters: [], measureFilters: [], orderBy: [], ...p,
+});
+
+describe('DAX core', () => {
+  let engine: Awaited<ReturnType<typeof createNodeEngine>>;
+  let ev: SqlEvaluator;
+  beforeAll(async () => {
+    engine = await createNodeEngine();
+    await engine.exec(`CREATE TABLE f (airport VARCHAR, airline VARCHAR, cancelled BIGINT, delayed BIGINT)`);
+    await engine.exec(`INSERT INTO f VALUES
+      ('A','X',0,1), ('A','X',0,0), ('A','Y',1,0), ('B','X',0,1), ('B','Y',0,1), ('C','Y',0,0)`);
+    await engine.exec(`CREATE TABLE c (cause VARCHAR)`);
+    await engine.exec(`INSERT INTO c VALUES ('p'), ('q')`);
+    ev = new SqlEvaluator(engine, model);
+  });
+  afterAll(async () => {
+    await engine.close();
+  });
+
+  const run = async (vq: VisualQuery) => {
+    const r = await ev.evaluate(vq);
+    if ('unsupported' in r) throw new Error(`unsupported: ${r.reason}`);
+    return r;
+  };
+
+  test('measuresByAirport', async () => {
+    const r = await run(q({
+      groupBy: [airport], measures: [m('Ops', '[Ops]'), m('Del', '[Del]'), m('Rate', '[Rate]')],
+      orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(r.rows).toEqual([
+      { g0: 'A', Ops: 2, Del: 1, Rate: 0.5 },
+      { g0: 'B', Ops: 2, Del: 2, Rate: 1 },
+      { g0: 'C', Ops: 1, Del: null, Rate: null },
+    ]);
+  });
+
+  test('rowsWithAllBlankDropped', async () => {
+    const r = await run(q({ groupBy: [airport], measures: [m('Del', '[Del]')], orderBy: [{ key: 'g0', dir: 'asc' }] }));
+    expect(r.rows).toEqual([{ g0: 'A', Del: 1 }, { g0: 'B', Del: 2 }]);
+  });
+
+  test('slicerRemovesEmptyGroups', async () => {
+    const r = await run(q({
+      groupBy: [airport], measures: [m('Ops', '[Ops]')], filters: [inList('f', 'airline', ['X'])],
+      orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(r.rows).toEqual([{ g0: 'A', Ops: 2 }, { g0: 'B', Ops: 1 }]);
+  });
+
+  test('allRemovesGrouping', async () => {
+    const r = await run(q({
+      groupBy: [airport], measures: [m('All', 'CALCULATE([Ops], ALL(f[airport]))')],
+      orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(r.rows).toEqual([{ g0: 'A', All: 5 }, { g0: 'B', All: 5 }, { g0: 'C', All: 5 }]);
+  });
+
+  test('calculateOverridesSlicer', async () => {
+    const r = await run(q({ measures: [m('Del', '[Del]')], filters: [inList('f', 'delayed', [0])] }));
+    expect(r.rows).toEqual([{ Del: 3 }]);
+  });
+
+  test('totals', async () => {
+    const r = await run(q({ groupBy: [airport], measures: [m('Rate', '[Rate]')], totals: true }));
+    expect(r.totals).toEqual({ Rate: 0.6 });
+  });
+
+  test('blankArithmetic', async () => {
+    const r = await run(q({
+      measures: [
+        m('add', 'BLANK()+1'), m('mul', 'BLANK()*5'), m('eq', 'BLANK()=0'),
+        m('div', 'DIVIDE(1,0)'), m('divAlt', 'DIVIDE(1,0,0)'),
+      ],
+    }));
+    expect(r.rows).toEqual([{ add: 1, mul: null, eq: true, div: null, divAlt: 0 }]);
+  });
+
+  test('caseInsensitiveNames', async () => {
+    const r = await run(q({
+      groupBy: [{ table: 'F', column: 'AIRPORT' }],
+      measures: [m('ops', "CALCULATE(COUNTROWS('F'), 'F'[CANCELLED]=0)"), m('rate', '[rate]')],
+      orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(r.rows).toEqual([
+      { g0: 'A', ops: 2, rate: 0.5 },
+      { g0: 'B', ops: 2, rate: 1 },
+      { g0: 'C', ops: 1, rate: null },
+    ]);
+  });
+
+  test('unrelatedTableNotFiltered', async () => {
+    const r = await run(q({
+      groupBy: [{ table: 'c', column: 'cause' }], measures: [m('Ops', '[Ops]')],
+      orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(r.rows).toEqual([{ g0: 'p', Ops: 5 }, { g0: 'q', Ops: 5 }]);
+  });
+
+  test('unknownFunctionUnsupported', async () => {
+    const vq = q({ measures: [m('x', 'PATHCONTAINS("a|b", "a")')] });
+    const c = compileQuery(model, vq);
+    expect(c).toMatchObject({ unsupported: true });
+    expect((c as { reason: string }).reason).toContain('PATHCONTAINS');
+    expect(await ev.evaluate(vq)).toMatchObject({ unsupported: true });
+  });
+
+  test('measureErrorsUnsupported', () => {
+    const bad: Model = {
+      ...model,
+      tables: [{
+        ...model.tables[0],
+        measures: [
+          { table: 'f', name: 'Loop', expression: '[Loop2] + 1' },
+          { table: 'f', name: 'Loop2', expression: '[Loop]' },
+          { table: 'f', name: 'Broken', expression: 'SUM(f[delayed]' },
+        ],
+      }, model.tables[1]],
+      relationships: [{
+        name: 'r', fromTable: 'f', fromColumn: 'airport', toTable: 'c', toColumn: 'cause',
+        crossFilter: 'single', isActive: true,
+      }],
+    };
+    const reason = (dax: string, p: Partial<VisualQuery> = {}) =>
+      (compileQuery(bad, q({ measures: [m('x', dax)], ...p })) as { reason?: string }).reason;
+    expect(reason('[Loop]')).toContain('circular measure');
+    expect(reason('[Broken]')).toMatch(/^DAX syntax: /);
+    // Relationship propagation is not implemented yet: never ignore a related table's filter.
+    expect(reason('COUNTROWS(f)', { filters: [inList('c', 'cause', ['p'])] })).toContain('relationship');
+  });
+});
