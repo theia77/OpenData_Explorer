@@ -1,0 +1,120 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { promises as fs } from 'node:fs';
+import { autoResolve, loadProject, OUT_OF_MEMORY_MESSAGE, type FileResolver } from '../../src/app/loadProject';
+import { findPbipProjects, findPbipProjectsDetailed } from '../../src/project/pbip';
+import { joinPath, memoryProjectFiles, type ProjectFiles } from '../../src/project/files';
+import { fixtureFiles } from '../helpers/fixtureFiles';
+import { createNodeEngine } from '../helpers/nodeEngine';
+import type { Engine } from '../../src/engine/engine';
+
+const engines: { close(): Promise<void> }[] = [];
+afterEach(async () => {
+  while (engines.length) await engines.pop()!.close();
+});
+async function newEngine() {
+  const e = await createNodeEngine();
+  engines.push(e);
+  return e;
+}
+
+/** The reference fixture plus extra files (e.g. a data file in a folder). */
+async function withExtra(extra: Record<string, Uint8Array>): Promise<ProjectFiles> {
+  const base = await fixtureFiles('tests/fixtures/flight');
+  const entries: Record<string, Uint8Array> = { ...extra };
+  for (const p of base.list()) entries[p] = await base.read(p);
+  return memoryProjectFiles(entries);
+}
+const sample = async () => new Uint8Array(await fs.readFile('tests/fixtures/flight_sample.csv'));
+const noProgress = () => {};
+
+test('autoMatchesByFileName', async () => {
+  const files = await withExtra({ 'data/FLIGHTS_DEC2015_CLEAN.csv': await sample() });
+  const [project] = await findPbipProjects(files);
+  const dialog = vi.fn<FileResolver>(async () => null);
+  const loaded = await loadProject(files, project, await newEngine(), dialog, noProgress);
+  expect(dialog).not.toHaveBeenCalled();
+  expect(loaded.layoutOnly).toBe(false);
+  expect(Number((await loaded.engine.query('SELECT COUNT(*) AS n FROM flights_dec2015_clean'))[0].n)).toBe(2000);
+});
+
+test('skippedFileGivesEmptyTable', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const loaded = await loadProject(files, project, await newEngine(), async () => null, noProgress);
+  expect(Number((await loaded.engine.query('SELECT COUNT(*) AS n FROM flights_dec2015_clean'))[0].n)).toBe(0);
+  expect(loaded.issues.some((i) => i.reason.includes('flights_dec2015_clean.csv'))).toBe(true);
+  expect(loaded.layoutOnly).toBe(true);
+});
+
+test('loadsFixtureWithSample', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const bytes = await sample();
+  const loaded = await loadProject(files, project, await newEngine(), async () => bytes, noProgress);
+  expect(loaded.model.tables).toHaveLength(3);
+  for (const t of loaded.model.tables) {
+    await expect(loaded.engine.query(`SELECT COUNT(*) AS n FROM "${t.name}"`)).resolves.toBeDefined();
+  }
+  expect(Number((await loaded.engine.query('SELECT COUNT(*) AS n FROM "Delay Causes"'))[0].n)).toBe(5);
+  // staging tables are dropped
+  const stages = await loaded.engine.query("SELECT table_name FROM information_schema.tables WHERE table_name LIKE '__stage_%'");
+  expect(stages).toEqual([]);
+  expect(loaded.report.pages.length).toBeGreaterThan(0);
+});
+
+test('confirmLargeDeclinedSkipsData', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const bytes = await sample();
+  const confirm = vi.fn(async () => false);
+  const loaded = await loadProject(files, project, await newEngine(), async () => bytes, noProgress,
+    { confirmLarge: confirm, largeBytes: 10 });
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(loaded.layoutOnly).toBe(true);
+});
+
+test('outOfMemoryGivesFriendlyIssue', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const real = await newEngine();
+  const engine: Engine = {
+    ...real,
+    exec: async (sql) => {
+      if (sql.includes('flights_dec2015_clean') && sql.startsWith('CREATE OR REPLACE TABLE "__stage')) {
+        throw new Error('Out of Memory Error: could not allocate block');
+      }
+      return real.exec(sql);
+    },
+    query: (sql) => real.query(sql),
+    registerFile: (n, b) => real.registerFile(n, b),
+  };
+  const bytes = await sample();
+  const loaded = await loadProject(files, project, engine, async () => bytes, noProgress);
+  expect(loaded.issues.some((i) => i.reason === OUT_OF_MEMORY_MESSAGE)).toBe(true);
+});
+
+test('autoResolveIsCaseInsensitiveAndNullWhenAbsent', async () => {
+  const files = memoryProjectFiles({ 'a/B.CSV': 'x' });
+  const need = { originalPath: 'C:\\x\\b.csv', fileName: 'b.csv', encoding: 65001 };
+  expect(await autoResolve(files, need)).not.toBeNull();
+  expect(await autoResolve(files, { ...need, originalPath: 'c.csv' })).toBeNull();
+});
+
+test('joinPathAcceptsBackslashesAndRefusesToEscapeRoot', () => {
+  expect(joinPath('a\\b', '..\\c/d')).toBe('a/c/d');
+  expect(() => joinPath('a', '../../x')).toThrow(/leaves the opened folder/);
+});
+
+test('findPbipReportsSkippedProjects', async () => {
+  const files = memoryProjectFiles({
+    'live.pbip': JSON.stringify({ artifacts: [{ report: { path: 'live.Report' } }] }),
+    'live.Report/definition.pbir': JSON.stringify({ datasetReference: { byConnection: { connectionString: 'x' } } }),
+    'nopbir.pbip': JSON.stringify({ artifacts: [{ report: { path: 'nopbir.Report' } }] }),
+  });
+  const { projects, skipped } = await findPbipProjectsDetailed(files);
+  expect(projects).toEqual([]);
+  expect(skipped).toEqual([
+    { pbipPath: 'live.pbip', reason: "This report uses a live connection to a dataset, which isn't supported" },
+    { pbipPath: 'nopbir.pbip', reason: 'Missing definition.pbir in the report folder' },
+  ]);
+});

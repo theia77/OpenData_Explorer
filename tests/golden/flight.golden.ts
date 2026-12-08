@@ -8,10 +8,8 @@ import { existsSync, promises as fs } from 'node:fs';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import { createNodeEngine } from '../helpers/nodeEngine';
 import { findPbipProjects } from '../../src/project/pbip';
-import { loadModel } from '../../src/model/load';
-import { loadReport } from '../../src/report/load';
-import { decodeForDuckDb, planPartition } from '../../src/m/toSql';
-import { materializeCalculated } from '../../src/dax/calculated';
+import { loadProject } from '../../src/app/loadProject';
+import { planPartition } from '../../src/m/toSql';
 import type { Engine } from '../../src/engine/engine';
 import type { Model } from '../../src/model/types';
 import type { Report } from '../../src/report/types';
@@ -138,29 +136,19 @@ export async function loadReferenceIntoEngine(): Promise<{
   const start = performance.now();
   const files = await fixtureFiles('tests/fixtures/flight');
   const [project] = await findPbipProjects(files);
-  const model = await loadModel(files, project.modelDir);
-  const report = await loadReport(files, project.reportDir);
   const engine = await createNodeEngine();
+  const csv = new Uint8Array(await fs.readFile(FLIGHT_CSV));
+  const loaded = await loadProject(files, project, engine, async () => csv, () => {});
   const castFailures: LoadDiagnostics['castFailures'] = {};
-  for (const t of model.tables) {
+  for (const t of loaded.model.tables) {
     const plan = planPartition(t);
-    if (!plan.ok) {
-      if (t.partitions[0]?.kind !== 'calculated') throw new Error(`table ${t.name}: ${plan.reason}`);
-      continue;
-    }
-    const registered = new Map<string, string>();
-    for (const need of plan.needs) {
-      const bytes = new Uint8Array(await fs.readFile(FLIGHT_CSV));
-      await engine.registerFile(need.fileName, decodeForDuckDb(bytes, need.encoding));
-      registered.set(need.originalPath, need.fileName);
-    }
-    for (const sql of plan.sql(registered)) await engine.exec(sql);
-    if (plan.castCheckSql) {
-      const rows = await engine.query(plan.castCheckSql(registered));
-      castFailures[t.name] = rows.map((r) => ({ column: String(r.column), failed: Number(r.failed) }));
-    }
-    for (const sql of plan.cleanupSql?.() ?? []) await engine.exec(sql);
+    if (plan.ok && plan.castCheckSql) castFailures[t.name] = [];
   }
-  const calculatedFailures = await materializeCalculated(engine, model);
-  return { engine, model, report, diagnostics: { castFailures, calculatedFailures, loadMs: performance.now() - start } };
+  const calculatedFailures: LoadDiagnostics['calculatedFailures'] = [];
+  for (const i of loaded.issues) {
+    const m = /^table (.+)\[(.+)\]$/.exec(i.where);
+    if (m) castFailures[m[1]].push({ column: m[2], failed: Number(i.reason.split(' ')[0]) });
+    else calculatedFailures.push(i);
+  }
+  return { engine, model: loaded.model, report: loaded.report, diagnostics: { castFailures, calculatedFailures, loadMs: performance.now() - start } };
 }

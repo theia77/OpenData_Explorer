@@ -28,13 +28,18 @@ export function memoryProjectFiles(entries: Record<string, Uint8Array | string>)
   };
 }
 
-/** Joins `rel` onto directory `dir`, resolving `.` and `..`. Result has no leading or trailing slash. */
+/**
+ * Joins `rel` onto directory `dir`, resolving `.` and `..`. Both `/` and `\` separate segments.
+ * Result has no leading or trailing slash. Throws if `..` would climb above the root of the opened folder.
+ */
 export function joinPath(dir: string, rel: string): string {
   const out: string[] = [];
-  for (const part of `${dir}/${rel}`.split(/[\/]+/)) {
+  for (const part of `${dir}/${rel}`.split(/[\\/]+/)) {
     if (part === '' || part === '.') continue;
-    if (part === '..') out.pop();
-    else out.push(part);
+    if (part === '..') {
+      if (out.length === 0) throw new Error(`Path "${rel}" leaves the opened folder (from "${dir}")`);
+      out.pop();
+    } else out.push(part);
   }
   return out.join('/');
 }
