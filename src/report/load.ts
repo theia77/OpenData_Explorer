@@ -5,18 +5,25 @@ import type {
 
 type Json = any; // PBIR JSON is schema-less here; shapes are validated by the mappers below.
 
-export function parseLiteral(s: string): Literal {
+/** Returns undefined for an unrecognised literal form. */
+function parseLiteralStrict(s: string): { value: Literal } | undefined {
   const t = s.trim();
-  if (t === 'null') return null;
-  if (t === 'true') return true;
-  if (t === 'false') return false;
+  if (t === 'null') return { value: null };
+  if (t === 'true') return { value: true };
+  if (t === 'false') return { value: false };
   const dt = /^datetime'(.*)'$/.exec(t);
-  if (dt) return dt[1];
+  if (dt) return { value: dt[1] };
   const str = /^'([\s\S]*)'$/.exec(t);
-  if (str) return str[1].replace(/''/g, "'");
+  if (str) return { value: str[1].replace(/''/g, "'") };
   const num = /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[LDM]?$/.exec(t);
-  if (num) return Number(num[1]);
-  return t;
+  if (num) return { value: Number(num[1]) };
+  return undefined;
+}
+
+/** Unrecognised forms come back as the trimmed raw string; filter mapping uses the strict form and marks them unsupported. */
+export function parseLiteral(s: string): Literal {
+  const p = parseLiteralStrict(s);
+  return p ? p.value : s.trim();
 }
 
 function unwrapLiteral(v: Json): Literal | undefined {
@@ -82,28 +89,42 @@ class Unsupported extends Error {}
 function litValue(e: Json): Literal {
   const v = e?.Literal?.Value;
   if (typeof v !== 'string') throw new Unsupported(Object.keys(e ?? {})[0] ?? 'literal');
-  return parseLiteral(v);
+  const parsed = parseLiteralStrict(v);
+  if (!parsed) throw new Unsupported(`literal ${v}`);
+  return parsed.value;
 }
 
-function parseCondition(c: Json, aliases: Aliases, subqueries: Record<string, Json>): Condition {
+function sameField(a: FieldRef, b: FieldRef): boolean {
+  return a.kind === b.kind && a.table.toLowerCase() === b.table.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
+}
+
+function requireField(e: Json, target: FieldRef, aliases: Aliases, what: string): void {
+  const f = parseField(e, aliases);
+  if (!f || f.unsupported || !sameField(f.ref, target)) throw new Unsupported(`${what} field mismatch`);
+}
+
+function parseCondition(c: Json, target: FieldRef, aliases: Aliases, subqueries: Record<string, Json>): Condition {
   if (c?.Comparison) {
+    requireField(c.Comparison.Left, target, aliases, 'Comparison');
     const cmp = CMP[c.Comparison.ComparisonKind];
     if (!cmp) throw new Unsupported(`Comparison.ComparisonKind=${c.Comparison.ComparisonKind}`);
     return { op: 'cmp', cmp, value: litValue(c.Comparison.Right) };
   }
   if (c?.In) {
     const tableSrc = c.In.Table?.SourceRef?.Source;
+    if (c.In.Expressions?.length !== 1) throw new Unsupported('In');
+    requireField(c.In.Expressions[0], target, aliases, 'In');
     if (tableSrc !== undefined && subqueries[tableSrc]) return parseTopN(subqueries[tableSrc], aliases);
-    if (!Array.isArray(c.In.Values) || (c.In.Expressions?.length ?? 1) !== 1) throw new Unsupported('In');
+    if (!Array.isArray(c.In.Values)) throw new Unsupported('In');
     return { op: 'in', values: c.In.Values.map((row: Json[]) => litValue(row[0])) };
   }
-  if (c?.Not) return { op: 'not', of: parseCondition(c.Not.Expression, aliases, subqueries) };
+  if (c?.Not) return { op: 'not', of: parseCondition(c.Not.Expression, target, aliases, subqueries) };
   for (const key of ['And', 'Or'] as const) {
     if (c?.[key]) {
       return {
         op: key === 'And' ? 'and' : 'or',
-        left: parseCondition(c[key].Left, aliases, subqueries),
-        right: parseCondition(c[key].Right, aliases, subqueries),
+        left: parseCondition(c[key].Left, target, aliases, subqueries),
+        right: parseCondition(c[key].Right, target, aliases, subqueries),
       };
     }
   }
@@ -115,8 +136,9 @@ function parseTopN(query: Json, aliases: Aliases): Condition {
   const top = query?.Query?.Top;
   const innerAliases: Aliases = { ...aliases };
   for (const s of query?.Query?.From ?? []) if (s.Entity) innerAliases[s.Name] = s.Entity;
+  if (query?.Query?.Where?.length) throw new Unsupported('TopN with filter');
   const by = parseField(order?.Expression, innerAliases);
-  if (typeof top !== 'number' || !by || (order.Direction !== 1 && order.Direction !== 2)) throw new Unsupported('TopN');
+  if (typeof top !== 'number' || !by || by.unsupported || (order.Direction !== 1 && order.Direction !== 2)) throw new Unsupported('TopN');
   return { op: 'topn', n: top, by: by.ref, dir: order.Direction === 2 ? 'top' : 'bottom' };
 }
 
@@ -127,6 +149,10 @@ function parseFilter(f: Json): FilterDef {
     return { name, field: PLACEHOLDER, condition: null, unsupported: Object.keys(f.field ?? {})[0] ?? 'field' };
   }
   const def: FilterDef = { name, field: field.ref, condition: null };
+  if (field.unsupported) {
+    def.unsupported = field.unsupported;
+    return def;
+  }
   const q = f.filter;
   if (!q) return def;
   try {
@@ -136,7 +162,7 @@ function parseFilter(f: Json): FilterDef {
       if (s.Entity) aliases[s.Name] = s.Entity;
       else if (s.Expression?.Subquery) subqueries[s.Name] = s.Expression.Subquery;
     }
-    const conds: Condition[] = (q.Where ?? []).map((w: Json) => parseCondition(w.Condition, aliases, subqueries));
+    const conds: Condition[] = (q.Where ?? []).map((w: Json) => parseCondition(w.Condition, field.ref, aliases, subqueries));
     if (conds.length === 0) return def;
     def.condition = conds.reduce((left, right) => ({ op: 'and', left, right }));
   } catch (e) {
@@ -156,9 +182,14 @@ function parseVisual(v: Json): Visual {
   const qs = v.visual?.query?.queryState ?? {};
   for (const [role, def] of Object.entries<Json>(qs)) roles[role] = (def.projections ?? []).map(parseProjection);
   const sort: Visual['sort'] = [];
+  let unsupported: string | undefined;
   for (const s of v.visual?.query?.sortDefinition?.sort ?? []) {
     const f = parseField(s.field);
-    if (f) sort.push({ field: f.ref, dir: s.direction === 'Descending' ? 'desc' : 'asc' });
+    if (!f || f.unsupported) {
+      unsupported ??= `sort field ${f?.unsupported ?? Object.keys(s.field ?? {})[0] ?? 'unknown'}`;
+      continue;
+    }
+    sort.push({ field: f.ref, dir: s.direction === 'Descending' ? 'desc' : 'asc' });
   }
   const p = v.position ?? {};
   return {
@@ -171,6 +202,7 @@ function parseVisual(v: Json): Visual {
     objects: v.visual?.objects ?? {},
     vcObjects: v.visual?.visualContainerObjects ?? {},
     raw: v,
+    ...(unsupported ? { unsupported } : {}),
   };
 }
 
