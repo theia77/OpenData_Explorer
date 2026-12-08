@@ -1,0 +1,69 @@
+export type Literal = string | number | boolean | null;
+
+export type AggFn = 'sum' | 'avg' | 'count' | 'min' | 'max' | 'distinctcount';
+
+/** `table` is the entity name as written in the report (model casing is resolved later, case-insensitively). */
+export type FieldRef =
+  | { kind: 'column' | 'measure'; table: string; name: string }
+  | { kind: 'aggregation'; table: string; name: string; fn: AggFn };
+
+/** `unsupported` is set when the field could not be mapped (e.g. an unknown aggregation code); `field` is then a placeholder. */
+export interface Projection {
+  field: FieldRef;
+  queryRef: string;
+  displayName?: string;
+  unsupported?: string;
+}
+
+export type Condition =
+  | { op: 'in'; values: Literal[] }
+  | { op: 'not'; of: Condition }
+  | { op: 'cmp'; cmp: '=' | '>' | '>=' | '<' | '<='; value: Literal }
+  | { op: 'and' | 'or'; left: Condition; right: Condition }
+  | { op: 'topn'; n: number; by: FieldRef; dir: 'top' | 'bottom' };
+
+export interface FilterDef {
+  name: string;
+  field: FieldRef;
+  condition: Condition | null;
+  unsupported?: string;
+}
+
+export interface Visual {
+  name: string;
+  type: string;
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  roles: Record<string, Projection[]>;
+  sort: { field: FieldRef; dir: 'asc' | 'desc' }[];
+  filters: FilterDef[];
+  objects: Record<string, unknown>;
+  vcObjects: Record<string, unknown>;
+  raw: unknown;
+}
+
+export interface Page {
+  name: string;
+  displayName: string;
+  width: number;
+  height: number;
+  visuals: Visual[];
+  filters: FilterDef[];
+}
+
+export interface Theme {
+  dataColors: string[];
+  background: string;
+  foreground: string;
+  textClasses: Record<string, { fontSize?: number; fontFace?: string; color?: string }>;
+  raw: unknown;
+}
+
+export interface Report {
+  pages: Page[];
+  filters: FilterDef[];
+  theme: Theme;
+}
