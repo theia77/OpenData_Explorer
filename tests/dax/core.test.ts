@@ -171,8 +171,6 @@ describe('DAX core', () => {
       (compileQuery(bad, q({ measures: [m('x', dax)], ...p })) as { reason?: string }).reason;
     expect(reason('[Loop]')).toContain('circular measure');
     expect(reason('[Broken]')).toMatch(/^DAX syntax: /);
-    // Relationship propagation is not implemented yet: never ignore a related table's filter.
-    expect(reason('COUNTROWS(f)', { filters: [inList('c', 'cause', ['p'])] })).toContain('relationship');
   });
 
   const reasonOf = (vq: VisualQuery, mdl: Model = model) =>
@@ -183,7 +181,8 @@ describe('DAX core', () => {
     expect(reasonOf(q({ groupBy: [airport], measures: [m('G0', '[Ops]')] }))).toContain('clashes');
   });
 
-  test('relatedGroupingTablesUnsupported', () => {
+  test('relatedGroupingTables', async () => {
+    // No airport matches a cause, so every f row belongs to c's (Blank) member.
     const related: Model = {
       ...model,
       relationships: [{
@@ -191,10 +190,15 @@ describe('DAX core', () => {
         crossFilter: 'single', isActive: true,
       }],
     };
-    expect(reasonOf(q({ groupBy: [airport, { table: 'c', column: 'cause' }], measures: [m('one', '1')] }), related))
-      .toContain('relationship filter propagation');
-    expect(reasonOf(q({ groupBy: [airport, { table: 'c', column: 'cause' }] }), related))
-      .toContain('relationship filter propagation');
+    const relEv = new SqlEvaluator(engine, related);
+    const withMeasure = await relEv.evaluate(q({
+      groupBy: [airport, { table: 'c', column: 'cause' }], measures: [m('n', 'COUNTROWS(f)')], orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(withMeasure).toEqual({ rows: [{ g0: 'A', g1: null, n: 3 }, { g0: 'B', g1: null, n: 2 }, { g0: 'C', g1: null, n: 1 }] });
+    const columnsOnly = await relEv.evaluate(q({
+      groupBy: [airport, { table: 'c', column: 'cause' }], orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(columnsOnly).toEqual({ rows: [{ g0: 'A', g1: null }, { g0: 'B', g1: null }, { g0: 'C', g1: null }] });
   });
 
   test('unrelatedGroupingTablesWithoutMeasuresUnsupported', async () => {

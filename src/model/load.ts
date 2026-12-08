@@ -114,6 +114,17 @@ function loadRelationship(n: TmdlNode): Relationship {
   };
 }
 
+/** The `where` of the model.unsupported item that makes a relationship unusable for filter propagation and RELATED. */
+export const relationshipWhere = (name: string) => `relationship ${name}`;
+
+/** Why a relationship cannot be modelled as an ordinary many-to-one key match, if it cannot. */
+function relationshipProblem(n: TmdlNode): string | undefined {
+  if ((n.props.toCardinality ?? '').toLowerCase() === 'many') return 'many-to-many relationship';
+  if ((n.props.fromCardinality ?? '').toLowerCase() === 'one') return 'one-to-one relationship';
+  if (n.props.joinOnDateBehavior !== undefined) return `relationship joinOnDateBehavior ${n.props.joinOnDateBehavior}`;
+  return undefined;
+}
+
 export async function loadModel(files: ProjectFiles, modelDir: string): Promise<Model> {
   const defDir = joinPath(modelDir, 'definition');
   const paths = files.list().filter((p) => p.startsWith(defDir + '/') && p.endsWith('.tmdl')).sort();
@@ -128,7 +139,12 @@ export async function loadModel(files: ProjectFiles, modelDir: string): Promise<
         if (n.props.culture) model.culture = n.props.culture;
         if (n.props.sourceQueryCulture) model.sourceQueryCulture = n.props.sourceQueryCulture;
       } else if (n.kind === 'table') model.tables.push(loadTable(n, model.unsupported));
-      else if (n.kind === 'relationship') model.relationships.push(loadRelationship(n));
+      else if (n.kind === 'relationship') {
+        const r = loadRelationship(n);
+        model.relationships.push(r);
+        const problem = relationshipProblem(n);
+        if (problem) model.unsupported.push({ where: relationshipWhere(r.name), reason: problem });
+      }
       if (!IGNORED_ROOTS.has(n.kind)) {
         model.unsupported.push({ where: `${n.kind}${n.name ? ' ' + n.name : ''}`, reason: `${n.kind} is not supported` });
       }
