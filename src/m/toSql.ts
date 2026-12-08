@@ -35,7 +35,7 @@ const TYPE_MAP: Record<string, string> = {
   datetime: 'TIMESTAMP',
 };
 
-const MODEL_TYPE_MAP: Record<DataType, string> = {
+export const MODEL_TYPE_MAP: Record<DataType, string> = {
   int64: 'BIGINT',
   double: 'DOUBLE',
   decimal: 'DECIMAL(19,4)',
