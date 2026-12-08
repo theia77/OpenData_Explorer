@@ -66,6 +66,10 @@ describe('relationships', () => {
     await engine.exec(`CREATE TABLE dupprod (prod VARCHAR, cat VARCHAR)`);
     await engine.exec(`INSERT INTO dupprod VALUES ('p1','X'), ('P1','Z'), ('p2','Y')`);
     await engine.exec(`CREATE TABLE csales AS SELECT * FROM sales`);
+    await engine.exec(`CREATE TABLE returns (id VARCHAR, prod VARCHAR)`);
+    await engine.exec(`INSERT INTO returns VALUES ('r1','p1'), ('r2','p2'), ('r3','p2')`);
+    await engine.exec(`CREATE TABLE dupcats (cat VARCHAR, grp VARCHAR)`);
+    await engine.exec(`INSERT INTO dupcats VALUES ('X','g1'), ('x','g9'), ('Y','g2')`);
   });
   afterAll(async () => {
     await engine.close();
@@ -222,5 +226,58 @@ describe('relationships', () => {
     expect(await materializeCalculated(engine, mdl)).toEqual([]);
     expect(await engine.query(`SELECT id, pcat FROM csales ORDER BY id`))
       .toEqual([{ id: 1, pcat: 'X' }, { id: 2, pcat: 'X' }, { id: 3, pcat: 'Y' }]);
+  });
+
+  test('valuesAndAllIncludeBlankRow', async () => {
+    // DAX VALUES/ALL of a one-side column include the (Blank) member when many-side keys are unmatched.
+    const r = await run(q({
+      measures: [
+        m('s', 'SUMX(VALUES(prod[cat]), CALCULATE(SUM(usales[amt])))'),
+        m('nv', 'SUMX(VALUES(prod[cat]), 1)'),
+        m('na', 'SUMX(ALL(prod[cat]), 1)'),
+        m('nt', 'SUMX(ALL(prod), 1)'),
+      ],
+    }), unmatched);
+    expect(r.rows).toEqual([{ s: 17, nv: 3, na: 3, nt: 4 }]);
+    // A filter on the column excludes the (Blank) row; with no unmatched keys there is none.
+    const x = await run(q({ filters: [inList('prod', 'cat', ['X'])], measures: [m('nv', 'SUMX(VALUES(prod[cat]), 1)')] }), unmatched);
+    expect(x.rows).toEqual([{ nv: 1 }]);
+    const none = await run(q({ measures: [m('nv', 'SUMX(VALUES(prod[cat]), 1)'), m('na', 'SUMX(ALL(prod), 1)')] }));
+    expect(none.rows).toEqual([{ nv: 2, na: 3 }]);
+  });
+
+  test('transitionThroughExpandedTableToOtherFactUnsupported', async () => {
+    const returns = table('returns', [['id', 'string'], ['prod', 'string']]);
+    returns.measures.push({ table: 'returns', name: 'Returns', expression: 'COUNTROWS(returns)' });
+    const star = mk([sales, prod, returns], [salesProd, rel('rp', 'returns.prod', 'prod.prod')]);
+    // In DAX the sales row filters its expanded table (prod), which then filters returns: not modelled, refused.
+    expect(reasonOf(q({ measures: [m('x', 'SUMX(sales, [Returns])')] }), star)).toContain('context transition');
+    // The same measure without a fact-row transition propagates normally.
+    const r = await run(q({ groupBy: [cat], measures: [m('n', '[Returns]')], orderBy: asc('g0') }), star);
+    expect(r.rows).toEqual([{ g0: 'X', n: 1 }, { g0: 'Y', n: 2 }]);
+  });
+
+  test('allDimKeepsFactFilter', async () => {
+    const r = await run(q({
+      filters: [inList('sales', 'amt', [10, 5]), inList('prod', 'cat', ['Y'])],
+      measures: [m('s', 'CALCULATE(SUM(sales[amt]), ALL(prod))')],
+    }));
+    expect(r.rows).toEqual([{ s: 15 }]);
+  });
+
+  test('dimGroupingWithSnowflakeFilter', async () => {
+    const r = await run(q({
+      groupBy: [{ table: 'prod', column: 'prod' }], filters: [inList('cats', 'grp', ['g2'])],
+      measures: [m('s', 'SUM(sales[amt])')], orderBy: asc('g0'),
+    }), chain);
+    expect(r.rows).toEqual([{ g0: 'p2', s: 7 }]);
+  });
+
+  test('duplicateKeysOnSecondHopError', async () => {
+    const dupChain = mk([sales, prod, table('dupcats', [['cat', 'string'], ['grp', 'string']])],
+      [salesProd, rel('pd', 'prod.cat', 'dupcats.cat')]);
+    await expect(new SqlEvaluator(engine, dupChain).evaluate(q({
+      filters: [inList('dupcats', 'grp', ['g2'])], measures: [m('s', 'SUM(sales[amt])')],
+    }))).rejects.toThrow(/duplicate keys in dupcats\[cat\]/);
   });
 });
