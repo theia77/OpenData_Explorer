@@ -1,0 +1,232 @@
+import type { Literal } from '../report/types';
+
+export type Grouping = 'international' | 'indian';
+export type DisplayUnit = 'none' | 'auto' | 'K' | 'M' | 'bn' | 'T' | 'lakh' | 'crore';
+
+/** 'en-IN' defaults to Indian digit grouping. */
+export function defaultGrouping(lang: string): Grouping {
+  return /-IN$/i.test(lang) ? 'indian' : 'international';
+}
+
+/** labelDisplayUnits literal -> unit. undefined means Power BI's default (auto). Unknown codes throw. */
+export function displayUnitFromPbi(code: number | undefined): DisplayUnit {
+  switch (code) {
+    case undefined:
+    case 0:
+      return 'auto';
+    case 1:
+      return 'none';
+    case 1000:
+      return 'K';
+    case 1000000:
+      return 'M';
+    case 1e9:
+      return 'bn';
+    case 1e12:
+      return 'T';
+    default:
+      throw new Error(`Unsupported display unit code: ${code}`);
+  }
+}
+
+/** Round |x| half away from zero to `d` decimals using the shortest decimal repr (so 1.005 -> 1.01). */
+function fixedHalfUp(abs: number, d: number): { int: string; frac: string } {
+  const [m, e] = abs.toExponential().split('e');
+  let s = m.replace('.', '');
+  let point = Number(e) + 1;
+  if (point <= 0) {
+    s = '0'.repeat(1 - point) + s;
+    point = 1;
+  }
+  if (point > s.length) s += '0'.repeat(point - s.length);
+  const keep = point + d;
+  let up = false;
+  if (s.length > keep) {
+    up = s[keep] >= '5';
+    s = s.slice(0, keep);
+  } else {
+    s += '0'.repeat(keep - s.length);
+  }
+  const digits = (BigInt(s) + (up ? 1n : 0n)).toString().padStart(d + 1, '0');
+  const int = digits.slice(0, digits.length - d);
+  const frac = digits.slice(digits.length - d);
+  return { int, frac };
+}
+
+function groupInt(int: string, grouping: Grouping): string {
+  if (int.length <= 3) return int;
+  if (grouping === 'international') return int.replace(/\B(?=(\d{3})+$)/g, ',');
+  const head = int.slice(0, -3).replace(/\B(?=(\d{2})+$)/g, ',');
+  return `${head},${int.slice(-3)}`;
+}
+
+type Seg = { lit: string } | { num: string };
+interface Section {
+  segs: Seg[];
+  percents: number;
+}
+
+function splitSections(fmt: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (let i = 0; i < fmt.length; i++) {
+    const c = fmt[i];
+    if (c === '"') {
+      const j = fmt.indexOf('"', i + 1);
+      const end = j < 0 ? fmt.length : j;
+      cur += fmt.slice(i, end + 1);
+      i = end;
+    } else if (c === '\\') {
+      cur += fmt.slice(i, i + 2);
+      i++;
+    } else if (c === ';') {
+      out.push(cur);
+      cur = '';
+    } else cur += c;
+  }
+  out.push(cur);
+  return out.slice(0, 3);
+}
+
+function parseSection(src: string): Section {
+  const segs: Seg[] = [];
+  let percents = 0;
+  const addLit = (t: string) => {
+    const last = segs[segs.length - 1];
+    if (last && 'lit' in last) last.lit += t;
+    else segs.push({ lit: t });
+  };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"') {
+      const j = src.indexOf('"', i + 1);
+      const end = j < 0 ? src.length : j;
+      addLit(src.slice(i + 1, end));
+      i = end;
+    } else if (c === '\\') {
+      if (i + 1 < src.length) addLit(src[i + 1]);
+      i++;
+    } else if (c === '%') {
+      percents++;
+      addLit('%');
+    } else if ('0#,.'.includes(c)) {
+      const last = segs[segs.length - 1];
+      if (last && 'num' in last) last.num += c;
+      else segs.push({ num: c });
+    } else addLit(c);
+  }
+  return { segs, percents };
+}
+
+/** Formats |v| with a parsed section. Returns the text and whether the rounded magnitude is zero. */
+function renderSection(sec: Section, abs: number, grouping: Grouping): { text: string; isZero: boolean } {
+  const scaled = abs * 100 ** sec.percents;
+  const numSeg = sec.segs.find((s): s is { num: string } => 'num' in s);
+  let numText = '';
+  let isZero = scaled === 0;
+  if (numSeg) {
+    const [intPat, fracPat = ''] = numSeg.num.split('.');
+    const decimals = (fracPat.match(/[0#]/g) ?? []).length;
+    const minFrac = (fracPat.match(/0/g) ?? []).length;
+    const minInt = (intPat.match(/0/g) ?? []).length;
+    const useGrouping = /[0#]/.test(intPat) && intPat.includes(',');
+    const r = fixedHalfUp(scaled, decimals);
+    isZero = /^0*$/.test(r.int + r.frac);
+    let frac = r.frac;
+    while (frac.length > minFrac && frac.endsWith('0')) frac = frac.slice(0, -1);
+    let int = r.int.replace(/^0+(?=\d)/, '');
+    if (int.length < minInt) int = int.padStart(minInt, '0');
+    if (minInt === 0 && /^0+$/.test(int)) int = '';
+    if (useGrouping) int = groupInt(int, grouping);
+    numText = int + (fracPat.length > 0 && frac.length > 0 ? '.' + frac : '');
+  }
+  let numDone = false;
+  const text = sec.segs
+    .map((s) => {
+      if ('lit' in s) return s.lit;
+      if (numDone) return '';
+      numDone = true;
+      return numText;
+    })
+    .join('');
+  return { text, isZero };
+}
+
+function generalNumber(v: number): string {
+  if (Number.isInteger(v)) return String(v);
+  return String(Number(v.toPrecision(15)));
+}
+
+function formatNumber(v: number, formatString: string | undefined, grouping: Grouping): string {
+  // Infinity/NaN use the invariant .NET strings, as Power BI shows them.
+  if (Number.isNaN(v)) return 'NaN';
+  if (!Number.isFinite(v)) return v > 0 ? 'Infinity' : '-Infinity';
+  if (formatString === undefined || formatString === '') return generalNumber(v);
+  const sections = splitSections(formatString).map(parseSection);
+  const neg = v < 0;
+  const abs = Math.abs(v);
+  if (sections.length === 1) {
+    // One section: '-' prefix. A negative that rounds to zero keeps the sign
+    // (.NET Core 3.0+ behaviour; the .NET docs only specify this case for 2+ sections).
+    const r = renderSection(sections[0], abs, grouping);
+    return (neg ? '-' : '') + r.text;
+  }
+  if (v === 0) return renderSection(sections.length === 3 ? sections[2] : sections[0], 0, grouping).text;
+  if (!neg) {
+    const r = renderSection(sections[0], abs, grouping);
+    if (r.isZero && sections.length === 3) return renderSection(sections[2], 0, grouping).text;
+    return r.text;
+  }
+  const r = renderSection(sections[1], abs, grouping);
+  if (r.isZero) {
+    // Per the .NET docs, a negative that rounds to zero is formatted by the first section
+    // (two sections) or the zero section (three sections).
+    return renderSection(sections.length === 3 ? sections[2] : sections[0], 0, grouping).text;
+  }
+  return r.text;
+}
+
+export function formatValue(v: Literal, formatString: string | undefined, grouping: Grouping): string {
+  if (v === null) return '';
+  if (typeof v === 'boolean') return v ? 'True' : 'False';
+  if (typeof v === 'string') return v;
+  return formatNumber(v, formatString, grouping);
+}
+
+const UNIT: Record<Exclude<DisplayUnit, 'none' | 'auto'>, { div: number; suffix: string }> = {
+  K: { div: 1e3, suffix: 'K' },
+  M: { div: 1e6, suffix: 'M' },
+  bn: { div: 1e9, suffix: 'bn' },
+  T: { div: 1e12, suffix: 'T' },
+  lakh: { div: 1e5, suffix: 'L' },
+  crore: { div: 1e7, suffix: 'Cr' },
+};
+
+function autoUnit(scaleMax: number): DisplayUnit {
+  const m = Math.abs(scaleMax);
+  if (m >= 1e12) return 'T';
+  if (m >= 1e9) return 'bn';
+  if (m >= 1e6) return 'M';
+  if (m >= 1e3) return 'K';
+  return 'none';
+}
+
+/** Display-unit formatting. Unit text uses `decimals` (default 1) and the grouping style; 'none' uses formatString. */
+export function formatWithUnits(
+  v: number | null,
+  formatString: string | undefined,
+  unit: DisplayUnit,
+  decimals: number | undefined,
+  grouping: Grouping,
+  scaleMax: number,
+): string {
+  if (v === null) return '';
+  const u: DisplayUnit = unit === 'auto' ? autoUnit(scaleMax) : unit;
+  if (u === 'none' || u === 'auto') return formatNumber(v, formatString, grouping);
+  if (!Number.isFinite(v)) return formatNumber(v, undefined, grouping);
+  const { div, suffix } = UNIT[u];
+  const d = decimals ?? 1;
+  const r = fixedHalfUp(Math.abs(v / div), d);
+  const sign = v < 0 && !/^0*$/.test(r.int + r.frac) ? '-' : '';
+  return `${sign}${groupInt(r.int, grouping)}${d > 0 ? '.' + r.frac : ''}${suffix}`;
+}
