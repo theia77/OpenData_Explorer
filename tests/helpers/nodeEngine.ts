@@ -5,6 +5,7 @@ import { dirname, join, sep } from 'node:path';
 import {
   bigintToNumber,
   decimalToNumber,
+  microsToTime,
   msToIsoDate,
   msToIsoTimestamp,
   sqlString,
@@ -14,20 +15,30 @@ import {
 
 type NodeValue = unknown;
 
-function convert(v: NodeValue): Row[string] {
+function convert(v: NodeValue, columnType: string): Row[string] {
   if (v === null || v === undefined) return null;
   if (typeof v === 'bigint') return bigintToNumber(v);
   if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') return v;
-  if (typeof v === 'object') {
-    const o = v as Record<string, unknown>;
-    if (typeof o.scale === 'number' && typeof o.value === 'bigint') {
-      return decimalToNumber(o.value, o.scale);
-    }
-    if (typeof o.days === 'number') return msToIsoDate(o.days * 86_400_000);
-    if (typeof o.micros === 'bigint') return msToIsoTimestamp(Number(o.micros / 1000n));
-    if (typeof o.millis === 'bigint') return msToIsoTimestamp(Number(o.millis));
+  const o = v as Record<string, unknown>;
+  switch (o.constructor?.name) {
+    case 'DuckDBDecimalValue':
+      return decimalToNumber(o.value as bigint, o.scale as number);
+    case 'DuckDBDateValue':
+      return msToIsoDate((o.days as number) * 86_400_000);
+    case 'DuckDBTimeValue':
+      return microsToTime(o.micros as bigint);
+    case 'DuckDBTimestampValue':
+    case 'DuckDBTimestampTZValue':
+      return msToIsoTimestamp(Number((o.micros as bigint) / 1000n));
+    case 'DuckDBTimestampSecondsValue':
+      return msToIsoTimestamp(Number(o.seconds as bigint) * 1000);
+    case 'DuckDBTimestampMillisecondsValue':
+      return msToIsoTimestamp(Number(o.millis as bigint));
+    case 'DuckDBTimestampNanosecondsValue':
+      return msToIsoTimestamp(Number((o.nanos as bigint) / 1_000_000n));
+    default:
+      throw new Error(`Unsupported column type: ${columnType}`);
   }
-  return String(v);
 }
 
 export async function createNodeEngine(): Promise<Engine & { close(): Promise<void> }> {
@@ -42,9 +53,11 @@ export async function createNodeEngine(): Promise<Engine & { close(): Promise<vo
     },
     async query(sql) {
       const result = await conn.runAndReadAll(sql);
+      const types = result.columnTypes().map((t) => t.toString());
+      const names = result.columnNames();
       return result
         .getRowObjects()
-        .map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, convert(v)])));
+        .map((row) => Object.fromEntries(names.map((k, i) => [k, convert(row[k], types[i])])));
     },
     async registerFile(name, bytes) {
       const path = join(dir, name);

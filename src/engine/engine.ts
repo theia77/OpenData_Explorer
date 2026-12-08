@@ -16,8 +16,21 @@ export function sqlString(s: string): string {
 
 // Shared value conversions used by both engine adapters.
 
+/** Integer to number; throws instead of silently losing precision beyond +-MAX_SAFE_INTEGER. */
 export function bigintToNumber(v: bigint): number {
+  if (v > BigInt(Number.MAX_SAFE_INTEGER) || v < -BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error('Integer value exceeds safe range');
+  }
   return Number(v);
+}
+
+/** Microseconds since midnight to 'HH:MM:SS' (plus '.ffffff' trimmed, only if non-zero). */
+export function microsToTime(micros: bigint): string {
+  const p = (n: bigint, w: number) => n.toString().padStart(w, '0');
+  const totalSec = micros / 1_000_000n;
+  const frac = micros % 1_000_000n;
+  const base = `${p(totalSec / 3600n, 2)}:${p((totalSec / 60n) % 60n, 2)}:${p(totalSec % 60n, 2)}`;
+  return frac === 0n ? base : `${base}.${p(frac, 6).replace(/0+$/, '')}`;
 }
 
 /** Convert an unscaled integer and its scale to a JS number (exact decimal-string parse). */

@@ -33,7 +33,7 @@ describe('node engine', () => {
     );
     expect(r.h).toBe(12);
     expect(r.d).toBe(1.25);
-    expect(r.dn).toBeCloseTo(-0.05, 10);
+    expect(r.dn).toBe(-0.05);
     expect(r.dt).toBe('2020-01-02');
     expect(r.ts).toBe('2020-01-02T03:04:05');
     expect(Number.isNaN(r.n)).toBe(true);
@@ -43,6 +43,35 @@ describe('node engine', () => {
     expect(r.t).toBe(true);
     expect(r.s).toBe('x');
   });
+
+  it('throws on integers beyond the safe range', async () => {
+    await expect(engine.query('select 9007199254740993::bigint as a')).rejects.toThrow(
+      'Integer value exceeds safe range',
+    );
+    expect(await engine.query('select 9007199254740991::bigint as a')).toEqual([{ a: 9007199254740991 }]);
+  });
+
+  it('converts time and timestamp variants', async () => {
+    const [r] = await engine.query(
+      `select time '01:02:03' as t, time '01:02:03.5' as tf,
+        timestamp_s '2020-01-02 03:04:05' as s, timestamp_ms '2020-01-02 03:04:05.123' as ms,
+        timestamp_ns '2020-01-02 03:04:05.123456789' as ns`,
+    );
+    expect(r).toEqual({
+      t: '01:02:03',
+      tf: '01:02:03.5',
+      s: '2020-01-02T03:04:05',
+      ms: '2020-01-02T03:04:05',
+      ns: '2020-01-02T03:04:05',
+    });
+  });
+
+  it.each(['interval 1 day', '[1]', "{'a': 1}", "'abc'::blob", "uuid '00000000-0000-0000-0000-000000000001'"])(
+    'throws on unsupported type %s',
+    async (expr) => {
+      await expect(engine.query(`select ${expr} as x`)).rejects.toThrow('Unsupported column type');
+    },
+  );
 
   it('reads a registered file via read_csv', async () => {
     await engine.registerFile('x.csv', new TextEncoder().encode('a,b\n1,hi\n2,yo\n'));
