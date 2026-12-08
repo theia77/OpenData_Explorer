@@ -82,6 +82,19 @@ describe('loadReport', () => {
     expect(v.filters[2].condition).toEqual({ op: 'not', of: { op: 'in', values: ['A', 'B'] } });
     expect(v.roles.Values[0].unsupported).toBe('Aggregation.Function=99');
     expect(r.theme.dataColors).toEqual([]);
+    expect(r.pages[0].visualInteractions).toBeUndefined();
+  });
+
+  test('parsesVisualInteractions', async () => {
+    const files = memoryProjectFiles({
+      'R/definition/report.json': '{}',
+      'R/definition/pages/pages.json': JSON.stringify({ pageOrder: ['p'] }),
+      'R/definition/pages/p/page.json': JSON.stringify({
+        name: 'p', visualInteractions: [{ source: 's1', target: 'c1', type: 'NoFilter' }],
+      }),
+    });
+    const r = await loadReport(files, 'R');
+    expect(r.pages[0].visualInteractions).toEqual([{ source: 's1', target: 'c1', type: 'NoFilter' }]);
   });
 });
 

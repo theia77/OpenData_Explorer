@@ -128,16 +128,31 @@ describe('every reference visual runs on the sample data', () => {
     const st = noState();
     st.slicers.set('overview_slicer_airline', ['delta air lines inc.']);
     let ran = 0;
+    const results = new Map<string, Record<string, unknown>[]>();
     for (const page of flightReport.pages) {
       for (const v of page.visuals) {
         const s = buildVisualQuery(flightReport, page, v, flightModel, st);
         if (s === null) continue;
         const r = await ev.evaluate(spec(s).query);
         if ('unsupported' in r) throw new Error(`${v.name}: ${r.reason}`);
+        results.set(v.name, r.rows);
         ran++;
       }
     }
     expect(ran).toBe(27);
+
+    // The card under the Delta selection equals a direct count (the slicer matches case-insensitively).
+    const [{ n }] = await engine.query(`SELECT COUNT(*) AS n FROM "${FLIGHTS}"
+      WHERE lower("AIRLINE_NAME") = 'delta air lines inc.' AND "CANCELLED" = 0 AND "DIVERTED" = 0`);
+    expect(n).toBeGreaterThan(0);
+    expect(results.get('overview_kpi_operated')).toEqual([{ [`${FLIGHTS}.Total Operated Flights`]: n }]);
+
+    // aa_airports_rate: at most 8 airports, each with a Delay Rate, sorted descending.
+    const rate = results.get('aa_airports_rate')!;
+    const values = rate.map((row) => row[`${FLIGHTS}.Delay Rate`]);
+    expect(rate.length).toBeLessThanOrEqual(8);
+    expect(values.every((x) => typeof x === 'number')).toBe(true);
+    expect(values).toEqual([...values].sort((a, b) => (b as number) - (a as number)));
   });
 });
 
@@ -290,10 +305,16 @@ describe('buildVisualQuery semantics', () => {
     const card = (field: FieldRef) => mkVisual('c', 'card', { Values: [proj(field, 'q')] });
     expect((await rows(buildOne(card({ kind: 'aggregation', table: T, name: 'v', fn: 'max' })))).rows).toEqual([{ q: 5 }]);
     expect((await rows(buildOne(card(colRef('v'))))).rows).toEqual([{ q: 20 }]); // summarizeBy sum
-    expect((await rows(buildOne(card(colRef('w'))))).rows).toEqual([{ q: 32 }]); // none on a number: SUM
+    // 'none' is the author's "don't summarize"; only 'default' on a number sums.
+    expect(reason(buildOne(card(colRef('w'))))).toBe('column not summarized');
+    const m2: Model = structuredClone(model);
+    m2.tables[0].columns.find((c) => c.name === 'w')!.summarizeBy = 'default';
+    const p = page([card(colRef('w'))]);
+    const r = await new SqlEvaluator(engine, m2).evaluate(spec(buildVisualQuery(report(p), p, p.visuals[0], m2, noState())).query);
+    expect(r).toEqual({ rows: [{ q: 32 }] });
     expect(spec(buildOne(card({ kind: 'aggregation', table: T, name: 'name', fn: 'distinctcount' }))).query.measures[0].expr)
       .toEqual({ k: 'call', fn: 'DISTINCTCOUNT', args: [{ k: 'col', table: T, name: 'name' }] });
-    expect(reason(buildOne(card(colRef('name'))))).toBe('column t[name] used as a value without a summarization');
+    expect(reason(buildOne(card(colRef('name'))))).toBe('column not summarized');
   });
 
   test('measureKeysDisambiguated', () => {
@@ -310,6 +331,21 @@ describe('buildVisualQuery semantics', () => {
     expect(reason(buildOne(v))).toBe('field Aggregation.Function=9');
     expect(reason(buildOne({ ...cardN([]), unsupported: 'sort field x' }))).toBe('sort field x');
     expect(reason(buildOne(mkVisual('c', 'card', { Tooltips: [proj(measureRef('N'))] })))).toBe('role Tooltips of card');
+  });
+
+  test('editedVisualInteractionsUnsupported', () => {
+    const slicer = mkVisual('sl', 'slicer', { Values: [proj(colRef('name'))] });
+    const card = cardN([]);
+    const p: Page = { ...page([slicer, card, bar([])]), visualInteractions: [{ source: 'sl', target: 'card', type: 'NoFilter' }] };
+    const st = noState();
+    const run = (v: Visual) => buildVisualQuery(report(p), p, v, model, st);
+    expect(reason(run(card))).toBeUndefined(); // no selection: the interaction changes nothing
+    st.slicers.set('sl', ['Echo']);
+    expect(reason(run(card))).toBe('visual interactions');
+    expect(reason(run(bar([])))).toBeUndefined(); // not a target
+    st.slicers.clear();
+    st.highlight = { source: 'sl', field: colRef('name'), values: ['Echo'] };
+    expect(reason(run(card))).toBe('visual interactions');
   });
 
   test('highlight', () => {

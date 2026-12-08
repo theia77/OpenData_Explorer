@@ -265,6 +265,13 @@ export async function loadReport(files: ProjectFiles, reportDir: string): Promis
       height: page.height ?? 720,
       visuals,
       filters: parseFilters(page.filterConfig),
+      ...(Array.isArray(page.visualInteractions) && page.visualInteractions.length
+        ? {
+          visualInteractions: page.visualInteractions.map((i: Json) => ({
+            source: String(i?.source ?? ''), target: String(i?.target ?? ''), type: String(i?.type ?? ''),
+          })),
+        }
+        : {}),
     });
   }
   return { pages, filters: parseFilters(report.filterConfig), theme: await loadTheme(files, reportDir, report) };
