@@ -49,6 +49,17 @@ describe('arrow value conversion', () => {
     expect(convertAll(vec)).toEqual([1.25, -0.05, 0.07, -1234.56]);
   });
 
+  it('range-checks Decimal(38,0) (HUGEINT) values', () => {
+    const type = new Decimal(0, 38, 128);
+    const vec = (v: bigint) => {
+      const data = new Uint32Array(4);
+      data.set(decimalWords(v));
+      return makeVector(makeData({ type, length: 1, data }));
+    };
+    expect(convertAll(vec(-9007199254740991n))).toEqual([-9007199254740991]);
+    expect(() => convertAll(vec(2n ** 53n + 1n))).toThrow('Integer value exceeds safe range');
+  });
+
   it('converts date, timestamp (all units) and time', () => {
     const days = 18263; // 2020-01-02
     expect(convertAll(vectorFromArray([days * 86_400_000], new DateMillisecond()))).toEqual(['2020-01-02']);
