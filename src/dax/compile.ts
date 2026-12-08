@@ -3,7 +3,8 @@ import { findColumn, findMeasure, findTable } from '../model/load';
 import type { Column, DataType, Model } from '../model/types';
 import type { DaxExpr } from './ast';
 import {
-  colId, FRAME_ALIAS, propagatingPredicates, removeWhere, sameCol, sameTable, UnsupportedError,
+  colId, FRAME_ALIAS, isTextColumn, propagatingPredicates, removeWhere, sameCol, sameTable, tablesConnected,
+  UnsupportedError,
   type ColFilter, type ColKey, type FilterContext, type Grouping, type Unsupported,
 } from './context';
 import { DaxSyntaxError, parseDax } from './parse';
@@ -14,6 +15,7 @@ export interface VisualQuery {
   filters: ColFilter[];
   measureFilters: { key: string; cond: (v: string) => string }[];
   orderBy: { key: string; dir: 'asc' | 'desc' }[];
+  /** A display row cap applied after sorting; not a TopN filter (totals with a limit are Unsupported). */
   limit?: number;
   totals?: boolean;
 }
@@ -149,8 +151,8 @@ export class SqlCompiler {
         case 'MIN': need(['num', 'date']); inner = `MIN(${c})`; ty = cty; break;
         case 'MAX': need(['num', 'date']); inner = `MAX(${c})`; ty = cty; break;
         case 'COUNT': need(['num', 'str', 'date']); inner = `COUNT(${c})`; break;
-        // DAX DISTINCTCOUNT counts BLANK as one more value.
-        default: inner = `COUNT(DISTINCT ${c}) + CAST(COUNT(*) > COUNT(${c}) AS BIGINT)`;
+        // DAX DISTINCTCOUNT counts BLANK as one more value; text is compared case-insensitively.
+        default: inner = `COUNT(DISTINCT ${cty === 'str' ? `lower(${c})` : c}) + CAST(COUNT(*) > COUNT(${c}) AS BIGINT)`;
       }
     }
     const preds = propagatingPredicates(this.model, ctx, table, alias);
@@ -307,7 +309,10 @@ export class SqlCompiler {
     };
   }
 
-  /** `SELECT DISTINCT` of the grouping columns per table under that table's filters, cross-joined. */
+  /**
+   * The distinct grouping values per table under that table's filters, cross-joined.
+   * Text columns group case-insensitively, shown by a representative value (MIN).
+   */
   private frame(groups: Grouping[], filters: ColFilter[]): string {
     if (groups.length === 0) return '(SELECT 1 AS "one")';
     const tables: string[] = [];
@@ -315,12 +320,18 @@ export class SqlCompiler {
     const ctx: FilterContext = { filters, groups: [], rowVars: new Map() };
     const parts = tables.map((t) => {
       const alias = this.newAlias();
-      const cols = groups
-        .filter((g) => sameTable(g.col.table, t))
-        .map((g) => `${alias}.${sqlIdent(g.col.column)} AS ${sqlIdent(g.frameAlias)}`);
+      const mine = groups.filter((g) => sameTable(g.col.table, t));
+      const cols: string[] = [];
+      const keys: string[] = [];
+      for (const g of mine) {
+        const c = `${alias}.${sqlIdent(g.col.column)}`;
+        const text = isTextColumn(this.model, g.col);
+        cols.push(`${text ? `MIN(${c})` : c} AS ${sqlIdent(g.frameAlias)}`);
+        keys.push(text ? `lower(${c})` : c);
+      }
       const preds = propagatingPredicates(this.model, ctx, t, alias);
       const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
-      return `(SELECT DISTINCT ${cols.join(', ')} FROM ${sqlIdent(t)} AS ${alias}${where})`;
+      return `(SELECT ${cols.join(', ')} FROM ${sqlIdent(t)} AS ${alias}${where} GROUP BY ${keys.join(', ')})`;
     });
     return parts.length === 1 ? parts[0] : `(SELECT * FROM ${parts.map((p, i) => `${p} AS fr${i}`).join(' CROSS JOIN ')})`;
   }
@@ -332,9 +343,10 @@ export class SqlCompiler {
   query(q: VisualQuery): CompiledQuery {
     if (q.groupBy.length === 0 && q.measures.length === 0) fail('query without columns or measures');
     const keys = q.measures.map((m) => m.key);
+    // SQL column names are case-insensitive, so keys must differ in more than case.
     for (const k of keys) {
-      if (/^g\d+$/.test(k)) fail(`measure key '${k}' clashes with a grouping key`);
-      if (keys.filter((x) => x === k).length > 1) fail(`duplicate measure key '${k}'`);
+      if (/^g\d+$/i.test(k)) fail(`measure key '${k}' clashes with a grouping key`);
+      if (keys.filter((x) => x.toLowerCase() === k.toLowerCase()).length > 1) fail(`duplicate measure key '${k}'`);
     }
     const groups: Grouping[] = q.groupBy.map((c, i) => ({
       col: this.resolveColumn(c.table, c.column).key,
@@ -344,6 +356,15 @@ export class SqlCompiler {
       col: this.resolveColumn(f.col.table, f.col.column).key,
       sql: f.sql,
     }));
+    const groupTables = [...new Set(groups.map((g) => g.col.table))];
+    for (const a of groupTables) {
+      for (const b of groupTables) {
+        // Until relationship propagation exists, related grouping tables cannot be cross-joined.
+        if (a !== b && tablesConnected(this.model, a, b)) fail(`relationship filter propagation between ${a} and ${b}`);
+      }
+    }
+    // Power BI refuses a visual that combines columns of unrelated tables without a measure.
+    if (groupTables.length > 1 && keys.length === 0) fail('columns from unrelated tables');
     const ctx: FilterContext = { filters, groups, rowVars: new Map() };
 
     const select = [
@@ -363,6 +384,10 @@ export class SqlCompiler {
       if (!sortable.includes(o.key)) fail(`sort on unknown key '${o.key}'`);
       return `${ref(o.key)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}`;
     });
+    // Deterministic order: break ties by the grouping keys.
+    if (order.length) {
+      for (const g of groups) if (!q.orderBy.some((o) => o.key === g.frameAlias)) order.push(`${ref(g.frameAlias)} ASC`);
+    }
     if (q.limit !== undefined && !(Number.isSafeInteger(q.limit) && q.limit >= 0)) fail(`limit ${q.limit}`);
     let sql = `SELECT * FROM (${inner}) AS r`;
     if (where.length) sql += ` WHERE ${where.join(' AND ')}`;
@@ -372,6 +397,7 @@ export class SqlCompiler {
     if (!q.totals || keys.length === 0) return { sql };
     // A total under visual filters on measures covers only the surviving groups; not modelled yet.
     if (q.measureFilters.length && groups.length) fail('totals with visual filters on measures');
+    if (q.limit !== undefined && groups.length) fail('totals with a row limit');
     const totalsCtx: FilterContext = { filters, groups: [], rowVars: new Map() };
     const totalsSql = `SELECT ${this.measureList(q, totalsCtx).join(', ')} FROM ${this.frame([], filters)} AS ${FRAME_ALIAS}`;
     return { sql, totalsSql };

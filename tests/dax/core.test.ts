@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { Model } from '../../src/model/types';
+import { sqlString } from '../../src/engine/engine';
 import { parseDax } from '../../src/dax/parse';
 import type { ColFilter } from '../../src/dax/context';
 import { compileQuery, type VisualQuery } from '../../src/dax/compile';
@@ -27,6 +28,7 @@ const model: Model = {
       partitions: [],
     },
     { name: 'c', columns: [col('c', 'cause', 'string')], measures: [], partitions: [] },
+    { name: 'k', columns: [col('k', 'name', 'string'), col('k', 'v', 'int64')], measures: [], partitions: [] },
   ],
   relationships: [],
   unsupported: [],
@@ -37,7 +39,7 @@ const airport = { table: 'f', column: 'airport' };
 const m = (key: string, dax: string) => ({ key, expr: parseDax(dax) });
 const inList = (table: string, column: string, values: (string | number)[]): ColFilter => ({
   col: { table, column },
-  sql: (c) => `${c} IN (${values.map((v) => (typeof v === 'string' ? `'${v}'` : String(v))).join(', ')})`,
+  sql: (c) => `${c} IN (${values.map((v) => (typeof v === 'string' ? sqlString(v) : String(v))).join(', ')})`,
 });
 const q = (p: Partial<VisualQuery>): VisualQuery => ({
   groupBy: [], measures: [], filters: [], measureFilters: [], orderBy: [], ...p,
@@ -53,6 +55,8 @@ describe('DAX core', () => {
       ('A','X',0,1), ('A','X',0,0), ('A','Y',1,0), ('B','X',0,1), ('B','Y',0,1), ('C','Y',0,0)`);
     await engine.exec(`CREATE TABLE c (cause VARCHAR)`);
     await engine.exec(`INSERT INTO c VALUES ('p'), ('q')`);
+    await engine.exec(`CREATE TABLE k (name VARCHAR, v BIGINT)`);
+    await engine.exec(`INSERT INTO k VALUES ('Delta',1), ('DELTA',2), ('delta',NULL), ('Echo',4), (NULL,5)`);
     ev = new SqlEvaluator(engine, model);
   });
   afterAll(async () => {
@@ -169,5 +173,99 @@ describe('DAX core', () => {
     expect(reason('[Broken]')).toMatch(/^DAX syntax: /);
     // Relationship propagation is not implemented yet: never ignore a related table's filter.
     expect(reason('COUNTROWS(f)', { filters: [inList('c', 'cause', ['p'])] })).toContain('relationship');
+  });
+
+  const reasonOf = (vq: VisualQuery, mdl: Model = model) =>
+    (compileQuery(mdl, vq) as { reason?: string }).reason;
+
+  test('measureKeysCaseInsensitive', () => {
+    expect(reasonOf(q({ measures: [m('Ops', '[Ops]'), m('ops', '[Ops]')] }))).toContain('duplicate measure key');
+    expect(reasonOf(q({ groupBy: [airport], measures: [m('G0', '[Ops]')] }))).toContain('clashes');
+  });
+
+  test('relatedGroupingTablesUnsupported', () => {
+    const related: Model = {
+      ...model,
+      relationships: [{
+        name: 'r', fromTable: 'f', fromColumn: 'airport', toTable: 'c', toColumn: 'cause',
+        crossFilter: 'single', isActive: true,
+      }],
+    };
+    expect(reasonOf(q({ groupBy: [airport, { table: 'c', column: 'cause' }], measures: [m('one', '1')] }), related))
+      .toContain('relationship filter propagation');
+    expect(reasonOf(q({ groupBy: [airport, { table: 'c', column: 'cause' }] }), related))
+      .toContain('relationship filter propagation');
+  });
+
+  test('unrelatedGroupingTablesWithoutMeasuresUnsupported', async () => {
+    expect(reasonOf(q({ groupBy: [airport, { table: 'c', column: 'cause' }] }))).toBe('columns from unrelated tables');
+    const r = await run(q({
+      groupBy: [airport, { table: 'c', column: 'cause' }], measures: [m('Ops', '[Ops]')],
+      orderBy: [{ key: 'Ops', dir: 'desc' }],
+    }));
+    // Tie-breaker: group keys ascending after the requested order.
+    expect(r.rows.map((x) => `${x.g0}${x.g1}${x.Ops}`)).toEqual(['Ap2', 'Aq2', 'Bp2', 'Bq2', 'Cp1', 'Cq1']);
+  });
+
+  test('textGroupsCaseInsensitive', async () => {
+    const r = await run(q({
+      groupBy: [{ table: 'k', column: 'name' }],
+      measures: [m('n', 'COUNTROWS(k)'), m('d', 'DISTINCTCOUNT(k[name])')],
+      orderBy: [{ key: 'n', dir: 'desc' }],
+      totals: true,
+    }));
+    expect(r.rows).toEqual([
+      { g0: 'DELTA', n: 3, d: 1 },
+      { g0: 'Echo', n: 1, d: 1 },
+      { g0: null, n: 1, d: 1 },
+    ]);
+    // delta, echo and BLANK
+    expect(r.totals).toEqual({ n: 5, d: 3 });
+  });
+
+  test('totalsWithLimitUnsupported', () => {
+    expect(reasonOf(q({ groupBy: [airport], measures: [m('Ops', '[Ops]')], limit: 2, totals: true })))
+      .toBe('totals with a row limit');
+  });
+
+  test('aggregates', async () => {
+    const r = await run(q({
+      measures: [
+        m('sum', 'SUM(f[delayed])'), m('avg', 'AVERAGE(f[delayed])'), m('min', 'MIN(f[cancelled])'),
+        m('max', 'MAX(f[cancelled])'), m('cnt', 'COUNT(k[v])'), m('dc', 'DISTINCTCOUNT(f[airport])'),
+      ],
+    }));
+    expect(r.rows).toEqual([{ sum: 3, avg: 0.5, min: 0, max: 1, cnt: 4, dc: 3 }]);
+  });
+
+  test('filterModifiers', async () => {
+    const slicerX = [inList('f', 'airline', ['X'])];
+    const byAirport = { groupBy: [airport], filters: slicerX, orderBy: [{ key: 'g0', dir: 'asc' as const }] };
+    expect((await run(q({ ...byAirport, measures: [m('a', 'CALCULATE(COUNTROWS(f), ALL(f))')] }))).rows)
+      .toEqual([{ g0: 'A', a: 6 }, { g0: 'B', a: 6 }]);
+    expect((await run(q({ filters: slicerX, measures: [m('a', 'CALCULATE(COUNTROWS(f), REMOVEFILTERS(f[airline]))')] }))).rows)
+      .toEqual([{ a: 6 }]);
+    expect((await run(q({ ...byAirport, measures: [m('a', 'CALCULATE(COUNTROWS(f), ALLEXCEPT(f, f[airport]))')] }))).rows)
+      .toEqual([{ g0: 'A', a: 3 }, { g0: 'B', a: 2 }]);
+    const keep = m('a', 'CALCULATE(COUNTROWS(f), KEEPFILTERS(f[delayed]=1))');
+    expect((await run(q({ filters: [inList('f', 'delayed', [0, 1])], measures: [keep] }))).rows).toEqual([{ a: 3 }]);
+    expect((await run(q({ filters: [inList('f', 'delayed', [0])], measures: [keep] }))).rows).toEqual([]);
+  });
+
+  test('operators', async () => {
+    const r = await run(q({
+      measures: [
+        m('inf', '1/0'), m('cat', '"a" & BLANK() & "b"'), m('strictBlank0', 'BLANK()==0'),
+        m('strictBlankBlank', 'BLANK()==BLANK()'), m('ci', '"Delta"="DELTA"'),
+      ],
+    }));
+    expect(r.rows).toEqual([{ inf: Infinity, cat: 'ab', strictBlank0: false, strictBlankBlank: true, ci: true }]);
+  });
+
+  test('unsupportedCalculateFilters', () => {
+    expect(reasonOf(q({ measures: [m('x', 'CALCULATE(COUNTROWS(f), f[delayed]=f[cancelled])')] })))
+      .toContain('CALCULATE filter');
+    expect(reasonOf(q({ measures: [m('x', 'CALCULATE(COUNTROWS(f), f[delayed]=[Ops])')] })))
+      .toContain('CALCULATE filter');
   });
 });

@@ -1,4 +1,5 @@
 import { sqlIdent } from '../engine/engine';
+import { findColumn } from '../model/load';
 import type { Model } from '../model/types';
 
 /** A model column in canonical (model) casing. */
@@ -27,6 +28,11 @@ export const sameTable = (a: string, b: string) => eq(a, b);
 export const sameCol = (a: ColKey, b: ColKey) => eq(a.table, b.table) && eq(a.column, b.column);
 export const colId = (k: ColKey) => `${k.table.toLowerCase()}[${k.column.toLowerCase()}]`;
 
+/** Text columns compare case-insensitively, as under Power BI's default collation. */
+export function isTextColumn(model: Model, k: ColKey): boolean {
+  return findColumn(model, k.table, k.column)?.dataType === 'string';
+}
+
 export function emptyContext(): FilterContext {
   return { filters: [], groups: [], rowVars: new Map() };
 }
@@ -41,7 +47,7 @@ export function removeWhere(ctx: FilterContext, drop: (c: ColKey) => boolean): F
 }
 
 /** True when an active relationship path joins tables a and b (in any direction). */
-function connected(model: Model, a: string, b: string): boolean {
+export function tablesConnected(model: Model, a: string, b: string): boolean {
   const seen = new Set([a.toLowerCase()]);
   const todo = [a.toLowerCase()];
   while (todo.length) {
@@ -64,14 +70,14 @@ function connected(model: Model, a: string, b: string): boolean {
 /**
  * The predicates that the context imposes on rows of `target` (aliased as `alias`):
  * filters on the target's columns, and groupings on them correlated to the frame.
- * Filters and groupings on unrelated tables are ignored. Propagation through
+ * Text groupings match case-insensitively. Filters and groupings on unrelated tables are ignored. Propagation through
  * relationships is not implemented yet, so a filter on a related table is Unsupported.
  */
 export function propagatingPredicates(model: Model, ctx: FilterContext, target: string, alias: string): string[] {
   const colSql = (k: ColKey) => `${alias}.${sqlIdent(k.column)}`;
   const out: string[] = [];
   const check = (k: ColKey) => {
-    if (!sameTable(k.table, target) && connected(model, k.table, target)) {
+    if (!sameTable(k.table, target) && tablesConnected(model, k.table, target)) {
       throw new UnsupportedError(`relationship filter propagation from ${k.table} to ${target}`);
     }
   };
@@ -82,7 +88,10 @@ export function propagatingPredicates(model: Model, ctx: FilterContext, target: 
   for (const g of ctx.groups) {
     check(g.col);
     if (sameTable(g.col.table, target)) {
-      out.push(`${colSql(g.col)} IS NOT DISTINCT FROM ${FRAME_ALIAS}.${sqlIdent(g.frameAlias)}`);
+      const frameSql = `${FRAME_ALIAS}.${sqlIdent(g.frameAlias)}`;
+      out.push(isTextColumn(model, g.col)
+        ? `lower(${colSql(g.col)}) IS NOT DISTINCT FROM lower(${frameSql})`
+        : `${colSql(g.col)} IS NOT DISTINCT FROM ${frameSql}`);
     }
   }
   return out;
