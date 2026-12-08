@@ -139,9 +139,9 @@ class Builder {
     if (f.kind === 'aggregation') fn = AGG_DAX[f.fn];
     else {
       const by = c.summarizeBy.toLowerCase();
-      fn = by === 'none' || by === 'default'
-        ? (NUMERIC.includes(c.dataType) ? 'SUM' : fail(`column ${c.table}[${c.name}] used as a value without a summarization`))
-        : AGG_DAX[by] ?? fail(`summarizeBy ${c.summarizeBy}`);
+      // 'none' is the author's "don't summarize"; Power BI's default summarization of a number is SUM.
+      if (by === 'none' || (by === 'default' && !NUMERIC.includes(c.dataType))) fail('column not summarized');
+      fn = by === 'default' ? 'SUM' : AGG_DAX[by] ?? fail(`summarizeBy ${c.summarizeBy}`);
     }
     return { k: 'call', fn: fn!, args: [{ k: 'col', table: c.table, name: c.name }] };
   }
@@ -201,6 +201,8 @@ function topNFilter(model: Model, b: Builder, f: FieldRef, c: Extract<Condition,
   if ('unsupported' in sub) return fail(`TopN filter: ${sub.reason}`);
   const g0 = sqlIdent('g0');
   const text = col.dataType === 'string';
+  // The subquery appears twice (IN for values, EXISTS for the BLANK category); a single IN cannot match NULL, and a
+  // correlated form could bind x to the subquery's own aliases. Both copies are uncorrelated (no outer references).
   return {
     col: col.key,
     sql: (x) => `(${text ? `lower(${x})` : x} IN (SELECT ${text ? `lower(${g0})` : g0} FROM (${sub.sql}) AS topn_s `
@@ -249,6 +251,13 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
         b.addMeasureFilter(f.name, f.field, cond);
       }
     }
+  }
+
+  // Edited interactions (e.g. NoFilter) that target this visual from an active slicer or the highlight source.
+  const active = (src: string) => s.highlight?.source === src
+    || page.visuals.some((v) => v.name === src && v.type === 'slicer' && (s.slicers.get(src)?.length ?? 0) > 0);
+  if (page.visualInteractions?.some((i) => i.target === visual.name && i.source !== visual.name && active(i.source))) {
+    fail('visual interactions');
   }
 
   // Selections of the other slicers on the page.

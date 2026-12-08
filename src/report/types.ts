@@ -54,6 +54,8 @@ export interface Page {
   height: number;
   visuals: Visual[];
   filters: FilterDef[];
+  /** Edited interactions between visuals (page.json `visualInteractions`); absent when none are set. */
+  visualInteractions?: { source: string; target: string; type: string }[];
 }
 
 export interface Theme {
