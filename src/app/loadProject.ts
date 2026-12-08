@@ -1,0 +1,150 @@
+import type { Engine } from '../engine/engine';
+import type { ProjectFiles } from '../project/files';
+import type { PbipProject } from '../project/pbip';
+import type { Model, Table, UnsupportedItem } from '../model/types';
+import type { Report } from '../report/types';
+import { loadModel } from '../model/load';
+import { loadReport } from '../report/load';
+import { decodeForDuckDb, emptyTableSql, planPartition, type FileNeed, type LoadPlan } from '../m/toSql';
+import { materializeCalculated } from '../dax/calculated';
+
+/** Resolves a data file the project needs. Resolves null when the user skipped it. */
+export type FileResolver = (need: FileNeed, project: string) => Promise<Uint8Array | null>;
+
+export interface LoadedProject {
+  project: PbipProject;
+  model: Model;
+  report: Report;
+  engine: Engine;
+  issues: UnsupportedItem[];
+  /** True when the project needs data files but none could be loaded: the report shows its layout only. */
+  layoutOnly: boolean;
+}
+
+export interface LoadOptions {
+  /** Called when the needed files total more than `largeBytes`. Resolving false skips every data file. */
+  confirmLarge?: (totalBytes: number) => Promise<boolean>;
+  largeBytes?: number;
+}
+
+export const LARGE_DATA_BYTES = 1024 ** 3;
+export const OUT_OF_MEMORY_MESSAGE = 'This dataset is too large for the browser';
+
+const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** Matches by file name (case-insensitive) anywhere in the opened folder. Null when nothing matches. */
+export async function autoResolve(files: ProjectFiles, need: FileNeed): Promise<Uint8Array | null> {
+  const wanted = baseName(need.originalPath).toLowerCase();
+  const hit = files.list().find((p) => baseName(p).toLowerCase() === wanted);
+  return hit === undefined ? null : files.read(hit);
+}
+
+export function formatGb(bytes: number): string {
+  return (bytes / 1024 ** 3).toFixed(1);
+}
+
+const isOutOfMemory = (e: unknown) => /out of memory|OOM|std::bad_alloc|memory limit/i.test(e instanceof Error ? e.message : String(e));
+const messageOf = (e: unknown) => (isOutOfMemory(e) ? OUT_OF_MEMORY_MESSAGE : e instanceof Error ? e.message : String(e));
+
+/**
+ * Loads a project into `engine`: model, report, one DuckDB table per M partition, then calculated tables/columns.
+ * File lookup order is autoResolve, then `resolve`. One table failing (skipped file, unsupported M, SQL error)
+ * leaves that table empty and is listed in `issues`; the rest still load.
+ */
+export async function loadProject(
+  files: ProjectFiles,
+  project: PbipProject,
+  engine: Engine,
+  resolve: FileResolver,
+  onProgress: (msg: string) => void,
+  options: LoadOptions = {},
+): Promise<LoadedProject> {
+  onProgress('Reading model');
+  const model = await loadModel(files, project.modelDir);
+  onProgress('Reading report');
+  const report = await loadReport(files, project.reportDir);
+
+  const issues: UnsupportedItem[] = [];
+  const plans = new Map<Table, LoadPlan>();
+  for (const t of model.tables) {
+    if (t.partitions[0]?.kind === 'calculated') continue; // built by materializeCalculated
+    plans.set(t, planPartition(t));
+  }
+
+  // Resolve every needed file once (several tables may share one), then check the total size.
+  const bytesByPath = new Map<string, Uint8Array | null>();
+  for (const plan of plans.values()) {
+    if (!plan.ok) continue;
+    for (const need of plan.needs) {
+      if (bytesByPath.has(need.originalPath)) continue;
+      onProgress(`Locating ${baseName(need.originalPath)}`);
+      const bytes = (await autoResolve(files, need)) ?? (await resolve(need, project.name));
+      bytesByPath.set(need.originalPath, bytes);
+    }
+  }
+  let total = 0;
+  for (const b of bytesByPath.values()) total += b?.byteLength ?? 0;
+  const limit = options.largeBytes ?? LARGE_DATA_BYTES;
+  if (total > limit && options.confirmLarge && !(await options.confirmLarge(total))) {
+    for (const k of bytesByPath.keys()) bytesByPath.set(k, null);
+  }
+
+  let tablesWithData = 0;
+  let tablesNeedingData = 0;
+  const registeredNames = new Map<string, string>(); // originalPath -> name registered in the engine
+  for (const [table, plan] of plans) {
+    onProgress(`Loading ${table.name}`);
+    const fail = async (reason: string) => {
+      issues.push({ where: `table ${table.name}`, reason });
+      await engine.exec(emptyTableSql(table));
+    };
+    if (!plan.ok) {
+      await fail(plan.reason);
+      continue;
+    }
+    if (plan.needs.length > 0) tablesNeedingData++;
+    const missing = plan.needs.filter((n) => bytesByPath.get(n.originalPath) == null);
+    if (missing.length > 0) {
+      await fail(`No data file provided for ${missing.map((n) => baseName(n.originalPath)).join(', ')}`);
+      continue;
+    }
+    try {
+      for (const need of plan.needs) {
+        if (registeredNames.has(need.originalPath)) continue;
+        await engine.registerFile(need.fileName, decodeForDuckDb(bytesByPath.get(need.originalPath)!, need.encoding));
+        registeredNames.set(need.originalPath, need.fileName);
+      }
+      const registered = new Map(plan.needs.map((n) => [n.originalPath, registeredNames.get(n.originalPath)!]));
+      try {
+        for (const sql of plan.sql(registered)) await engine.exec(sql);
+        if (plan.castCheckSql) {
+          for (const r of await engine.query(plan.castCheckSql(registered))) {
+            const failed = Number(r.failed);
+            if (failed > 0) {
+              issues.push({ where: `table ${table.name}[${r.column}]`, reason: `${failed} values could not be converted to ${typeOf(table, String(r.column))}` });
+            }
+          }
+        }
+      } finally {
+        for (const sql of plan.cleanupSql?.() ?? []) await engine.exec(sql);
+      }
+      if (plan.needs.length > 0) tablesWithData++;
+    } catch (e) {
+      try {
+        await fail(messageOf(e));
+      } catch (e2) {
+        issues.push({ where: `table ${table.name}`, reason: messageOf(e2) });
+      }
+    }
+  }
+
+  onProgress('Calculating tables and columns');
+  await materializeCalculated(engine, model); // its failures are recorded in model.unsupported
+  issues.push(...model.unsupported);
+
+  return { project, model, report, engine, issues, layoutOnly: tablesNeedingData > 0 && tablesWithData === 0 };
+}
+
+function typeOf(table: Table, column: string): string {
+  return table.columns.find((c) => c.name === column)?.dataType ?? 'its column type';
+}
