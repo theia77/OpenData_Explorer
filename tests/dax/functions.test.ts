@@ -32,7 +32,11 @@ const fTable = (): Table => ({
 const baseModel = (extra: Table[] = []): Model => ({
   culture: 'en-US',
   sourceQueryCulture: 'en-US',
-  tables: [fTable(), { name: 'c', columns: [col('c', 'cause', 'string')], measures: [], partitions: [] }, ...extra],
+  tables: [
+    fTable(), { name: 'c', columns: [col('c', 'cause', 'string')], measures: [], partitions: [] },
+    { name: 'k', columns: [col('k', 'name', 'string'), col('k', 'v', 'int64')], measures: [], partitions: [] },
+    ...extra,
+  ],
   relationships: [],
   unsupported: [],
   docs: [],
@@ -62,6 +66,8 @@ describe('DAX functions', () => {
       ('A','X',0,1), ('A','X',0,0), ('A','Y',1,0), ('B','X',0,1), ('B','Y',0,1), ('C','Y',0,0)`);
     await engine.exec(`CREATE TABLE c (cause VARCHAR)`);
     await engine.exec(`INSERT INTO c VALUES ('p'), ('q')`);
+    await engine.exec(`CREATE TABLE k (name VARCHAR, v BIGINT)`);
+    await engine.exec(`INSERT INTO k VALUES ('Delta',1), ('DELTA',2), ('delta',NULL), ('Echo',4), (NULL,5)`);
     ev = new SqlEvaluator(engine, model);
   });
   afterAll(async () => {
@@ -205,6 +211,98 @@ describe('DAX functions', () => {
     expect(reasonOf(q({ measures: [m('x', 'SUMX(ALL(f[airport]), f[airport])')] }))).toBeDefined();
   });
 
+  test('blankArgumentsGuarded', async () => {
+    // How DAX treats BLANK here is unverified (R13): static BLANK is Unsupported, a runtime BLANK is an engine error.
+    expect(reasonOf(q({ measures: [m('x', 'ROUND(BLANK(), 0)')] }))).toBe('ROUND of BLANK');
+    expect(reasonOf(q({ measures: [m('x', 'DATE(2015, BLANK(), 1)')] }))).toBe('DATE of BLANK');
+    for (const dax of ['ABS([Del])', 'INT([Del])', 'ROUND([Del], 0)', 'ROUND(1, [Del])', 'VALUE([Del])', 'DATE(2015, 1, [Del])']) {
+      // Del is BLANK for airport C.
+      await expect(ev.evaluate(q({ ...byAirport, measures: [m('x', dax)] })), dax).rejects.toThrow(/of BLANK/);
+    }
+    expect(reasonOf(q({ measures: [m('x', 'DATE(-1, 1, 1)')] }))).toContain('negative year');
+    await expect(ev.evaluate(q({ measures: [m('x', 'DATE(0 - 5, 1, 1)')] }))).rejects.toThrow(/negative year/);
+    expect(await one('DATE(15, 1, 1)')).toBe('1915-01-01T00:00:00');
+  });
+
+  test('formatNeedsEnUsCulture', async () => {
+    const fr: Model = { ...model, culture: 'fr-FR' };
+    expect(reasonOf(q({ measures: [m('x', 'FORMAT(DATE(2015, 3, 5), "ddd")')] }), fr)).toBe('FORMAT in culture fr-FR');
+    expect(reasonOf(q({ measures: [m('x', 'FORMAT(DATE(2015, 3, 5), "ddd")')] }), { ...model, culture: 'EN' }))
+      .toBeUndefined();
+  });
+
+  test('wholeTableWithUnavailableColumnRefused', () => {
+    const broken: Model = { ...model, unsupported: [{ where: 'column f[airline]', reason: 'data type x' }] };
+    expect(reasonOf(q({ measures: [m('x', 'SUMX(f, [Ops])')] }), broken)).toContain('airline is not available');
+  });
+
+  test('selectedValueGroupedButFilteredOnTable', async () => {
+    // Grouped by airport, but no f row has delayed = 5: every group's selection is empty, so alt.
+    const r = await run(q({ ...byAirport, measures: [m('v', 'CALCULATE(SELECTEDVALUE(f[airport], "none"), f[delayed] = 5)')] }));
+    expect(r.rows.map((x) => x.v)).toEqual(['none', 'none', 'none']);
+  });
+
+  test('mixedCaseText', async () => {
+    const deltaOnly: ColFilter = { col: { table: 'k', column: 'name' }, sql: (c) => `lower(${c}) = 'delta'` };
+    // 'Delta', 'DELTA' and 'delta' are one value.
+    expect(await one('SELECTEDVALUE(k[name], "many")', { filters: [deltaOnly] })).toBe('DELTA');
+    expect(await one('SELECTEDVALUE(k[name], "many")')).toBe('many');
+    // RANKX over a text category: three candidates (delta 3, Echo 4, BLANK 5), not five.
+    const r = await run(q({
+      groupBy: [{ table: 'k', column: 'name' }], orderBy: [{ key: 'g0', dir: 'asc' }],
+      measures: [m('rk', 'RANKX(ALL(k[name]), CALCULATE(SUM(k[v])))'), m('n', 'COUNTX(ALL(k[name]), 1)')],
+    }));
+    expect(r.rows).toEqual([
+      { g0: 'DELTA', rk: 3, n: 3 },
+      { g0: 'Echo', rk: 2, n: 3 },
+      { g0: null, rk: 1, n: 3 },
+    ]);
+  });
+
+  test('measureInCalculatedColumn', async () => {
+    await engine.exec(`CREATE TABLE ff AS SELECT * FROM f`);
+    const ff: Table = {
+      name: 'ff',
+      columns: [
+        col('ff', 'airport', 'string'), col('ff', 'airline', 'string'),
+        col('ff', 'cancelled', 'int64'), col('ff', 'delayed', 'int64'),
+        col('ff', 'Airport Rows', 'int64', { expression: '[AirportRows]' }),
+        col('ff', 'Same Rows', 'int64', { expression: '[FFRows]' }),
+      ],
+      measures: [
+        { table: 'ff', name: 'AirportRows', expression: 'CALCULATE(COUNTROWS(ff), ALLEXCEPT(ff, ff[airport]))' },
+        { table: 'ff', name: 'FFRows', expression: 'COUNTROWS(ff)' },
+      ],
+      partitions: [],
+    };
+    const mdl = baseModel([ff]);
+    expect(await materializeCalculated(engine, mdl)).toEqual([]);
+    // Context transition per row: the airport's rows, and the rows identical to the current one.
+    expect(await engine.query(`SELECT airport, "Airport Rows" AS a, "Same Rows" AS s FROM ff ORDER BY airport, airline, delayed`))
+      .toEqual([
+        { airport: 'A', a: 3, s: 1 }, { airport: 'A', a: 3, s: 1 }, { airport: 'A', a: 3, s: 1 },
+        { airport: 'B', a: 2, s: 1 }, { airport: 'B', a: 2, s: 1 }, { airport: 'C', a: 1, s: 1 },
+      ]);
+  });
+
+  test('rerunReplacesItems', async () => {
+    const t: Table = {
+      name: 'rr',
+      columns: [col('rr', 'x', 'int64', { sourceColumn: 'x' })],
+      measures: [],
+      partitions: [{ kind: 'calculated', expression: 'DATATABLE("x", INTEGER, {{1}})' }],
+    };
+    const mdl = baseModel([t]);
+    mdl.unsupported.push({ where: 'column f[other]', reason: 'from load' });
+    t.partitions[0] = { kind: 'calculated', expression: 'GENERATESERIES(1, 2)' };
+    await materializeCalculated(engine, mdl);
+    await materializeCalculated(engine, mdl);
+    expect(mdl.unsupported.map((u) => u.where)).toEqual(['column f[other]', 'table rr']);
+    t.partitions[0] = { kind: 'calculated', expression: 'DATATABLE("x", INTEGER, {{1}})' };
+    expect(await materializeCalculated(engine, mdl)).toEqual([]);
+    expect(mdl.unsupported.map((u) => u.where)).toEqual(['column f[other]']);
+  });
+
   test('calculatedColumnDayName', async () => {
     const d: Table = {
       name: 'd',
@@ -233,6 +331,9 @@ describe('DAX functions', () => {
     expect(r.rows).toEqual([{ g0: 'Mon', n: 1 }, { g0: 'Tue', n: 1 }]);
     expect(reasonOf(q({ groupBy: [{ table: 'd', column: 'Bad' }], measures: [m('n', 'COUNTROWS(d)')] }), mdl))
       .toContain('d[Bad]');
+    // A failed calculated column is only skipped when iterating the table.
+    expect((await run(q({ measures: [m('n', 'SUMX(d, CALCULATE(COUNTROWS(d)))')] }), new SqlEvaluator(engine, mdl))).rows)
+      .toEqual([{ n: 2 }]);
   });
 
   test('datatable', async () => {
@@ -253,7 +354,7 @@ describe('DAX functions', () => {
     expect(await engine.query(`SELECT * FROM dt`)).toEqual([{ Cause: 'Air System' }, { Cause: 'Security' }]);
     expect(await engine.query(`SELECT * FROM lst ORDER BY 1`)).toEqual([{ Value: 1 }, { Value: 2.5 }, { Value: 3 }]);
     // The declared DATATABLE / list types replace the TMDL default.
-    expect(mdl.tables[3].columns[0].dataType).toBe('double');
+    expect(mdl.tables[4].columns[0].dataType).toBe('double');
     const bad: Table = { ...t, name: 'bad', partitions: [{ kind: 'calculated', expression: 'GENERATESERIES(1, 3)' }] };
     const badModel = baseModel([bad]);
     const items = await materializeCalculated(engine, badModel);

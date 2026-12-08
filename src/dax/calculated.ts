@@ -114,18 +114,25 @@ function calculatedRefs(model: Model, e: DaxExpr, out: Column[] = []): Column[] 
   return out;
 }
 
+/** The model.unsupported items that materializeCalculated recorded. */
+const OWN_ITEMS = new WeakSet<UnsupportedItem>();
+
 const errorMessage = (err: unknown) => (err instanceof UnsupportedError ? err.reason : err instanceof Error ? err.message : String(err));
 
 /**
  * Creates calculated tables (DATATABLE, {…}) and calculated columns (ALTER TABLE ADD COLUMN + UPDATE, with `T[c]` as
  * the current row) in the engine. Run it after the M partitions are loaded. Uses only SQL, so it runs in the browser
  * engine too. A calculated column that cannot be computed is left NULL; every failure is returned and also recorded
- * in model.unsupported, so queries refuse the column instead of showing its NULLs.
+ * in model.unsupported (replacing the previous run's), so queries refuse the column instead of showing its NULLs.
  */
 export async function materializeCalculated(engine: Engine, model: Model): Promise<UnsupportedItem[]> {
+  // A re-run replaces the items of the previous run: no duplicates, and an item that now succeeds is gone.
+  const kept = model.unsupported.filter((u) => !OWN_ITEMS.has(u));
+  model.unsupported.splice(0, model.unsupported.length, ...kept);
   const items: UnsupportedItem[] = [];
   const report = (where: string, reason: string) => {
     const item = { where, reason };
+    OWN_ITEMS.add(item);
     items.push(item);
     model.unsupported.push(item);
   };

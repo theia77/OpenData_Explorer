@@ -215,7 +215,7 @@ export class SqlCompiler {
       case 'VALUE': {
         const x = this.expr(this.argList(fn, args, 1, 1)[0], ctx);
         this.requireTypes(fn, [x], ['str', 'num', 'blank']);
-        return { sql: x.ty === 'str' ? `CAST(trim(${x.sql}) AS DOUBLE)` : x.sql, ty: 'num' };
+        return { sql: this.blankGuard(fn, [x], x.ty === 'str' ? `CAST(trim(${x.sql}) AS DOUBLE)` : x.sql), ty: 'num' };
       }
     }
     return fail(`function ${fn}`);
@@ -236,16 +236,26 @@ export class SqlCompiler {
     return tys[0] ?? 'blank';
   }
 
+  /**
+   * How DAX treats a BLANK argument of these functions is not verified yet (controller ruling R13): a static BLANK
+   * is Unsupported, and a BLANK at run time raises an engine error, so the visual shows a placeholder.
+   */
+  private blankGuard(fn: string, xs: Sql[], body: string): string {
+    if (xs.some((x) => x.ty === 'blank')) fail(`${fn} of BLANK`);
+    const test = xs.map((x) => `${x.sql} IS NULL`).join(' OR ');
+    return `(CASE WHEN ${test} THEN error(${sqlString(`Not supported yet: ${fn} of BLANK`)}) ELSE ${body} END)`;
+  }
+
   private math(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
     const xs = this.argList(fn, args, fn === 'ROUND' ? 2 : 1, fn === 'ROUND' ? 2 : 1).map((a) => this.expr(a, ctx));
     this.requireTypes(fn, xs, ['num', 'blank']);
     const [x, digits] = xs;
     switch (fn) {
-      case 'ABS': return { sql: `abs(${x.sql})`, ty: 'num' };
+      case 'ABS': return { sql: this.blankGuard(fn, xs, `abs(${x.sql})`), ty: 'num' };
       // DAX INT rounds down to the nearest integer.
-      case 'INT': return { sql: `CAST(floor(${x.sql}) AS BIGINT)`, ty: 'num' };
+      case 'INT': return { sql: this.blankGuard(fn, xs, `CAST(floor(${x.sql}) AS BIGINT)`), ty: 'num' };
       // DuckDB round() rounds halves away from zero, as DAX ROUND does.
-      default: return { sql: `round(${x.sql}, CAST(${digits.sql} AS INTEGER))`, ty: 'num' };
+      default: return { sql: this.blankGuard(fn, xs, `round(${x.sql}, CAST(${digits.sql} AS INTEGER))`), ty: 'num' };
     }
   }
 
@@ -289,7 +299,7 @@ export class SqlCompiler {
   }
 
   /**
-   * SELECTEDVALUE(T[c][, alt]): the grouped value when c is a grouping column with no other filter on it;
+   * SELECTEDVALUE(T[c][, alt]): the grouped value when c is a grouping column and no column of T is filtered;
    * otherwise the single distinct value of c under the context (BLANK counts as a value), else alt.
    */
   private selectedValue(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
@@ -300,7 +310,8 @@ export class SqlCompiler {
     const alt: Sql = altExpr ? this.expr(altExpr, ctx) : { sql: 'NULL', ty: 'blank' };
     this.unify('SELECTEDVALUE', [{ sql: '', ty }, alt]);
     const g = ctx.groups.find((x) => sameCol(x.col, key));
-    if (g && !ctx.filters.some((f) => sameCol(f.col, key))) {
+    // A filter on any column of T could leave the group without rows (then the result is alt).
+    if (g && !ctx.filters.some((f) => sameTable(f.col.table, key.table))) {
       return { sql: `${FRAME_ALIAS}.${sqlIdent(g.frameAlias)}`, ty };
     }
     const alias = this.newAlias();
@@ -355,12 +366,18 @@ export class SqlCompiler {
     return fail(`table function ${e.fn}`);
   }
 
-  /** The rows of T under ctx; each row binds every column that holds values. */
+  /**
+   * The rows of T under ctx; each row binds every column that holds values. Context transition filters on all of
+   * them, so an unavailable data column would under-filter: refused. Failed calculated columns are only skipped
+   * (they derive from the row's other columns).
+   */
   private wholeTable(t: string, ctx: FilterContext): TableSet {
     const table = findTable(this.model, t)!;
-    const cols = table.columns
-      .filter((c) => !this.model.unsupported.some((u) => u.where.toLowerCase() === unavailableWhere(t, c.name)))
-      .map((c) => ({ table: t, column: c.name }));
+    const unavailable = (c: Column) =>
+      this.model.unsupported.some((u) => u.where.toLowerCase() === unavailableWhere(t, c.name));
+    const missing = table.columns.find((c) => c.expression === undefined && unavailable(c));
+    if (missing) fail(`iterating table ${t} whose column ${missing.name} is not available`);
+    const cols = table.columns.filter((c) => !unavailable(c)).map((c) => ({ table: t, column: c.name }));
     const alias = this.newAlias();
     const preds = propagatingPredicates(this.model, ctx, t, alias);
     const from = preds.length
@@ -441,14 +458,21 @@ export class SqlCompiler {
     };
   }
 
-  /** DATE(y, m, d) with DAX overflow rules: months and days roll over; years 0–1899 add 1900. */
+  /**
+   * DATE(y, m, d) with DAX overflow rules: months and days roll over; years 0–1899 add 1900.
+   * A negative year is an error in DAX: Unsupported when literal, an engine error at run time.
+   */
   private date(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
-    const xs = this.argList('DATE', args, 3, 3).map((a) => this.expr(a, ctx));
+    const raw = this.argList('DATE', args, 3, 3);
+    if (raw[0].k === 'neg') fail('DATE with a negative year');
+    const xs = raw.map((a) => this.expr(a, ctx));
     this.requireTypes('DATE', xs, ['num', 'blank']);
     const [y, m, d] = xs.map((x) => `CAST(trunc(${x.sql}) AS BIGINT)`);
-    const year = `(${y} + CASE WHEN ${y} < 1900 THEN 1900 ELSE 0 END)`;
+    const year = `(CASE WHEN ${y} < 0 THEN error('Not supported yet: DATE with a negative year') `
+      + `WHEN ${y} < 1900 THEN ${y} + 1900 ELSE ${y} END)`;
     return {
-      sql: `CAST(make_date(${year}, 1, 1) + to_months(${m} - 1) + to_days(${d} - 1) AS TIMESTAMP)`,
+      sql: this.blankGuard('DATE', xs,
+        `CAST(make_date(${year}, 1, 1) + to_months(${m} - 1) + to_days(${d} - 1) AS TIMESTAMP)`),
       ty: 'date',
     };
   }
@@ -457,6 +481,9 @@ export class SqlCompiler {
   private format(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
     const [v, fmt] = this.argList('FORMAT', args, 2, 2);
     if (fmt.k !== 'str') return fail('FORMAT with a format that is not a text literal');
+    // Day and month names (and separators) depend on the model culture; only en-US is implemented.
+    const culture = this.model.culture.toLowerCase();
+    if (culture !== 'en-us' && culture !== 'en') fail(`FORMAT in culture ${this.model.culture}`);
     const x = this.expr(v, ctx);
     if (x.ty !== 'date' && x.ty !== 'blank') fail(`FORMAT of a ${x.ty} value`);
     const parts: string[] = [];
