@@ -112,3 +112,69 @@ describe('displayUnitFromPbi / defaultGrouping', () => {
     expect(defaultGrouping('en-US')).toBe('international');
   });
 });
+
+describe('trailing-comma scaling and General', () => {
+  test('commas scale by 1000 and are not grouping', () => {
+    expect(formatValue(1234, '0,', 'international')).toBe('1');
+    expect(formatValue(1000000, '#,##0.00,,', 'international')).toBe('1.00');
+    expect(formatValue(1234567, '#,##0.00,,', 'international')).toBe('1.23');
+    expect(formatValue(1234, '#,0.0,', 'international')).toBe('1.2');
+    expect(formatValue(1234567, '#,0,', 'indian')).toBe('1,235');
+    expect(formatValue(1500, '0.0,"K"', 'international')).toBe('1.5K');
+  });
+  test('General section', () => {
+    expect(formatValue(62.61, 'General', 'indian')).toBe('62.61');
+    expect(formatValue(469717, 'general', 'indian')).toBe('469717');
+    expect(formatValue(-5, 'General', 'indian')).toBe('-5');
+    expect(formatValue(-5, '0;General', 'indian')).toBe('5');
+  });
+  test('other unescaped letters stay literal', () => {
+    expect(formatValue(12, '0 K', 'international')).toBe('12 K');
+  });
+});
+
+describe('unsupported format features throw', () => {
+  const bad = (f: string) => () => formatValue(1, f, 'international');
+  test('scientific', () => {
+    expect(bad('0.00E+00')).toThrow('Unsupported number format');
+    expect(bad('0e-0')).toThrow('Unsupported number format');
+  });
+  test('per mille', () => {
+    expect(bad('0\u2030')).toThrow('Unsupported number format');
+  });
+  test('brackets', () => {
+    expect(bad('[Red]0')).toThrow('Unsupported number format');
+    expect(bad('[>100]0')).toThrow('Unsupported number format');
+  });
+  test('date/time tokens', () => {
+    expect(bad('dd/mm/yyyy')).toThrow('Unsupported number format');
+    expect(bad('h:mm')).toThrow('Unsupported number format');
+    expect(bad('0 AM/PM')).toThrow('Unsupported number format');
+  });
+  test('more than one numeric segment', () => {
+    expect(bad('0-0')).toThrow('Unsupported number format');
+  });
+  test('escaped or quoted tokens are fine', () => {
+    expect(formatValue(1, '0 "d/m"', 'international')).toBe('1 d/m');
+    expect(formatValue(1, '0\\E+', 'international')).toBe('1E+');
+    expect(formatValue(1, '"[x]"0', 'international')).toBe('[x]1');
+  });
+});
+
+describe('more edge cases', () => {
+  test('negative with Indian grouping and decimals', () => {
+    expect(formatValue(-1234567.891, '#,0.00', 'indian')).toBe('-12,34,567.89');
+    expect(formatValue(-1234567, '#,0;(#,0)', 'indian')).toBe('(12,34,567)');
+  });
+  test('auto unit with odd scaleMax', () => {
+    expect(formatWithUnits(5512, '#,0', 'auto', undefined, 'indian', 0)).toBe('5,512');
+    expect(formatWithUnits(5512, '#,0', 'auto', undefined, 'indian', undefined as unknown as number)).toBe('5,512');
+    expect(formatWithUnits(-5512, '0', 'auto', undefined, 'indian', -5512)).toBe('-5.5K');
+  });
+  test('negative zero formats as 0 (.NET Core 3.0+ custom formats drop it)', () => {
+    expect(formatValue(-0, '0', 'international')).toBe('0');
+  });
+  test('percent scaling is exact', () => {
+    expect(formatValue(1.005, '0%', 'international')).toBe('101%');
+  });
+});
