@@ -23,7 +23,7 @@ export interface VisualQuery {
 export interface CompiledQuery { sql: string; totalsSql?: string }
 
 /** Static type of a compiled expression. 'blank' is the BLANK() literal. */
-type Ty = 'num' | 'str' | 'bool' | 'date' | 'blank';
+export type Ty = 'num' | 'str' | 'bool' | 'date' | 'blank';
 interface Sql { sql: string; ty: Ty }
 
 const COLUMN_TY: Record<DataType, Ty> = {
@@ -31,7 +31,32 @@ const COLUMN_TY: Record<DataType, Ty> = {
 };
 const AGGREGATES = new Set(['COUNTROWS', 'SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'DISTINCTCOUNT']);
 const COMPARISONS = new Set(['=', '==', '<>', '<', '<=', '>', '>=']);
+const ITERATORS = new Set(['SUMX', 'AVERAGEX', 'MINX', 'MAXX', 'COUNTX']);
 const fail = (reason: string): never => { throw new UnsupportedError(reason); };
+
+/** A table expression: a FROM-able SQL source whose column `names[i]` holds the values of `cols[i]`. */
+interface TableSet { cols: ColKey[]; names: string[]; from: string }
+
+/** The `where` of the model.unsupported item that makes a column unavailable to queries. */
+export const unavailableWhere = (table: string, column: string) => `column ${table}[${column}]`.toLowerCase();
+
+const sqlList = (xs: string[]) => `[${xs.map(sqlString).join(', ')}]`;
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+  'November', 'December'];
+const padded = (part: string, width: number) => (v: string) => `lpad(CAST(${part}(${v}) AS VARCHAR), ${width}, '0')`;
+/** FORMAT date codes, with en-US day and month names. */
+const FORMAT_CODES: Record<string, (v: string) => string> = {
+  dddd: (v) => `(${sqlList(DAYS)})[dayofweek(${v}) + 1]`,
+  ddd: (v) => `(${sqlList(DAYS.map((d) => d.slice(0, 3)))})[dayofweek(${v}) + 1]`,
+  dd: padded('day', 2),
+  d: (v) => `CAST(day(${v}) AS VARCHAR)`,
+  mmmm: (v) => `(${sqlList(MONTHS)})[month(${v})]`,
+  mmm: (v) => `(${sqlList(MONTHS.map((d) => d.slice(0, 3)))})[month(${v})]`,
+  mm: padded('month', 2),
+  m: (v) => `CAST(month(${v}) AS VARCHAR)`,
+  yyyy: padded('year', 4),
+};
 
 /** Compiles DAX expressions to SQL scalar expressions evaluated against the grouping frame `g`. */
 export class SqlCompiler {
@@ -44,15 +69,55 @@ export class SqlCompiler {
     return `t${++this.aliasCount}`;
   }
 
+  /** A model table; one listed in model.unsupported (a calculated table that could not be built) is refused. */
   resolveTable(name: string): string {
-    return findTable(this.model, name)?.name ?? fail(`unknown table '${name}'`);
+    const t = findTable(this.model, name)?.name ?? fail(`unknown table '${name}'`);
+    const listed = this.model.unsupported.find((u) => u.where.toLowerCase() === `table ${t}`.toLowerCase());
+    if (listed) fail(`table ${t} is not available: ${listed.reason}`);
+    return t;
   }
 
+  /**
+   * A model column. Calculated columns are read from their materialized values (see materializeCalculated);
+   * a column listed in model.unsupported (e.g. a calculated column filled with NULL) is refused.
+   */
   resolveColumn(table: string, name: string): { key: ColKey; column: Column } {
     const t = this.resolveTable(table);
     const column = findColumn(this.model, t, name) ?? fail(`unknown column ${t}[${name}]`);
-    if (column.expression !== undefined) fail(`calculated column ${t}[${column.name}]`);
+    const where = unavailableWhere(t, column.name);
+    const listed = this.model.unsupported.find((u) => u.where.toLowerCase() === where);
+    if (listed) fail(`column ${t}[${column.name}] is not available: ${listed.reason}`);
     return { key: { table: t, column: column.name }, column };
+  }
+
+  /** The model column of a row-variable id (see colId). */
+  private keyOfId(id: string): ColKey {
+    for (const t of this.model.tables) {
+      for (const c of t.columns) if (colId({ table: t.name, column: c.name }) === id) return { table: t.name, column: c.name };
+    }
+    return fail(`unknown row column ${id}`);
+  }
+
+  /**
+   * Context transition: every column bound in the row context becomes a filter `column = current value`,
+   * replacing the filters and groupings on it, and the row context ends. Text compares case-insensitively;
+   * BLANK matches BLANK.
+   */
+  private transition(ctx: FilterContext): FilterContext {
+    if (ctx.rowVars.size === 0) return ctx;
+    const bound = [...ctx.rowVars].map(([id, sql]) => ({ key: this.keyOfId(id), sql }));
+    const out = removeWhere(ctx, (k) => bound.some((b) => sameCol(b.key, k)));
+    out.filters = [
+      ...out.filters,
+      ...bound.map(({ key, sql }): ColFilter => ({
+        col: key,
+        sql: isTextColumn(this.model, key)
+          ? (c) => `lower(${c}) IS NOT DISTINCT FROM lower(${sql})`
+          : (c) => `${c} IS NOT DISTINCT FROM ${sql}`,
+      })),
+    ];
+    out.rowVars = new Map();
+    return out;
   }
 
   expr(e: DaxExpr, ctx: FilterContext): Sql {
@@ -113,7 +178,7 @@ export class SqlCompiler {
     }
     this.measureStack.push(id);
     try {
-      const r = this.expr(parsed!, ctx);
+      const r = this.expr(parsed!, this.transition(ctx));
       return { sql: `(${r.sql})`, ty: r.ty };
     } finally {
       this.measureStack.pop();
@@ -122,9 +187,291 @@ export class SqlCompiler {
 
   private call(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
     if (AGGREGATES.has(fn)) return this.aggregate(fn, args, ctx);
-    if (fn === 'CALCULATE') return this.calculate(args, ctx);
-    if (fn === 'DIVIDE') return this.divide(args, ctx);
+    if (ITERATORS.has(fn)) return this.iterate(fn, args, ctx);
+    switch (fn) {
+      // After the transition the row context is spent: measures inside must not transition again (that would
+      // undo CALCULATE's own filters), and bare column references inside are refused.
+      case 'CALCULATE': return this.calculate(args, this.transition(ctx));
+      case 'DIVIDE': return this.divide(args, ctx);
+      case 'RANKX': return this.rankx(args, ctx);
+      case 'SELECTEDVALUE': return this.selectedValue(args, ctx);
+      case 'SWITCH': return this.switchCase(args, ctx);
+      case 'IF': return this.ifThen(args, ctx);
+      case 'FORMAT': return this.format(args, ctx);
+      case 'DATE': return this.date(args, ctx);
+      case 'AND': case 'OR': {
+        const [a, b] = this.argList(fn, args, 2, 2);
+        return this.binary(fn === 'AND' ? '&&' : '||', a, b, ctx);
+      }
+      case 'ISBLANK': {
+        const x = this.expr(this.argList(fn, args, 1, 1)[0], ctx);
+        return { sql: `(${x.sql} IS NULL)`, ty: 'bool' };
+      }
+      case 'COALESCE': {
+        const xs = this.argList(fn, args, 2, Infinity).map((a) => this.expr(a, ctx));
+        return { sql: `COALESCE(${xs.map((x) => x.sql).join(', ')})`, ty: this.unify(fn, xs) };
+      }
+      case 'ABS': case 'INT': case 'ROUND': return this.math(fn, args, ctx);
+      case 'VALUE': {
+        const x = this.expr(this.argList(fn, args, 1, 1)[0], ctx);
+        this.requireTypes(fn, [x], ['str', 'num', 'blank']);
+        return { sql: x.ty === 'str' ? `CAST(trim(${x.sql}) AS DOUBLE)` : x.sql, ty: 'num' };
+      }
+    }
     return fail(`function ${fn}`);
+  }
+
+  /** The non-empty arguments of a call with between min and max of them. */
+  private argList(fn: string, args: (DaxExpr | null)[], min: number, max: number): DaxExpr[] {
+    if (args.length < min || args.length > max || args.some((a) => !a)) {
+      fail(`${fn} with ${args.length} argument${args.length === 1 ? '' : 's'}`);
+    }
+    return args as DaxExpr[];
+  }
+
+  /** The common type of values that may be returned together (BLANK fits any type). */
+  private unify(what: string, xs: Sql[]): Ty {
+    const tys = [...new Set(xs.map((x) => x.ty).filter((t) => t !== 'blank'))];
+    if (tys.length > 1) fail(`${what} mixing ${tys.join(' and ')} values`);
+    return tys[0] ?? 'blank';
+  }
+
+  private math(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const xs = this.argList(fn, args, fn === 'ROUND' ? 2 : 1, fn === 'ROUND' ? 2 : 1).map((a) => this.expr(a, ctx));
+    this.requireTypes(fn, xs, ['num', 'blank']);
+    const [x, digits] = xs;
+    switch (fn) {
+      case 'ABS': return { sql: `abs(${x.sql})`, ty: 'num' };
+      // DAX INT rounds down to the nearest integer.
+      case 'INT': return { sql: `CAST(floor(${x.sql}) AS BIGINT)`, ty: 'num' };
+      // DuckDB round() rounds halves away from zero, as DAX ROUND does.
+      default: return { sql: `round(${x.sql}, CAST(${digits.sql} AS INTEGER))`, ty: 'num' };
+    }
+  }
+
+  private ifThen(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const [c, a, b] = this.argList('IF', args, 2, 3).map((x) => this.expr(x, ctx));
+    const results = b ? [a, b] : [a];
+    return {
+      sql: `(CASE WHEN ${this.condition('IF', c)} THEN ${a.sql} ELSE ${b?.sql ?? 'NULL'} END)`,
+      ty: this.unify('IF', results),
+    };
+  }
+
+  /** A DAX condition as a SQL boolean that is never NULL (BLANK is FALSE; numbers are true when non-zero). */
+  private condition(what: string, c: Sql): string {
+    this.requireTypes(`${what} condition`, [c], ['bool', 'num', 'blank']);
+    return c.ty === 'num' ? `(COALESCE(${c.sql}, 0) <> 0)` : `COALESCE(${c.sql}, FALSE)`;
+  }
+
+  /**
+   * SWITCH(e, v1, r1, …, [else]) as a simple CASE on e, compared with `=` semantics:
+   * BLANK equals 0 / "" / FALSE and text compares case-insensitively. SWITCH(TRUE(), …) needs no special case.
+   */
+  private switchCase(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const xs = this.argList('SWITCH', args, 3, Infinity).map((x) => this.expr(x, ctx));
+    const [e, ...rest] = xs;
+    const pairs: [Sql, Sql][] = [];
+    for (let i = 0; i + 1 < rest.length; i += 2) pairs.push([rest[i], rest[i + 1]]);
+    const otherwise = rest.length % 2 === 1 ? rest[rest.length - 1] : undefined;
+    const ty = this.unify('SWITCH values', [e, ...pairs.map(([v]) => v)]);
+    if (ty === 'date') fail('SWITCH on dates');
+    const norm = (x: Sql) => {
+      if (ty === 'str') return `lower(COALESCE(${x.sql}, ''))`;
+      return `COALESCE(${x.sql}, ${ty === 'bool' ? 'FALSE' : '0'})`;
+    };
+    const results = [...pairs.map(([, r]) => r), ...(otherwise ? [otherwise] : [])];
+    const whens = pairs.map(([v, r]) => `WHEN ${norm(v)} THEN ${r.sql}`).join(' ');
+    return {
+      sql: `(CASE ${norm(e)} ${whens} ELSE ${otherwise?.sql ?? 'NULL'} END)`,
+      ty: this.unify('SWITCH results', results),
+    };
+  }
+
+  /**
+   * SELECTEDVALUE(T[c][, alt]): the grouped value when c is a grouping column with no other filter on it;
+   * otherwise the single distinct value of c under the context (BLANK counts as a value), else alt.
+   */
+  private selectedValue(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const [c, altExpr] = this.argList('SELECTEDVALUE', args, 1, 2);
+    if (c.k !== 'col') fail(`SELECTEDVALUE over a ${c.k} expression`);
+    const { key, column } = this.resolveColumn((c as { table: string }).table, (c as { name: string }).name);
+    const ty = COLUMN_TY[column.dataType];
+    const alt: Sql = altExpr ? this.expr(altExpr, ctx) : { sql: 'NULL', ty: 'blank' };
+    this.unify('SELECTEDVALUE', [{ sql: '', ty }, alt]);
+    const g = ctx.groups.find((x) => sameCol(x.col, key));
+    if (g && !ctx.filters.some((f) => sameCol(f.col, key))) {
+      return { sql: `${FRAME_ALIAS}.${sqlIdent(g.frameAlias)}`, ty };
+    }
+    const alias = this.newAlias();
+    const v = `${alias}.${sqlIdent(key.column)}`;
+    const distinct = `COUNT(DISTINCT ${ty === 'str' ? `lower(${v})` : v}) + CAST(COUNT(*) > COUNT(${v}) AS BIGINT)`;
+    const preds = propagatingPredicates(this.model, ctx, key.table, alias);
+    const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
+    return {
+      sql: `(SELECT CASE WHEN ${distinct} = 1 THEN MIN(${v}) ELSE ${alt.sql} END FROM ${sqlIdent(key.table)} AS ${alias}${where})`,
+      ty,
+    };
+  }
+
+  /**
+   * A table expression as a FROM-able SQL source whose column names[i] holds cols[i]:
+   * `T` (its rows under the context), `ALL(T)`, `ALL(T[c]…)` (distinct values ignoring every filter),
+   * `VALUES(T[c])` (distinct values under the context) and `FILTER(table, condition)`.
+   */
+  private tableExpr(e: DaxExpr | null, ctx: FilterContext, what: string): TableSet {
+    if (!e) return fail(`${what} without a table`);
+    if (e.k === 'tableRef') return this.wholeTable(this.resolveTable(e.name), ctx);
+    if (e.k !== 'call') return fail(`${what} over a ${e.k} expression`);
+    switch (e.fn) {
+      case 'ALL': {
+        if (e.args.length === 1 && e.args[0]?.k === 'tableRef') {
+          return this.wholeTable(this.resolveTable(e.args[0].name), { filters: [], groups: [], rowVars: new Map() });
+        }
+        const cols = this.argList('ALL', e.args, 1, Infinity).map((x) => {
+          if (x.k !== 'col') return fail(`ALL over a ${x.k} expression`);
+          return this.resolveColumn(x.table, x.name).key;
+        });
+        if (cols.some((c) => !sameTable(c.table, cols[0].table))) fail('ALL over columns of several tables');
+        return this.distinctValues(cols, null);
+      }
+      case 'VALUES': {
+        const [x] = this.argList('VALUES', e.args, 1, 1);
+        if (x.k !== 'col') return fail(`VALUES over a ${x.k} expression`);
+        return this.distinctValues([this.resolveColumn(x.table, x.name).key], ctx);
+      }
+      case 'FILTER': {
+        const [src, cond] = this.argList('FILTER', e.args, 2, 2);
+        const inner = this.tableExpr(src, ctx, 'FILTER');
+        const alias = this.newAlias();
+        const c = this.expr(cond, this.bindRow(ctx, inner, alias));
+        return {
+          cols: inner.cols,
+          names: inner.names,
+          from: `(SELECT * FROM ${inner.from} AS ${alias} WHERE ${this.condition('FILTER', c)})`,
+        };
+      }
+    }
+    return fail(`table function ${e.fn}`);
+  }
+
+  /** The rows of T under ctx; each row binds every column that holds values. */
+  private wholeTable(t: string, ctx: FilterContext): TableSet {
+    const table = findTable(this.model, t)!;
+    const cols = table.columns
+      .filter((c) => !this.model.unsupported.some((u) => u.where.toLowerCase() === unavailableWhere(t, c.name)))
+      .map((c) => ({ table: t, column: c.name }));
+    const alias = this.newAlias();
+    const preds = propagatingPredicates(this.model, ctx, t, alias);
+    const from = preds.length
+      ? `(SELECT * FROM ${sqlIdent(t)} AS ${alias} WHERE ${preds.join(' AND ')})`
+      : sqlIdent(t);
+    return { cols, names: cols.map((c) => c.column), from };
+  }
+
+  /** The distinct value combinations of columns of one table, under ctx (or ignoring all filters when null). */
+  private distinctValues(cols: ColKey[], ctx: FilterContext | null): TableSet {
+    const t = cols[0].table;
+    const alias = this.newAlias();
+    const select: string[] = [];
+    const keys: string[] = [];
+    cols.forEach((c, i) => {
+      const v = `${alias}.${sqlIdent(c.column)}`;
+      const text = isTextColumn(this.model, c);
+      select.push(`${text ? `MIN(${v})` : v} AS "c${i}"`);
+      keys.push(text ? `lower(${v})` : v);
+    });
+    const preds = ctx ? propagatingPredicates(this.model, ctx, t, alias) : [];
+    const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
+    return {
+      cols,
+      names: cols.map((_, i) => `c${i}`),
+      from: `(SELECT ${select.join(', ')} FROM ${sqlIdent(t)} AS ${alias}${where} GROUP BY ${keys.join(', ')})`,
+    };
+  }
+
+  /** ctx extended with a row context over `set` aliased as `alias`. */
+  private bindRow(ctx: FilterContext, set: TableSet, alias: string): FilterContext {
+    const rowVars = new Map(ctx.rowVars);
+    set.cols.forEach((c, i) => rowVars.set(colId(c), `${alias}.${sqlIdent(set.names[i])}`));
+    return { filters: ctx.filters, groups: ctx.groups, rowVars };
+  }
+
+  /** SUMX/AVERAGEX/MINX/MAXX/COUNTX(table, e): an aggregate of e evaluated per row of the table. */
+  private iterate(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const [tbl, body] = this.argList(fn, args, 2, 2);
+    const set = this.tableExpr(tbl, ctx, fn);
+    const alias = this.newAlias();
+    const e = this.expr(body, this.bindRow(ctx, set, alias));
+    const allowed: Ty[] = fn === 'COUNTX' ? ['num', 'str', 'date', 'blank']
+      : fn === 'MINX' || fn === 'MAXX' ? ['num', 'date', 'blank'] : ['num', 'blank'];
+    this.requireTypes(fn, [e], allowed);
+    const agg = { SUMX: 'SUM', AVERAGEX: 'AVG', MINX: 'MIN', MAXX: 'MAX', COUNTX: 'COUNT' }[fn];
+    const sub = `(SELECT ${agg}(${e.sql}) FROM ${set.from} AS ${alias})`;
+    if (fn === 'COUNTX') return { sql: `NULLIF(${sub}, 0)`, ty: 'num' };
+    return { sql: sub, ty: (fn === 'MINX' || fn === 'MAXX') && e.ty === 'date' ? 'date' : 'num' };
+  }
+
+  /**
+   * RANKX(table, e, [value], [order], [ties]). x = value (or e in the outer context), S = e per table row;
+   * BLANK ranks as 0. DESC DENSE: 1 + COUNT(DISTINCT s) where s > x; SKIP counts rows; ASC reverses.
+   */
+  private rankx(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    if (args.length < 2 || args.length > 5 || !args[0] || !args[1]) fail(`RANKX with ${args.length} arguments`);
+    const [tbl, body, value, order, ties] = args;
+    const kw = (x: DaxExpr | null | undefined, allowed: string[], dflt: string): string => {
+      if (!x) return dflt;
+      if (x.k === 'kw' && allowed.includes(x.v)) return x.v;
+      return fail(`RANKX ${allowed.join('/')} argument that is not a keyword`);
+    };
+    const desc = kw(order, ['ASC', 'DESC'], 'DESC') === 'DESC';
+    const dense = kw(ties, ['SKIP', 'DENSE'], 'SKIP') === 'DENSE';
+    const set = this.tableExpr(tbl, ctx, 'RANKX');
+    const alias = this.newAlias();
+    const s = this.expr(body!, this.bindRow(ctx, set, alias));
+    const x = this.expr(value ?? body!, ctx);
+    this.requireTypes('RANKX', [s, x], ['num', 'blank']);
+    const sv = this.newAlias();
+    const xv = this.newAlias();
+    return {
+      sql: `(SELECT 1 + ${dense ? `COUNT(DISTINCT ${sv}.s)` : 'COUNT(*)'} `
+        + `FROM (SELECT COALESCE(${s.sql}, 0) AS s FROM ${set.from} AS ${alias}) AS ${sv}, `
+        + `(SELECT COALESCE(${x.sql}, 0) AS x) AS ${xv} WHERE ${sv}.s ${desc ? '>' : '<'} ${xv}.x)`,
+      ty: 'num',
+    };
+  }
+
+  /** DATE(y, m, d) with DAX overflow rules: months and days roll over; years 0–1899 add 1900. */
+  private date(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const xs = this.argList('DATE', args, 3, 3).map((a) => this.expr(a, ctx));
+    this.requireTypes('DATE', xs, ['num', 'blank']);
+    const [y, m, d] = xs.map((x) => `CAST(trunc(${x.sql}) AS BIGINT)`);
+    const year = `(${y} + CASE WHEN ${y} < 1900 THEN 1900 ELSE 0 END)`;
+    return {
+      sql: `CAST(make_date(${year}, 1, 1) + to_months(${m} - 1) + to_days(${d} - 1) AS TIMESTAMP)`,
+      ty: 'date',
+    };
+  }
+
+  /** FORMAT(date, "…") for the day/month/year codes in FORMAT_CODES (en-US names); BLANK formats as "". */
+  private format(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const [v, fmt] = this.argList('FORMAT', args, 2, 2);
+    if (fmt.k !== 'str') return fail('FORMAT with a format that is not a text literal');
+    const x = this.expr(v, ctx);
+    if (x.ty !== 'date' && x.ty !== 'blank') fail(`FORMAT of a ${x.ty} value`);
+    const parts: string[] = [];
+    const re = /([dmy])\1*|[ ,\-/.]+/gy;
+    let m: RegExpExecArray | null;
+    let pos = 0;
+    while (pos < fmt.v.length && (re.lastIndex = pos, m = re.exec(fmt.v))) {
+      const code = FORMAT_CODES[m[0]];
+      if (m[1] && !code) break;
+      parts.push(m[1] ? code(x.sql) : sqlString(m[0]));
+      pos = re.lastIndex;
+    }
+    if (pos < fmt.v.length || parts.length === 0) fail(`FORMAT string "${fmt.v}"`);
+    if (x.ty === 'blank') return { sql: "''", ty: 'str' };
+    return { sql: `(CASE WHEN ${x.sql} IS NULL THEN '' ELSE ${parts.join(' || ')} END)`, ty: 'str' };
   }
 
   private aggregate(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
@@ -402,6 +749,16 @@ export class SqlCompiler {
     const totalsSql = `SELECT ${this.measureList(q, totalsCtx).join(', ')} FROM ${this.frame([], filters)} AS ${FRAME_ALIAS}`;
     return { sql, totalsSql };
   }
+}
+
+/**
+ * Compiles a calculated column's expression in the row context of `table`, where `T[c]` is the current row's
+ * value, read as `"T"."c"` (so the result fits `UPDATE "T" SET …`). `columns` are the columns that hold values.
+ * Throws UnsupportedError.
+ */
+export function compileRowExpression(model: Model, table: string, columns: string[], e: DaxExpr): { sql: string; ty: Ty } {
+  const rowVars = new Map(columns.map((c) => [colId({ table, column: c }), `${sqlIdent(table)}.${sqlIdent(c)}`]));
+  return new SqlCompiler(model).expr(e, { filters: [], groups: [], rowVars });
 }
 
 /** Compiles a visual query to one SQL statement (plus one for totals). Never throws for unsupported DAX. */
