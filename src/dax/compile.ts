@@ -3,8 +3,8 @@ import { findColumn, findMeasure, findTable } from '../model/load';
 import type { Column, DataType, Model } from '../model/types';
 import type { DaxExpr } from './ast';
 import {
-  colId, FRAME_ALIAS, isTextColumn, propagatingPredicates, removeWhere, sameCol, sameTable, tablesConnected,
-  UnsupportedError,
+  colId, emptyContext, expandedTables, FRAME_ALIAS, frameSource, isTextColumn, keySql, manyToOneJoin, manyToOnePaths,
+  propagatingFilter, removeWhere, sameCol, sameTable, tablesConnected, UnsupportedError,
   type ColFilter, type ColKey, type FilterContext, type Grouping, type Unsupported,
 } from './context';
 import { DaxSyntaxError, parseDax } from './parse';
@@ -111,6 +111,7 @@ export class SqlCompiler {
       ...out.filters,
       ...bound.map(({ key, sql }): ColFilter => ({
         col: key,
+        fromRow: true,
         sql: isTextColumn(this.model, key)
           ? (c) => `lower(${c}) IS NOT DISTINCT FROM lower(${sql})`
           : (c) => `${c} IS NOT DISTINCT FROM ${sql}`,
@@ -195,6 +196,8 @@ export class SqlCompiler {
       case 'DIVIDE': return this.divide(args, ctx);
       case 'RANKX': return this.rankx(args, ctx);
       case 'SELECTEDVALUE': return this.selectedValue(args, ctx);
+      case 'RELATED': return this.related(args, ctx);
+      case 'USERELATIONSHIP': case 'CROSSFILTER': return fail(fn);
       case 'SWITCH': return this.switchCase(args, ctx);
       case 'IF': return this.ifThen(args, ctx);
       case 'FORMAT': return this.format(args, ctx);
@@ -310,19 +313,54 @@ export class SqlCompiler {
     const alt: Sql = altExpr ? this.expr(altExpr, ctx) : { sql: 'NULL', ty: 'blank' };
     this.unify('SELECTEDVALUE', [{ sql: '', ty }, alt]);
     const g = ctx.groups.find((x) => sameCol(x.col, key));
-    // A filter on any column of T could leave the group without rows (then the result is alt).
-    if (g && !ctx.filters.some((f) => sameTable(f.col.table, key.table))) {
+    // A filter on T, or a filter or grouping on another table that reaches T, could leave the group without rows
+    // (then the result is alt).
+    const others: FilterContext = {
+      filters: ctx.filters, groups: ctx.groups.filter((x) => !sameTable(x.col.table, key.table)), rowVars: new Map(),
+    };
+    if (g && propagatingFilter(this.model, others, key.table, 'sv').preds.length === 0) {
       return { sql: `${FRAME_ALIAS}.${sqlIdent(g.frameAlias)}`, ty };
     }
     const alias = this.newAlias();
     const v = `${alias}.${sqlIdent(key.column)}`;
     const distinct = `COUNT(DISTINCT ${ty === 'str' ? `lower(${v})` : v}) + CAST(COUNT(*) > COUNT(${v}) AS BIGINT)`;
-    const preds = propagatingPredicates(this.model, ctx, key.table, alias);
-    const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
     return {
-      sql: `(SELECT CASE WHEN ${distinct} = 1 THEN MIN(${v}) ELSE ${alt.sql} END FROM ${sqlIdent(key.table)} AS ${alias}${where})`,
+      sql: `(SELECT CASE WHEN ${distinct} = 1 THEN MIN(${v}) ELSE ${alt.sql} END FROM ${this.rowsOf(key.table, ctx, alias)})`,
       ty,
     };
+  }
+
+  /**
+   * RELATED(A[c]) in a row context over B: the value of c on the A row reached from the current B row through the
+   * only active many → one path, as nested scalar subqueries on the keys (BLANK when the key is unmatched).
+   */
+  private related(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const [x] = this.argList('RELATED', args, 1, 1);
+    if (x.k !== 'col') return fail(`RELATED over a ${x.k} expression`);
+    const { key, column } = this.resolveColumn(x.table, x.name);
+    const rowTables: string[] = [];
+    for (const id of ctx.rowVars.keys()) {
+      const t = this.keyOfId(id).table;
+      if (!rowTables.some((r) => sameTable(r, t))) rowTables.push(t);
+    }
+    const candidates = rowTables
+      .filter((t) => !sameTable(t, key.table))
+      .map((t) => ({ t, paths: manyToOnePaths(this.model, t, key.table) }))
+      .filter((c) => c.paths.length > 0);
+    const what = `RELATED(${key.table}[${key.column}])`;
+    if (candidates.length === 0) fail(`${what} without a many-to-one relationship from the row context`);
+    if (candidates.length > 1 || candidates[0].paths.length > 1) fail(`${what} with an ambiguous relationship path`);
+    const { t, paths: [path] } = candidates[0];
+    let value = ctx.rowVars.get(colId({ table: t, column: path[0].fromColumn }));
+    if (value === undefined) return fail(`${what} where the row context lacks ${t}[${path[0].fromColumn}]`);
+    path.forEach((r, i) => {
+      const alias = this.newAlias();
+      const pick = i === path.length - 1 ? key.column : path[i + 1].fromColumn;
+      const pk = keySql(this.model, r.toTable, r.toColumn, `${alias}.${sqlIdent(r.toColumn)}`);
+      const fk = keySql(this.model, r.fromTable, r.fromColumn, value!);
+      value = `(SELECT ${alias}.${sqlIdent(pick)} FROM ${sqlIdent(r.toTable)} AS ${alias} WHERE ${pk} = ${fk})`;
+    });
+    return { sql: value!, ty: COLUMN_TY[column.dataType] };
   }
 
   /**
@@ -379,9 +417,9 @@ export class SqlCompiler {
     if (missing) fail(`iterating table ${t} whose column ${missing.name} is not available`);
     const cols = table.columns.filter((c) => !unavailable(c)).map((c) => ({ table: t, column: c.name }));
     const alias = this.newAlias();
-    const preds = propagatingPredicates(this.model, ctx, t, alias);
-    const from = preds.length
-      ? `(SELECT * FROM ${sqlIdent(t)} AS ${alias} WHERE ${preds.join(' AND ')})`
+    const { joins, preds } = propagatingFilter(this.model, ctx, t, alias);
+    const from = joins || preds.length
+      ? `(SELECT ${alias}.* FROM ${sqlIdent(t)} AS ${alias}${joins}${preds.length ? ` WHERE ${preds.join(' AND ')}` : ''})`
       : sqlIdent(t);
     return { cols, names: cols.map((c) => c.column), from };
   }
@@ -398,12 +436,10 @@ export class SqlCompiler {
       select.push(`${text ? `MIN(${v})` : v} AS "c${i}"`);
       keys.push(text ? `lower(${v})` : v);
     });
-    const preds = ctx ? propagatingPredicates(this.model, ctx, t, alias) : [];
-    const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
     return {
       cols,
       names: cols.map((_, i) => `c${i}`),
-      from: `(SELECT ${select.join(', ')} FROM ${sqlIdent(t)} AS ${alias}${where} GROUP BY ${keys.join(', ')})`,
+      from: `(SELECT ${select.join(', ')} FROM ${this.rowsOf(t, ctx ?? emptyContext(), alias)} GROUP BY ${keys.join(', ')})`,
     };
   }
 
@@ -529,9 +565,7 @@ export class SqlCompiler {
         default: inner = `COUNT(DISTINCT ${cty === 'str' ? `lower(${c})` : c}) + CAST(COUNT(*) > COUNT(${c}) AS BIGINT)`;
       }
     }
-    const preds = propagatingPredicates(this.model, ctx, table, alias);
-    const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
-    const sub = `(SELECT ${inner} FROM ${sqlIdent(table)} AS ${alias}${where})`;
+    const sub = `(SELECT ${inner} FROM ${this.rowsOf(table, ctx, alias)})`;
     const isCount = fn === 'COUNTROWS' || fn === 'COUNT' || fn === 'DISTINCTCOUNT';
     return { sql: isCount ? `NULLIF(${sub}, 0)` : sub, ty };
   }
@@ -563,8 +597,9 @@ export class SqlCompiler {
 
   private allTarget(fn: string, args: (DaxExpr | null)[]): (k: ColKey) => boolean {
     if (args.length === 1 && args[0]?.k === 'tableRef') {
-      const t = this.resolveTable(args[0].name);
-      return (k) => sameTable(k.table, t);
+      // ALL(T) clears T's expanded table: T and the tables on the one side of its many → one relationships.
+      const expanded = expandedTables(this.model, this.resolveTable(args[0].name));
+      return (k) => expanded.some((t) => sameTable(k.table, t));
     }
     if (args.length > 0 && args.every((x) => x?.k === 'col')) {
       const cols = args.map((x) => {
@@ -580,14 +615,15 @@ export class SqlCompiler {
   private allExceptTarget(args: (DaxExpr | null)[]): (k: ColKey) => boolean {
     const [first, ...rest] = args;
     if (first?.k !== 'tableRef' || rest.length === 0) return fail('CALCULATE filter ALLEXCEPT with these arguments');
-    const t = this.resolveTable(first.name);
+    const expanded = expandedTables(this.model, this.resolveTable(first.name));
+    const inExpanded = (k: ColKey) => expanded.some((t) => sameTable(k.table, t));
     const keep = rest.map((x) => {
       if (x?.k !== 'col') return fail('CALCULATE filter ALLEXCEPT with a non-column argument');
       const key = this.resolveColumn(x.table, x.name).key;
-      if (!sameTable(key.table, t)) fail(`CALCULATE filter ALLEXCEPT keeping a column of another table`);
+      if (!inExpanded(key)) fail(`CALCULATE filter ALLEXCEPT keeping a column of an unrelated table`);
       return key;
     });
-    return (k) => sameTable(k.table, t) && !keep.some((c) => sameCol(c, k));
+    return (k) => inExpanded(k) && !keep.some((c) => sameCol(c, k));
   }
 
   /** A boolean filter argument that references exactly one column and nothing else of the model. */
@@ -683,31 +719,82 @@ export class SqlCompiler {
     };
   }
 
+  /** `source AS alias` with the joins and WHERE that restrict it to the rows of table t under ctx. */
+  private rowsOf(t: string, ctx: FilterContext, alias: string, source = sqlIdent(t)): string {
+    const { joins, preds } = propagatingFilter(this.model, ctx, t, alias);
+    return `${source} AS ${alias}${joins}${preds.length ? ` WHERE ${preds.join(' AND ')}` : ''}`;
+  }
+
+  /** SELECT items and GROUP BY keys for grouping columns read from the given alias per table. */
+  private frameColumns(groups: Grouping[], aliasOf: (g: Grouping) => string): { cols: string[]; keys: string[] } {
+    const cols: string[] = [];
+    const keys: string[] = [];
+    for (const g of groups) {
+      const c = `${aliasOf(g)}.${sqlIdent(g.col.column)}`;
+      const text = isTextColumn(this.model, g.col);
+      cols.push(`${text ? `MIN(${c})` : c} AS ${sqlIdent(g.frameAlias)}`);
+      keys.push(text ? `lower(${c})` : c);
+    }
+    return { cols, keys };
+  }
+
   /**
-   * The distinct grouping values per table under that table's filters, cross-joined.
-   * Text columns group case-insensitively, shown by a representative value (MIN).
+   * The grouping frame. With measures: the distinct grouping values per table under the filters that reach that
+   * table (plus its (Blank) row for unmatched keys), cross-joined; combinations where every measure is BLANK are
+   * dropped later, as SUMMARIZECOLUMNS does. Without measures, columns of several tables: the combinations that
+   * exist through the relationships (see existingCombinations). Text columns group case-insensitively, shown by a
+   * representative value (MIN).
    */
-  private frame(groups: Grouping[], filters: ColFilter[]): string {
+  private frame(groups: Grouping[], filters: ColFilter[], hasMeasures = true): string {
     if (groups.length === 0) return '(SELECT 1 AS "one")';
     const tables: string[] = [];
     for (const g of groups) if (!tables.some((t) => sameTable(t, g.col.table))) tables.push(g.col.table);
     const ctx: FilterContext = { filters, groups: [], rowVars: new Map() };
+    if (tables.length > 1 && !hasMeasures) return this.existingCombinations(tables, groups, ctx);
     const parts = tables.map((t) => {
       const alias = this.newAlias();
-      const mine = groups.filter((g) => sameTable(g.col.table, t));
-      const cols: string[] = [];
-      const keys: string[] = [];
-      for (const g of mine) {
-        const c = `${alias}.${sqlIdent(g.col.column)}`;
-        const text = isTextColumn(this.model, g.col);
-        cols.push(`${text ? `MIN(${c})` : c} AS ${sqlIdent(g.frameAlias)}`);
-        keys.push(text ? `lower(${c})` : c);
-      }
-      const preds = propagatingPredicates(this.model, ctx, t, alias);
-      const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
-      return `(SELECT ${cols.join(', ')} FROM ${sqlIdent(t)} AS ${alias}${where} GROUP BY ${keys.join(', ')})`;
+      const { cols, keys } = this.frameColumns(groups.filter((g) => sameTable(g.col.table, t)), () => alias);
+      return `(SELECT ${cols.join(', ')} FROM ${this.rowsOf(t, ctx, alias, frameSource(this.model, t, alias))} `
+        + `GROUP BY ${keys.join(', ')})`;
     });
     return parts.length === 1 ? parts[0] : `(SELECT * FROM ${parts.map((p, i) => `${p} AS fr${i}`).join(' CROSS JOIN ')})`;
+  }
+
+  /**
+   * The value combinations of grouping columns from several tables that exist through the relationships: rows of
+   * the one grouping table from which every other grouping table is reached by a single many → one path, LEFT
+   * JOINed along those paths (an unmatched key gives the (Blank) member's NULLs). Other shapes are refused.
+   */
+  private existingCombinations(tables: string[], groups: Grouping[], ctx: FilterContext): string {
+    const base = tables.find((b) => tables.every((t) => sameTable(t, b) || manyToOnePaths(this.model, b, t).length > 0));
+    if (base === undefined) return fail('columns from related tables that are not on one many-to-one path');
+    const baseAlias = this.newAlias();
+    const aliases = new Map<string, string>([[base.toLowerCase(), baseAlias]]);
+    const filter = propagatingFilter(this.model, ctx, base, baseAlias);
+    let joins = filter.joins;
+    const preds = [...filter.preds];
+    for (const t of tables) {
+      if (sameTable(t, base)) continue;
+      const paths = manyToOnePaths(this.model, base, t);
+      if (paths.length > 1) fail(`ambiguous relationship path from ${base} to ${t}`);
+      let prev = baseAlias;
+      for (const r of paths[0]) {
+        const alias = this.newAlias();
+        const { join, guard } = manyToOneJoin(this.model, r, prev, alias);
+        joins += join;
+        preds.push(guard);
+        prev = alias;
+      }
+      aliases.set(t.toLowerCase(), prev);
+      // Filters that reach t without reaching the base table (through a both-directions relationship).
+      const reaching = propagatingFilter(this.model, ctx, t, prev);
+      joins += reaching.joins;
+      preds.push(...reaching.preds);
+    }
+    const { cols, keys } = this.frameColumns(groups, (g) => aliases.get(g.col.table.toLowerCase())!);
+    const where = preds.length ? ` WHERE ${preds.join(' AND ')}` : '';
+    return `(SELECT ${cols.join(', ')} FROM ${sqlIdent(base)} AS ${baseAlias}${joins}${where} `
+      + `GROUP BY ${keys.join(', ')})`;
   }
 
   private measureList(q: VisualQuery, ctx: FilterContext): string[] {
@@ -731,21 +818,17 @@ export class SqlCompiler {
       sql: f.sql,
     }));
     const groupTables = [...new Set(groups.map((g) => g.col.table))];
-    for (const a of groupTables) {
-      for (const b of groupTables) {
-        // Until relationship propagation exists, related grouping tables cannot be cross-joined.
-        if (a !== b && tablesConnected(this.model, a, b)) fail(`relationship filter propagation between ${a} and ${b}`);
-      }
-    }
     // Power BI refuses a visual that combines columns of unrelated tables without a measure.
-    if (groupTables.length > 1 && keys.length === 0) fail('columns from unrelated tables');
+    if (keys.length === 0 && groupTables.some((t) => !tablesConnected(this.model, groupTables[0], t))) {
+      fail('columns from unrelated tables');
+    }
     const ctx: FilterContext = { filters, groups, rowVars: new Map() };
 
     const select = [
       ...groups.map((g) => `${FRAME_ALIAS}.${sqlIdent(g.frameAlias)} AS ${sqlIdent(g.frameAlias)}`),
       ...this.measureList(q, ctx),
     ];
-    const inner = `SELECT ${select.join(', ')} FROM ${this.frame(groups, filters)} AS ${FRAME_ALIAS}`;
+    const inner = `SELECT ${select.join(', ')} FROM ${this.frame(groups, filters, keys.length > 0)} AS ${FRAME_ALIAS}`;
     const ref = (k: string) => `r.${sqlIdent(k)}`;
     const where: string[] = [];
     if (keys.length) where.push(`NOT (${keys.map((k) => `${ref(k)} IS NULL`).join(' AND ')})`);

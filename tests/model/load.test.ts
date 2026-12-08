@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import { memoryProjectFiles } from '../../src/project/files';
-import { loadModel, findTable, findColumn, findMeasure } from '../../src/model/load';
+import { loadModel, findTable, findColumn, findMeasure, relationshipWhere } from '../../src/model/load';
 import { printTmdl } from '../../src/tmdl/parse';
 
 const files = await fixtureFiles('tests/fixtures/flight');
@@ -38,6 +38,24 @@ describe('loadModel', () => {
     const m = await loadModel(f, 'M.SemanticModel');
     expect(m.relationships).toEqual([
       { name: 'abc-123', fromTable: 'Fact Tbl', fromColumn: 'CustKey', toTable: 'Customer', toColumn: 'CustKey', crossFilter: 'both', isActive: false },
+    ]);
+  });
+
+  test('unsupportedRelationshipKindsListed', async () => {
+    const f = memoryProjectFiles({
+      'M.SemanticModel/definition/model.tmdl': 'model Model\n\tculture: en-US\n',
+      'M.SemanticModel/definition/relationships.tmdl':
+        'relationship mm\n\ttoCardinality: many\n\tfromColumn: F.K\n\ttoColumn: D.K\n\n'
+        + 'relationship oo\n\tfromCardinality: one\n\tfromColumn: F.K\n\ttoColumn: E.K\n\n'
+        + 'relationship dt\n\tjoinOnDateBehavior: datePartOnly\n\tfromColumn: F.Day\n\ttoColumn: L.Date\n\n'
+        + 'relationship ok\n\tfromColumn: F.K2\n\ttoColumn: G.K\n\n',
+    });
+    const m = await loadModel(f, 'M.SemanticModel');
+    expect(m.relationships.map((r) => r.name)).toEqual(['mm', 'oo', 'dt', 'ok']);
+    expect(m.unsupported).toEqual([
+      { where: relationshipWhere('mm'), reason: 'many-to-many relationship' },
+      { where: relationshipWhere('oo'), reason: 'one-to-one relationship' },
+      { where: relationshipWhere('dt'), reason: 'relationship joinOnDateBehavior datePartOnly' },
     ]);
   });
 
