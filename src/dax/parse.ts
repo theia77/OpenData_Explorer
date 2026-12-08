@@ -31,6 +31,7 @@ function tokenize(s: string): Tok[] {
   while (i < s.length) {
     const c = s[i];
     if (/\s/.test(c)) { i++; continue; }
+    // As in DAX, `--` starts a line comment anywhere, so `1--1` is just `1`.
     if (s.startsWith('//', i) || s.startsWith('--', i)) {
       while (i < s.length && s[i] !== '\n') i++;
       continue;
@@ -69,9 +70,9 @@ function tokenize(s: string): Tok[] {
       out.push({ t: 'word', v: s.slice(pos, i), pos });
       continue;
     }
-    const three = s.slice(i, i + 2);
-    if (['<>', '<=', '>=', '==', '&&', '||'].includes(three)) {
-      out.push({ t: 'op', v: three, pos });
+    const two = s.slice(i, i + 2);
+    if (['<>', '<=', '>=', '==', '&&', '||'].includes(two)) {
+      out.push({ t: 'op', v: two, pos });
       i += 2;
       continue;
     }
@@ -115,23 +116,27 @@ class Parser {
     return l;
   }
   private and(): DaxExpr {
-    let l = this.inOp();
-    while (this.isOp('&&')) { this.i++; l = { k: 'bin', op: '&&', l, r: this.inOp() }; }
+    let l = this.not();
+    while (this.isOp('&&')) { this.i++; l = { k: 'bin', op: '&&', l, r: this.not() }; }
     return l;
   }
-  private inOp(): DaxExpr {
-    let l = this.compare();
-    while (this.isWord('IN')) { this.i++; l = { k: 'bin', op: 'IN', l, r: this.compare() }; }
-    return l;
+  private not(): DaxExpr {
+    if (this.isWord('NOT')) { this.i++; return { k: 'not', e: this.not() }; }
+    return this.compare();
   }
+  /** Comparisons and IN share one level. */
   private compare(): DaxExpr {
     let l = this.concat();
-    while (this.cur.t === 'op' && COMPARE.has(this.cur.v)) {
-      const op = (this.cur as { v: string }).v as DaxBinOp;
-      this.i++;
-      l = { k: 'bin', op, l, r: this.concat() };
+    for (;;) {
+      if (this.cur.t === 'op' && COMPARE.has(this.cur.v)) {
+        const op = this.cur.v as DaxBinOp;
+        this.i++;
+        l = { k: 'bin', op, l, r: this.concat() };
+      } else if (this.isWord('IN')) {
+        this.i++;
+        l = { k: 'bin', op: 'IN', l, r: this.concat() };
+      } else return l;
     }
-    return l;
   }
   private concat(): DaxExpr {
     let l = this.add();
@@ -148,23 +153,29 @@ class Parser {
     return l;
   }
   private mul(): DaxExpr {
-    let l = this.pow();
+    let l = this.unarySign();
     while (this.isOp('*') || this.isOp('/')) {
       const op = (this.cur as { v: string }).v as DaxBinOp;
       this.i++;
-      l = { k: 'bin', op, l, r: this.pow() };
+      l = { k: 'bin', op, l, r: this.unarySign() };
     }
     return l;
   }
+  private unarySign(): DaxExpr {
+    if (this.isOp('-')) { this.i++; return { k: 'neg', e: this.unarySign() }; }
+    if (this.isOp('+')) { this.i++; return this.unarySign(); }
+    return this.pow();
+  }
+  /** ^ binds tightest and is left-associative: 2^3^2 = (2^3)^2. */
   private pow(): DaxExpr {
-    let l = this.unary();
-    while (this.isOp('^')) { this.i++; l = { k: 'bin', op: '^', l, r: this.unary() }; }
+    let l = this.primary();
+    while (this.isOp('^')) { this.i++; l = { k: 'bin', op: '^', l, r: this.powOperand() }; }
     return l;
   }
-  private unary(): DaxExpr {
-    if (this.isOp('-')) { this.i++; return { k: 'neg', e: this.unary() }; }
-    if (this.isOp('+')) { this.i++; return this.unary(); }
-    if (this.isWord('NOT')) { this.i++; return { k: 'not', e: this.unary() }; }
+  /** Right operand of ^: optional signs then a primary (no nested ^, keeping left-assoc). */
+  private powOperand(): DaxExpr {
+    if (this.isOp('-')) { this.i++; return { k: 'neg', e: this.powOperand() }; }
+    if (this.isOp('+')) { this.i++; return this.powOperand(); }
     return this.primary();
   }
 

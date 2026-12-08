@@ -55,8 +55,17 @@ describe('parseDax', () => {
     expect(parseDax('sum(T[c]) // c\n -- d\n /* e */')).toMatchObject({ k: 'call', fn: 'SUM' });
   });
   test('operators', () => {
-    expect(parseDax('-1 ^ 2')).toMatchObject({ k: 'bin', op: '^', l: { k: 'neg' } });
-    expect(parseDax('NOT a = 1')).toMatchObject({ op: '=', l: { k: 'not' } });
+    const n = (v: number) => ({ k: 'num', v });
+    expect(parseDax('-2^2')).toEqual({ k: 'neg', e: { k: 'bin', op: '^', l: n(2), r: n(2) } });
+    expect(parseDax('2^-1')).toEqual({ k: 'bin', op: '^', l: n(2), r: { k: 'neg', e: n(1) } });
+    expect(parseDax('2^3^2')).toEqual({
+      k: 'bin', op: '^', l: { k: 'bin', op: '^', l: n(2), r: n(3) }, r: n(2),
+    });
+    expect(parseDax('NOT a = 1')).toMatchObject({ k: 'not', e: { k: 'bin', op: '=' } });
+    expect(parseDax('NOT a = 1 && b')).toMatchObject({ op: '&&', l: { k: 'not', e: { op: '=' } }, r: { k: 'tableRef' } });
+    expect(parseDax('.5')).toEqual(n(0.5));
+    expect(parseDax('1--1')).toEqual(n(1));
+    expect(parseDax('f(,x)')).toMatchObject({ k: 'call', args: [null, { k: 'tableRef', name: 'x' }] });
     expect(parseDax('1 == 2')).toMatchObject({ op: '==' });
     expect(parseDax('a || b && c')).toMatchObject({ op: '||', r: { op: '&&' } });
     expect(parseDax('T[c] IN {1,2}')).toMatchObject({ op: 'IN', r: { k: 'list' } });
@@ -67,7 +76,7 @@ describe('parseDax', () => {
   });
   test('errors', () => {
     expect(() => parseDax('SUM(T[c]')).toThrow(DaxSyntaxError);
-    try { parseDax('SUM(T[c]'); } catch (e) { expect((e as DaxSyntaxError).pos).toBeGreaterThanOrEqual(0); }
+    try { parseDax('SUM(T[c]'); } catch (e) { expect((e as DaxSyntaxError).pos).toBe(8); }
     expect(() => parseDax('VAR x = 1 RETURN x')).toThrow('VAR not supported');
     expect(() => parseDax('1 + ')).toThrow(DaxSyntaxError);
     expect(() => parseDax('1 2')).toThrow(DaxSyntaxError);
