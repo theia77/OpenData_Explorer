@@ -11,10 +11,16 @@ import { DaxSyntaxError, parseDax } from './parse';
 
 export interface VisualQuery {
   groupBy: ColKey[];
-  measures: { key: string; expr: DaxExpr }[];
+  /**
+   * `hidden` measures (e.g. a visual filter's measure) are computed for measureFilters/orderBy only: they do not keep
+   * a row whose shown measures are all BLANK, and a query whose measures are all hidden groups like one without
+   * measures.
+   */
+  measures: { key: string; expr: DaxExpr; hidden?: boolean }[];
   filters: ColFilter[];
   measureFilters: { key: string; cond: (v: string) => string }[];
-  orderBy: { key: string; dir: 'asc' | 'desc' }[];
+  /** `nulls` places BLANK first or last (SQL's default when omitted). */
+  orderBy: { key: string; dir: 'asc' | 'desc'; nulls?: 'first' | 'last' }[];
   /** A display row cap applied after sorting; not a TopN filter (totals with a limit are Unsupported). */
   limit?: number;
   totals?: boolean;
@@ -811,6 +817,7 @@ export class SqlCompiler {
   query(q: VisualQuery): CompiledQuery {
     if (q.groupBy.length === 0 && q.measures.length === 0) fail('query without columns or measures');
     const keys = q.measures.map((m) => m.key);
+    const shown = q.measures.filter((m) => !m.hidden).map((m) => m.key);
     // SQL column names are case-insensitive, so keys must differ in more than case.
     for (const k of keys) {
       if (/^g\d+$/i.test(k)) fail(`measure key '${k}' clashes with a grouping key`);
@@ -826,7 +833,7 @@ export class SqlCompiler {
     }));
     const groupTables = [...new Set(groups.map((g) => g.col.table))];
     // Power BI refuses a visual that combines columns of unrelated tables without a measure.
-    if (keys.length === 0 && groupTables.some((t) => !tablesConnected(this.model, groupTables[0], t))) {
+    if (shown.length === 0 && groupTables.some((t) => !tablesConnected(this.model, groupTables[0], t))) {
       fail('columns from unrelated tables');
     }
     const ctx: FilterContext = { filters, groups, rowVars: new Map() };
@@ -835,10 +842,10 @@ export class SqlCompiler {
       ...groups.map((g) => `${FRAME_ALIAS}.${sqlIdent(g.frameAlias)} AS ${sqlIdent(g.frameAlias)}`),
       ...this.measureList(q, ctx),
     ];
-    const inner = `SELECT ${select.join(', ')} FROM ${this.frame(groups, filters, keys.length > 0)} AS ${FRAME_ALIAS}`;
+    const inner = `SELECT ${select.join(', ')} FROM ${this.frame(groups, filters, shown.length > 0)} AS ${FRAME_ALIAS}`;
     const ref = (k: string) => `r.${sqlIdent(k)}`;
     const where: string[] = [];
-    if (keys.length) where.push(`NOT (${keys.map((k) => `${ref(k)} IS NULL`).join(' AND ')})`);
+    if (shown.length) where.push(`NOT (${shown.map((k) => `${ref(k)} IS NULL`).join(' AND ')})`);
     for (const mf of q.measureFilters) {
       if (!keys.includes(mf.key)) fail(`filter on unknown measure key '${mf.key}'`);
       where.push(`(${mf.cond(ref(mf.key))})`);
@@ -846,7 +853,8 @@ export class SqlCompiler {
     const sortable = [...groups.map((g) => g.frameAlias), ...keys];
     const order = q.orderBy.map((o) => {
       if (!sortable.includes(o.key)) fail(`sort on unknown key '${o.key}'`);
-      return `${ref(o.key)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}`;
+      const nulls = o.nulls === undefined ? '' : o.nulls === 'first' ? ' NULLS FIRST' : ' NULLS LAST';
+      return `${ref(o.key)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}${nulls}`;
     });
     // Deterministic order: break ties by the grouping keys.
     if (order.length) {
@@ -858,7 +866,7 @@ export class SqlCompiler {
     if (order.length) sql += ` ORDER BY ${order.join(', ')}`;
     if (q.limit !== undefined) sql += ` LIMIT ${q.limit}`;
 
-    if (!q.totals || keys.length === 0) return { sql };
+    if (!q.totals || shown.length === 0) return { sql };
     // A total under visual filters on measures covers only the surviving groups; not modelled yet.
     if (q.measureFilters.length && groups.length) fail('totals with visual filters on measures');
     if (q.limit !== undefined && groups.length) fail('totals with a row limit');

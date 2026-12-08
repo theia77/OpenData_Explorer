@@ -232,6 +232,23 @@ describe('DAX core', () => {
       .toBe('totals with a row limit');
   });
 
+  test('sortNullsPlacement', async () => {
+    const v = { table: 'k', column: 'v' };
+    const asc = await run(q({ groupBy: [v], measures: [m('n', 'COUNTROWS(k)')], orderBy: [{ key: 'g0', dir: 'asc', nulls: 'first' }] }));
+    expect(asc.rows.map((r) => r.g0)).toEqual([null, 1, 2, 4, 5]);
+    const desc = await run(q({ groupBy: [v], measures: [m('n', 'COUNTROWS(k)')], orderBy: [{ key: 'g0', dir: 'desc', nulls: 'last' }] }));
+    expect(desc.rows.map((r) => r.g0)).toEqual([5, 4, 2, 1, null]);
+  });
+
+  test('hiddenMeasuresDoNotKeepBlankRows', async () => {
+    const r = await run(q({
+      groupBy: [airport], measures: [m('Del', '[Del]'), { ...m('Ops', '[Ops]'), hidden: true }],
+      measureFilters: [{ key: 'Ops', cond: (x) => `${x} >= 1` }],
+      orderBy: [{ key: 'g0', dir: 'asc' }],
+    }));
+    expect(r.rows).toEqual([{ g0: 'A', Del: 1, Ops: 2 }, { g0: 'B', Del: 2, Ops: 2 }]);
+  });
+
   test('aggregates', async () => {
     const r = await run(q({
       measures: [
