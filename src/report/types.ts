@@ -42,6 +42,8 @@ export interface Visual {
   filters: FilterDef[];
   objects: Record<string, unknown>;
   vcObjects: Record<string, unknown>;
+  /** Set when part of the visual definition could not be mapped (e.g. a sort field); consumers must not render it as if complete. */
+  unsupported?: string;
   raw: unknown;
 }
 

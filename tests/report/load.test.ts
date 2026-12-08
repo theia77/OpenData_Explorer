@@ -84,3 +84,68 @@ describe('loadReport', () => {
     expect(r.theme.dataColors).toEqual([]);
   });
 });
+
+describe('unsupported propagation', () => {
+  const col = (p: string, src: Record<string, string> = { Entity: 'T' }) => ({ Column: { Expression: { SourceRef: src }, Property: p } });
+  const lit = (v: string) => ({ Literal: { Value: v } });
+  const run = async (visualExtra: object) => {
+    const visual = { name: 'v', position: {}, visual: { visualType: 'card', query: (visualExtra as any).query ?? {} }, filterConfig: (visualExtra as any).filterConfig };
+    const files = memoryProjectFiles({
+      'R/definition/report.json': '{}',
+      'R/definition/pages/pages.json': JSON.stringify({ pageOrder: ['p'] }),
+      'R/definition/pages/p/page.json': JSON.stringify({ name: 'p' }),
+      'R/definition/pages/p/visuals/v/visual.json': JSON.stringify(visual),
+    });
+    return (await loadReport(files, 'R')).pages[0].visuals[0];
+  };
+  const filt = (where: unknown[], from: unknown[] = [{ Name: 'f', Entity: 'T' }]) => ({
+    filterConfig: { filters: [{ name: 'x', field: col('a'), filter: { From: from, Where: where } }] },
+  });
+  const f = col('a', { Source: 'f' });
+  const topn = (dir: number, top: unknown, sub: object = {}) => filt(
+    [{ Condition: { In: { Expressions: [f], Table: { SourceRef: { Source: 's' } } } } }],
+    [{ Name: 'f', Entity: 'T' }, { Name: 's', Expression: { Subquery: { Query: { Top: top, OrderBy: [{ Direction: dir, Expression: { Measure: { Expression: { SourceRef: { Entity: 'T' } }, Property: 'M' } } }], ...sub } } }, Type: 2 }],
+  );
+
+  test('topN directions, malformed and filtered', async () => {
+    const cond = async (x: object) => (await run(x)).filters[0];
+    expect((await cond(topn(2, 5))).condition).toEqual({ op: 'topn', n: 5, by: { kind: 'measure', table: 'T', name: 'M' }, dir: 'top' });
+    expect((await cond(topn(1, 5))).condition).toMatchObject({ dir: 'bottom' });
+    expect(await cond(topn(2, 'x'))).toMatchObject({ condition: null, unsupported: 'TopN' });
+    expect(await cond(topn(2, 5, { Where: [{ Condition: {} }] }))).toMatchObject({ condition: null, unsupported: 'TopN with filter' });
+  });
+
+  test('unknown aggregation sort field flags the visual', async () => {
+    const agg = { Aggregation: { Expression: col('a'), Function: 42 } };
+    const v = await run({ query: { sortDefinition: { sort: [{ field: agg, direction: 'Ascending' }] } } });
+    expect(v.unsupported).toMatch(/^sort field /);
+    expect(v.sort).toEqual([]);
+  });
+
+  test('mismatched Comparison.Left and In.Expressions are unsupported', async () => {
+    const cmp = (left: object) => filt([{ Condition: { Comparison: { ComparisonKind: 0, Left: left, Right: lit('1L') } } }]);
+    expect((await run(cmp(col('other', { Source: 'f' })))).filters[0]).toMatchObject({ condition: null, unsupported: 'Comparison field mismatch' });
+    expect((await run(cmp(col('A', { Source: 'f' })))).filters[0].condition).toMatchObject({ op: 'cmp' });
+    const inn = filt([{ Condition: { In: { Expressions: [col('zzz', { Source: 'f' })], Values: [[lit("'a'")]] } } }]);
+    expect((await run(inn)).filters[0]).toMatchObject({ condition: null, unsupported: 'In field mismatch' });
+  });
+
+  test('and/or mapping and unrecognised literal', async () => {
+    const c = (k: number, v: string) => ({ Comparison: { ComparisonKind: k, Left: f, Right: lit(v) } });
+    const v = await run(filt([{ Condition: { Or: { Left: { And: { Left: c(2, '1L'), Right: c(4, '9L') } }, Right: c(0, '100L') } } }]));
+    expect(v.filters[0].condition).toEqual({
+      op: 'or',
+      left: { op: 'and', left: { op: 'cmp', cmp: '>=', value: 1 }, right: { op: 'cmp', cmp: '<=', value: 9 } },
+      right: { op: 'cmp', cmp: '=', value: 100 },
+    });
+    const bad = await run(filt([{ Condition: c(0, "date'2015-12-01'") }]));
+    expect(bad.filters[0].condition).toBeNull();
+    expect(bad.filters[0].unsupported).toContain('literal');
+  });
+
+  test('filter on unsupported field keeps the flag', async () => {
+    const v = await run({ filterConfig: { filters: [{ name: 'x', field: { Aggregation: { Expression: col('a'), Function: 42 } } }] } });
+    expect(v.filters[0].unsupported).toBe('Aggregation.Function=42');
+    expect(v.filters[0].condition).toBeNull();
+  });
+});
