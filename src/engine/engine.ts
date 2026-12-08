@@ -35,7 +35,7 @@ export function microsToTime(micros: bigint): string {
 
 /** Convert an unscaled integer and its scale to a JS number (exact decimal-string parse). */
 export function decimalToNumber(unscaled: bigint, scale: number): number {
-  if (scale === 0) return Number(unscaled);
+  if (scale === 0) return bigintToNumber(unscaled);
   const neg = unscaled < 0n;
   const digits = (neg ? -unscaled : unscaled).toString().padStart(scale + 1, '0');
   const int = digits.slice(0, digits.length - scale);
