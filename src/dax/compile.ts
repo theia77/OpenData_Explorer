@@ -375,7 +375,7 @@ export class SqlCompiler {
     switch (e.fn) {
       case 'ALL': {
         if (e.args.length === 1 && e.args[0]?.k === 'tableRef') {
-          return this.wholeTable(this.resolveTable(e.args[0].name), { filters: [], groups: [], rowVars: new Map() });
+          return this.wholeTable(this.resolveTable(e.args[0].name), emptyContext(), true);
         }
         const cols = this.argList('ALL', e.args, 1, Infinity).map((x) => {
           if (x.k !== 'col') return fail(`ALL over a ${x.k} expression`);
@@ -407,9 +407,10 @@ export class SqlCompiler {
   /**
    * The rows of T under ctx; each row binds every column that holds values. Context transition filters on all of
    * them, so an unavailable data column would under-filter: refused. Failed calculated columns are only skipped
-   * (they derive from the row's other columns).
+   * (they derive from the row's other columns). `withBlank` (ALL(T)) adds T's (Blank) row when many-side keys are
+   * unmatched; a plain table reference does not include it, as in DAX.
    */
-  private wholeTable(t: string, ctx: FilterContext): TableSet {
+  private wholeTable(t: string, ctx: FilterContext, withBlank = false): TableSet {
     const table = findTable(this.model, t)!;
     const unavailable = (c: Column) =>
       this.model.unsupported.some((u) => u.where.toLowerCase() === unavailableWhere(t, c.name));
@@ -418,13 +419,17 @@ export class SqlCompiler {
     const cols = table.columns.filter((c) => !unavailable(c)).map((c) => ({ table: t, column: c.name }));
     const alias = this.newAlias();
     const { joins, preds } = propagatingFilter(this.model, ctx, t, alias);
-    const from = joins || preds.length
-      ? `(SELECT ${alias}.* FROM ${sqlIdent(t)} AS ${alias}${joins}${preds.length ? ` WHERE ${preds.join(' AND ')}` : ''})`
-      : sqlIdent(t);
+    const source = withBlank ? frameSource(this.model, t, alias) : sqlIdent(t);
+    const from = joins || preds.length || withBlank
+      ? `(SELECT ${alias}.* FROM ${source} AS ${alias}${joins}${preds.length ? ` WHERE ${preds.join(' AND ')}` : ''})`
+      : source;
     return { cols, names: cols.map((c) => c.column), from };
   }
 
-  /** The distinct value combinations of columns of one table, under ctx (or ignoring all filters when null). */
+  /**
+   * The distinct value combinations of columns of one table, under ctx (or ignoring all filters when null), with the
+   * table's (Blank) row when many-side keys are unmatched (DAX VALUES and ALL include it).
+   */
   private distinctValues(cols: ColKey[], ctx: FilterContext | null): TableSet {
     const t = cols[0].table;
     const alias = this.newAlias();
@@ -439,7 +444,7 @@ export class SqlCompiler {
     return {
       cols,
       names: cols.map((_, i) => `c${i}`),
-      from: `(SELECT ${select.join(', ')} FROM ${this.rowsOf(t, ctx ?? emptyContext(), alias)} GROUP BY ${keys.join(', ')})`,
+      from: `(SELECT ${select.join(', ')} FROM ${this.rowsOf(t, ctx ?? emptyContext(), alias, frameSource(this.model, t, alias))} GROUP BY ${keys.join(', ')})`,
     };
   }
 
@@ -786,7 +791,9 @@ export class SqlCompiler {
         prev = alias;
       }
       aliases.set(t.toLowerCase(), prev);
-      // Filters that reach t without reaching the base table (through a both-directions relationship).
+      // Filters that reach t without reaching the base table (through a both-directions relationship). For filters
+      // that do reach the base table this repeats joins already implied by the base's predicates: redundant, but
+      // correct, and it keeps the both-directions case without a separate check.
       const reaching = propagatingFilter(this.model, ctx, t, prev);
       joins += reaching.joins;
       preds.push(...reaching.preds);

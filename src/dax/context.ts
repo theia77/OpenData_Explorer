@@ -231,6 +231,8 @@ export function propagatingFilter(model: Model, ctx: FilterContext, target: stri
       const p = sub.preds.join(' AND ');
       const pk = `${a}.${sqlIdent(r.toColumn)}`;
       const fk = keySql(model, r.fromTable, r.fromColumn, `${s}.${sqlIdent(r.fromColumn)}`);
+      // TODO(perf): this correlated IN is 15-20x slower than a join when the many side carries groupings; a
+      // semi-join on pre-aggregated keys would avoid it (rare: both-directions relationships only).
       const rows = `FROM ${sqlIdent(r.fromTable)} AS ${s}${sub.joins} WHERE ${p}`;
       out.preds.push(`(${keySql(model, r.toTable, r.toColumn, pk)} IN (SELECT ${fk} ${rows}) `
         + `OR (${pk} IS NULL AND EXISTS (SELECT 1 ${rows} AND ${unmatchedSql(model, r, s)})))`);
@@ -243,8 +245,12 @@ export function propagatingFilter(model: Model, ctx: FilterContext, target: stri
   }
   for (const f of ctx.filters) {
     const t = f.col.table;
-    if (f.fromRow && !sameTable(t, target) && !reached.has(t.toLowerCase())
-      && expandedTables(model, t).some((x) => sameTable(x, target))) {
+    if (!f.fromRow || sameTable(t, target) || reached.has(t.toLowerCase())) continue;
+    // DAX filters the row's expanded table, whose one-side tables may filter the target (directly, or onward to
+    // another fact on the same dimension). Not modelled: refuse whenever such a table is connected to the target.
+    const viaExpanded = expandedTables(model, t)
+      .some((x) => !sameTable(x, t) && (sameTable(x, target) || tablesConnected(model, x, target)));
+    if (viaExpanded) {
       throw new UnsupportedError(`context transition over a row of ${t} reaching related table ${target}`);
     }
   }
