@@ -64,6 +64,7 @@ type Seg = { lit: string } | { num: string };
 interface Section {
   segs: Seg[];
   percents: number;
+  general?: boolean;
 }
 
 function splitSections(fmt: string): string[] {
@@ -88,9 +89,15 @@ function splitSections(fmt: string): string[] {
   return out.slice(0, 3);
 }
 
+function unsupported(reason: string): never {
+  throw new Error(`Unsupported number format: ${reason}`);
+}
+
 function parseSection(src: string): Section {
+  if (src.trim().toLowerCase() === 'general') return { segs: [], percents: 0, general: true };
   const segs: Seg[] = [];
   let percents = 0;
+  let numSegs = 0;
   const addLit = (t: string) => {
     const last = segs[segs.length - 1];
     if (last && 'lit' in last) last.lit += t;
@@ -112,20 +119,49 @@ function parseSection(src: string): Section {
     } else if ('0#,.'.includes(c)) {
       const last = segs[segs.length - 1];
       if (last && 'num' in last) last.num += c;
-      else segs.push({ num: c });
-    } else addLit(c);
+      else {
+        if (++numSegs > 1) unsupported('more than one numeric segment');
+        segs.push({ num: c });
+      }
+    } else {
+      if ((c === 'e' || c === 'E') && (src[i + 1] === '+' || src[i + 1] === '-')) unsupported('scientific notation');
+      if (c === '\u2030') unsupported('per mille');
+      if (c === '[') unsupported('colour or condition brackets');
+      if (/[dmyhs/:]/i.test(c)) unsupported('date/time token in a number format');
+      addLit(c);
+    }
   }
   return { segs, percents };
 }
 
+/** Shift a number by 10^k exactly, via its shortest decimal exponent form (no float multiply error). */
+function shift10(x: number, k: number): number {
+  if (x === 0 || k === 0) return x;
+  const [m, e] = x.toExponential().split('e');
+  return Number(`${m}e${Number(e) + k}`);
+}
+
 /** Formats |v| with a parsed section. Returns the text and whether the rounded magnitude is zero. */
 function renderSection(sec: Section, abs: number, grouping: Grouping): { text: string; isZero: boolean } {
-  const scaled = abs * 100 ** sec.percents;
+  if (sec.general) return { text: generalNumber(abs), isZero: abs === 0 };
   const numSeg = sec.segs.find((s): s is { num: string } => 'num' in s);
   let numText = '';
-  let isZero = scaled === 0;
+  let isZero = abs === 0;
   if (numSeg) {
-    const [intPat, fracPat = ''] = numSeg.num.split('.');
+    // Commas right after the last digit placeholder (or right before '.') each divide by 1000
+    // and are not grouping markers; commas between digit placeholders are grouping.
+    let pat = numSeg.num;
+    let thousands = /,*$/.exec(pat)![0].length;
+    pat = pat.slice(0, pat.length - thousands);
+    let [intPat, fracPat] = pat.split('.');
+    if (fracPat !== undefined) {
+      const before = /,*$/.exec(intPat)![0].length;
+      thousands += before;
+      intPat = intPat.slice(0, intPat.length - before);
+    }
+    fracPat ??= '';
+    const hasDot = pat.includes('.');
+    const scaled = shift10(abs, 2 * sec.percents - 3 * thousands);
     const decimals = (fracPat.match(/[0#]/g) ?? []).length;
     const minFrac = (fracPat.match(/0/g) ?? []).length;
     const minInt = (intPat.match(/0/g) ?? []).length;
@@ -138,7 +174,7 @@ function renderSection(sec: Section, abs: number, grouping: Grouping): { text: s
     if (int.length < minInt) int = int.padStart(minInt, '0');
     if (minInt === 0 && /^0+$/.test(int)) int = '';
     if (useGrouping) int = groupInt(int, grouping);
-    numText = int + (fracPat.length > 0 && frac.length > 0 ? '.' + frac : '');
+    numText = int + (hasDot && frac.length > 0 ? '.' + frac : '');
   }
   let numDone = false;
   const text = sec.segs
@@ -211,7 +247,12 @@ function autoUnit(scaleMax: number): DisplayUnit {
   return 'none';
 }
 
-/** Display-unit formatting. Unit text uses `decimals` (default 1) and the grouping style; 'none' uses formatString. */
+/**
+ * Display-unit formatting. The scaled output ignores any prefix/suffix/percent in the format string
+ * (owner-check item: confirm Power BI does the same). `scaleMax` is used by its absolute value;
+ * a zero/NaN scaleMax resolves 'auto' to none. Unit text uses `decimals` (default 1) and the grouping
+ * style; 'none' uses formatString.
+ */
 export function formatWithUnits(
   v: number | null,
   formatString: string | undefined,
