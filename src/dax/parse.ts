@@ -1,0 +1,253 @@
+import type { DaxBinOp, DaxExpr } from './ast';
+
+export class DaxSyntaxError extends Error {
+  constructor(message: string, public pos: number) {
+    super(message);
+    this.name = 'DaxSyntaxError';
+  }
+}
+
+type Tok =
+  | { t: 'num'; v: number; pos: number }
+  | { t: 'str'; v: string; pos: number }
+  | { t: 'word'; v: string; pos: number }
+  | { t: 'quoted'; v: string; pos: number }
+  | { t: 'bracket'; v: string; pos: number }
+  | { t: 'op'; v: string; pos: number }
+  | { t: 'eof'; pos: number };
+
+const KEYWORDS = new Set([
+  'ASC', 'DESC', 'DENSE', 'SKIP',
+  'STRING', 'INTEGER', 'DOUBLE', 'CURRENCY', 'BOOLEAN', 'DATETIME',
+]);
+
+const isWordStart = (c: string) => /[\p{L}_]/u.test(c);
+const isWordPart = (c: string) => /[\p{L}\p{N}_.]/u.test(c);
+const isDigit = (c: string) => c >= '0' && c <= '9';
+
+function tokenize(s: string): Tok[] {
+  const out: Tok[] = [];
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (s.startsWith('//', i) || s.startsWith('--', i)) {
+      while (i < s.length && s[i] !== '\n') i++;
+      continue;
+    }
+    if (s.startsWith('/*', i)) {
+      const end = s.indexOf('*/', i + 2);
+      if (end < 0) throw new DaxSyntaxError('Unterminated comment', i);
+      i = end + 2;
+      continue;
+    }
+    const pos = i;
+    if (c === '"' || c === "'" || c === '[') {
+      const close = c === '[' ? ']' : c;
+      let v = '';
+      i++;
+      for (;;) {
+        if (i >= s.length) throw new DaxSyntaxError(`Unterminated ${c === '"' ? 'string' : 'identifier'}`, pos);
+        if (s[i] === close) {
+          if (s[i + 1] === close) { v += close; i += 2; continue; }
+          i++;
+          break;
+        }
+        v += s[i++];
+      }
+      out.push({ t: c === '"' ? 'str' : c === "'" ? 'quoted' : 'bracket', v, pos });
+      continue;
+    }
+    if (isDigit(c) || (c === '.' && isDigit(s[i + 1] ?? ''))) {
+      const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i))!;
+      out.push({ t: 'num', v: Number(m[0]), pos });
+      i += m[0].length;
+      continue;
+    }
+    if (isWordStart(c)) {
+      while (i < s.length && isWordPart(s[i])) i++;
+      out.push({ t: 'word', v: s.slice(pos, i), pos });
+      continue;
+    }
+    const three = s.slice(i, i + 2);
+    if (['<>', '<=', '>=', '==', '&&', '||'].includes(three)) {
+      out.push({ t: 'op', v: three, pos });
+      i += 2;
+      continue;
+    }
+    if ('+-*/^&=<>(){},'.includes(c)) {
+      out.push({ t: 'op', v: c, pos });
+      i++;
+      continue;
+    }
+    throw new DaxSyntaxError(`Unexpected character '${c}'`, pos);
+  }
+  out.push({ t: 'eof', pos: s.length });
+  return out;
+}
+
+const COMPARE = new Set(['=', '==', '<>', '<', '<=', '>', '>=']);
+
+class Parser {
+  private i = 0;
+  constructor(private toks: Tok[]) {}
+
+  private get cur(): Tok { return this.toks[this.i]; }
+  private isOp(v: string): boolean { const c = this.cur; return c.t === 'op' && c.v === v; }
+  private isWord(v: string): boolean { const c = this.cur; return c.t === 'word' && c.v.toUpperCase() === v; }
+  private fail(msg: string): never { throw new DaxSyntaxError(msg, this.cur.pos); }
+  private expectOp(v: string): void {
+    if (!this.isOp(v)) this.fail(this.cur.t === 'eof' ? `Expected '${v}' but reached end of input` : `Expected '${v}'`);
+    this.i++;
+  }
+
+  parseAll(): DaxExpr {
+    const e = this.expr();
+    if (this.cur.t !== 'eof') this.fail('Unexpected token');
+    return e;
+  }
+
+  private expr(): DaxExpr { return this.or(); }
+
+  private or(): DaxExpr {
+    let l = this.and();
+    while (this.isOp('||')) { this.i++; l = { k: 'bin', op: '||', l, r: this.and() }; }
+    return l;
+  }
+  private and(): DaxExpr {
+    let l = this.inOp();
+    while (this.isOp('&&')) { this.i++; l = { k: 'bin', op: '&&', l, r: this.inOp() }; }
+    return l;
+  }
+  private inOp(): DaxExpr {
+    let l = this.compare();
+    while (this.isWord('IN')) { this.i++; l = { k: 'bin', op: 'IN', l, r: this.compare() }; }
+    return l;
+  }
+  private compare(): DaxExpr {
+    let l = this.concat();
+    while (this.cur.t === 'op' && COMPARE.has(this.cur.v)) {
+      const op = (this.cur as { v: string }).v as DaxBinOp;
+      this.i++;
+      l = { k: 'bin', op, l, r: this.concat() };
+    }
+    return l;
+  }
+  private concat(): DaxExpr {
+    let l = this.add();
+    while (this.isOp('&')) { this.i++; l = { k: 'bin', op: '&', l, r: this.add() }; }
+    return l;
+  }
+  private add(): DaxExpr {
+    let l = this.mul();
+    while (this.isOp('+') || this.isOp('-')) {
+      const op = (this.cur as { v: string }).v as DaxBinOp;
+      this.i++;
+      l = { k: 'bin', op, l, r: this.mul() };
+    }
+    return l;
+  }
+  private mul(): DaxExpr {
+    let l = this.pow();
+    while (this.isOp('*') || this.isOp('/')) {
+      const op = (this.cur as { v: string }).v as DaxBinOp;
+      this.i++;
+      l = { k: 'bin', op, l, r: this.pow() };
+    }
+    return l;
+  }
+  private pow(): DaxExpr {
+    let l = this.unary();
+    while (this.isOp('^')) { this.i++; l = { k: 'bin', op: '^', l, r: this.unary() }; }
+    return l;
+  }
+  private unary(): DaxExpr {
+    if (this.isOp('-')) { this.i++; return { k: 'neg', e: this.unary() }; }
+    if (this.isOp('+')) { this.i++; return this.unary(); }
+    if (this.isWord('NOT')) { this.i++; return { k: 'not', e: this.unary() }; }
+    return this.primary();
+  }
+
+  private primary(): DaxExpr {
+    const c = this.cur;
+    switch (c.t) {
+      case 'num': this.i++; return { k: 'num', v: c.v };
+      case 'str': this.i++; return { k: 'str', v: c.v };
+      case 'bracket': this.i++; return { k: 'bracket', name: c.v };
+      case 'quoted': this.i++; return this.afterTableName(c.v);
+      case 'word': return this.word(c);
+      case 'op':
+        if (c.v === '(') {
+          this.i++;
+          const e = this.expr();
+          this.expectOp(')');
+          return e;
+        }
+        if (c.v === '{') return this.list();
+        return this.fail(`Unexpected '${c.v}'`);
+      default:
+        return this.fail('Unexpected end of input');
+    }
+  }
+
+  private afterTableName(name: string): DaxExpr {
+    const n = this.cur;
+    if (n.t === 'bracket') { this.i++; return { k: 'col', table: name, name: n.v }; }
+    return { k: 'tableRef', name };
+  }
+
+  private word(c: Extract<Tok, { t: 'word' }>): DaxExpr {
+    const up = c.v.toUpperCase();
+    if (up === 'VAR' || up === 'RETURN') this.fail('VAR not supported');
+    this.i++;
+    if (this.isOp('(')) {
+      this.i++;
+      const args = this.args();
+      if (up === 'TRUE' || up === 'FALSE' || up === 'BLANK') {
+        if (args.length) this.fail(`${up}() takes no arguments`);
+        return up === 'BLANK' ? { k: 'blank' } : { k: 'bool', v: up === 'TRUE' };
+      }
+      return { k: 'call', fn: up, args };
+    }
+    if (this.cur.t === 'bracket') return this.afterTableName(c.v);
+    if (up === 'TRUE') return { k: 'bool', v: true };
+    if (up === 'FALSE') return { k: 'bool', v: false };
+    if (KEYWORDS.has(up)) return { k: 'kw', v: up };
+    return { k: 'tableRef', name: c.v };
+  }
+
+  /** Parses call arguments after '(' through the closing ')'. */
+  private args(): (DaxExpr | null)[] {
+    const args: (DaxExpr | null)[] = [];
+    if (this.isOp(')')) { this.i++; return args; }
+    for (;;) {
+      if (this.isOp(',') || this.isOp(')')) args.push(null);
+      else args.push(this.expr());
+      if (this.isOp(',')) { this.i++; continue; }
+      this.expectOp(')');
+      return args;
+    }
+  }
+
+  private list(): DaxExpr {
+    this.expectOp('{');
+    const items: DaxExpr[][] = [];
+    if (this.isOp('}')) { this.i++; return { k: 'list', items }; }
+    for (;;) {
+      if (this.isOp('{')) {
+        this.i++;
+        const row: DaxExpr[] = [this.expr()];
+        while (this.isOp(',')) { this.i++; row.push(this.expr()); }
+        this.expectOp('}');
+        items.push(row);
+      } else items.push([this.expr()]);
+      if (this.isOp(',')) { this.i++; continue; }
+      this.expectOp('}');
+      return { k: 'list', items };
+    }
+  }
+}
+
+export function parseDax(text: string): DaxExpr {
+  return new Parser(tokenize(text)).parseAll();
+}
