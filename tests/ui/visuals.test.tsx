@@ -159,6 +159,33 @@ describe('visuals', () => {
   });
 });
 
+describe('visual groups', () => {
+  const overview = pageOf('overview');
+  const card = visualOf(overview, 'overview_kpi_operated');
+  const group = (name: string, raw: object, parentGroupName?: string): Visual =>
+    ({ ...card, name, type: 'visualGroup', roles: {}, raw: { name, ...raw }, ...(parentGroupName ? { parentGroupName } : {}) });
+  const child = (name: string, parentGroupName: string): Visual => ({ ...card, name, parentGroupName });
+
+  test('groupsDrawNothingAndHideTheirChildren', () => {
+    const page: Page = {
+      ...overview,
+      visuals: [
+        group('shown', {}), child('inShown', 'shown'),
+        group('hidden', { isHidden: true }), child('inHidden', 'hidden'),
+        group('nested', {}, 'hidden'), child('inNested', 'nested'),
+      ],
+    };
+    const { container } = render(
+      <EvaluatorContext.Provider value={stub((q) => ({ rows: [{ [shownKeys(q)[0]]: 1 }] }))}>
+        <Canvas project={project} page={page} state={emptyInteractionState()} dispatch={() => {}} grouping="indian" />
+      </EvaluatorContext.Provider>,
+    );
+    const drawn = [...container.querySelectorAll('[data-visual]')].map((e) => e.getAttribute('data-visual'));
+    expect(drawn).toEqual(['inShown']);
+    expect(container.textContent).not.toContain('Not supported yet');
+  });
+});
+
 describe('pbix layout-only project', () => {
   const overview = pageOf('overview');
   const pbix: LoadedProject = { ...project, layoutOnly: true, layoutOnlyReason: PBIX_LAYOUT_ONLY_MESSAGE };

@@ -196,7 +196,8 @@ function parseVisual(v: Json): Visual {
   const syncGroup = sync?.filterChanges === true && typeof sync.groupName === 'string' ? sync.groupName : undefined;
   return {
     name: v.name,
-    type: v.visual?.visualType ?? '',
+    // A visual group is a container with no visual of its own: it is drawn as nothing.
+    type: v.visual?.visualType ?? (v.visualGroup ? 'visualGroup' : ''),
     x: p.x ?? 0, y: p.y ?? 0, z: p.z ?? 0, width: p.width ?? 0, height: p.height ?? 0,
     roles,
     sort,
@@ -205,6 +206,7 @@ function parseVisual(v: Json): Visual {
     vcObjects: v.visual?.visualContainerObjects ?? {},
     raw: v,
     ...(syncGroup !== undefined ? { syncGroup } : {}),
+    ...(typeof v.parentGroupName === 'string' ? { parentGroupName: v.parentGroupName } : {}),
     ...(unsupported ? { unsupported } : {}),
   };
 }
