@@ -66,3 +66,16 @@ test('sampleFetchFailureRejectsWithFriendlyMessage', async () => {
   const notFound = (async () => ({ ok: false, status: 404 }) as Response) as typeof fetch;
   await expect(loadSampleProject(newEngine, () => {}, notFound)).rejects.toThrow(SAMPLE_FETCH_ERROR);
 });
+
+test('sampleDataFetchFailureRejectsAndClosesTheEngine', async () => {
+  // The project files arrive but the data file does not: never a layout-only load.
+  const noData = (async (input: RequestInfo | URL) =>
+    String(input).endsWith('/flight_sample.csv') ? ({ ok: false, status: 503 } as Response) : diskFetch(input)) as typeof fetch;
+  let closed = 0;
+  const createEngine = async () => {
+    const engine = await newEngine();
+    return { ...engine, close: async () => { closed++; } };
+  };
+  await expect(loadSampleProject(createEngine, () => {}, noData)).rejects.toThrow(SAMPLE_FETCH_ERROR);
+  expect(closed).toBe(1);
+});
