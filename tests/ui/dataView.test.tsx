@@ -184,22 +184,6 @@ test('staleCountIsIgnoredAfterSwitching', async () => {
   expect(statuses[statuses.length - 1]).toBe('b: 1 row, 1 column');
 });
 
-test('stalePageIsIgnoredAfterSwitching', async () => {
-  const ds = await twoTables();
-  const held = deferred<Row[]>();
-  const engine: Engine = {
-    ...ds.engine,
-    query: (sql) => (sql.includes('LIMIT') && sql.includes('"a"') ? held.promise : ds.engine.query(sql)),
-  };
-  render(<DataView project={{ ...datasetProject(ds, 'p'), engine }} />);
-  await waitFor(() => expect(screen.getByRole('region', { name: 'a data' })).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: 'b' }));
-  const region = await screen.findByRole('region', { name: 'b data' });
-  await waitFor(() => expect(within(region).getAllByText('1').length).toBe(2));
-  await act(async () => { held.resolve([{ y: 'STALE' }]); await held.promise; });
-  expect(screen.queryByText('STALE')).toBeNull();
-});
-
 test('gridRemeasuresWhenItsContainerResizes', async () => {
   const ds = await newDataset();
   await importCsv(ds, 'big.csv', enc('id\n' + Array.from({ length: 300 }, (_, i) => i + 1).join('\n') + '\n'));

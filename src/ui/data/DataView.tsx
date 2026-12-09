@@ -108,6 +108,9 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
       const result = await job();
       if (!result.ok) pendingFocus.current = null;
       return result;
+    } catch (e) {
+      pendingFocus.current = null;
+      return { ok: false, reason: e instanceof Error ? e.message : String(e) };
     } finally {
       stepBusy.current = false;
       setVersion((v) => v + 1);
