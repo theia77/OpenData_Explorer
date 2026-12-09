@@ -1,11 +1,14 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
 export type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { label: string; icon: ReactNode; pressed?: boolean };
 
-export function IconButton({ label, icon, pressed, className, type = 'button', ...rest }: IconButtonProps) {
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
+  { label, icon, pressed, className, type = 'button', ...rest }, ref,
+) {
   return (
     <button
       {...rest}
+      ref={ref}
       type={type}
       className={['odx-iconbtn', className].filter(Boolean).join(' ')}
       aria-label={label}
@@ -15,4 +18,4 @@ export function IconButton({ label, icon, pressed, className, type = 'button', .
       {icon}
     </button>
   );
-}
+});

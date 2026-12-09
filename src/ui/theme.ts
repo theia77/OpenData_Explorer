@@ -45,3 +45,6 @@ export function boolProp(objs: Record<string, unknown>, obj: string, prop: strin
   const v = objectProp(objs, obj, prop);
   return typeof v === 'boolean' ? v : undefined;
 }
+
+/** The border colour of a visual whose report asks for a border without naming a colour. */
+export const DEFAULT_VISUAL_BORDER = '#E1E4E8';

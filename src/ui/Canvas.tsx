@@ -6,7 +6,7 @@ import type { Page, Visual } from '../report/types';
 import type { InteractionAction } from './interaction';
 import { createExportTracker, ExportTrackerContext, type ExportTracker } from './exportState';
 import { VisualMenu } from './VisualMenu';
-import { boolProp, numProp, pageBackground, pt, strProp } from './theme';
+import { boolProp, DEFAULT_VISUAL_BORDER, numProp, pageBackground, pt, strProp } from './theme';
 import { Placeholder } from './visuals/Placeholder';
 import { visualRegistry } from './visuals/registry';
 
@@ -40,7 +40,6 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
   page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string) => void; menu: boolean; children: ReactNode;
 }) {
   const frame = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const vc = visual.vcObjects;
   const style: CSSProperties = {
@@ -55,10 +54,10 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
     style.background = withTransparency(bg, numProp(vc, 'background', 'transparency'));
   }
   if (boolProp(vc, 'border', 'show')) {
-    style.border = `${numProp(vc, 'border', 'width') ?? 1}px solid ${strProp(vc, 'border', 'color') ?? '#E1E4E8'}`;
+    style.border = `${numProp(vc, 'border', 'width') ?? 1}px solid ${strProp(vc, 'border', 'color') ?? DEFAULT_VISUAL_BORDER}`;
     style.borderRadius = numProp(vc, 'border', 'radius');
   }
-  if (selected) style.outline = '1px dashed #605E5C';
+  if (selected) style.outline = '1px dashed var(--odx-text-2)';
   const heading = (obj: 'title' | 'subTitle') => {
     if (!boolProp(vc, obj, 'show')) return null;
     const text = strProp(vc, obj, 'text');
@@ -78,19 +77,15 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
   return (
     <div
       ref={frame}
-      className="visual"
+      className={selected ? 'visual visual--selected' : 'visual'}
       data-visual={visual.name}
       style={style}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       onClick={(e) => { e.stopPropagation(); onSelect?.(visual.name); }}
     >
       {heading('title')}
       {heading('subTitle')}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{children}</div>
-      {menu && (hover || selected || menuOpen) && (
-        <VisualMenu frame={frame} page={page} visual={visual} open={menuOpen} onOpenChange={setMenuOpen} />
-      )}
+      {menu && <VisualMenu frame={frame} page={page} visual={visual} onOpenChange={setMenuOpen} />}
     </div>
   );
 }
