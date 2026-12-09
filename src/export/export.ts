@@ -26,7 +26,8 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Revoking in the same task can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 /** Cancels the positioning of a node inside the canvas, so the picture holds just the node at its own size. */
@@ -67,7 +68,8 @@ export async function exportNodeSvg(el: HTMLElement, fileName: string): Promise<
 }
 
 /**
- * One PDF page per report page, in order, sized to the page's own aspect ratio (px units), the page picture filling it.
+ * One PDF page per report page, in order, sized to the page's own aspect ratio (px units) and oriented by its shape,
+ * the page picture filling it.
  * `renderPage` returns the page's canvas element once every visual on it has finished loading.
  */
 export async function exportReportPdf(
@@ -87,8 +89,10 @@ export async function exportReportPdf(
     if (signal?.aborted) throw aborted();
     const el = await run(renderPage(p.name));
     const image = await run(toPng(el, { ...imageOptions, width: p.width, height: p.height }));
-    if (!doc) doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [p.width, p.height], compress: true });
-    else doc.addPage([p.width, p.height], 'landscape');
+    // jsPDF swaps the format's sides to match the orientation, so it must follow the page's own shape.
+    const o = p.width >= p.height ? 'landscape' : 'portrait';
+    if (!doc) doc = new jsPDF({ orientation: o, unit: 'px', format: [p.width, p.height], compress: true });
+    else doc.addPage([p.width, p.height], o);
     doc.addImage(image, 'PNG', 0, 0, p.width, p.height);
   }
   if (signal?.aborted) throw aborted();
