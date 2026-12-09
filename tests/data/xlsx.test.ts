@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import JSZip from 'jszip';
 import { afterEach, expect, test } from 'vitest';
 import { createNodeEngine } from '../helpers/nodeEngine';
 import { makeXlsx } from '../helpers/makeXlsx';
@@ -150,6 +151,32 @@ test('notAWorkbook', async () => {
   await expect(readWorkbook('x.xls', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0]))).rejects.toThrow(
     new WorkbookError("Old .xls workbooks aren't supported. Save it as .xlsx in Excel and try again."),
   );
+});
+
+test('password-protected .xlsx and .xls names', async () => {
+  const cfb = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0]);
+  await expect(readWorkbook('a.xlsx', cfb)).rejects.toThrow(
+    new WorkbookError('This workbook is password-protected. Remove the password in Excel and try again.'),
+  );
+  await expect(readWorkbook('a.xls', cfb)).rejects.toThrow(/Old \.xls/);
+});
+
+test('malformed sheet xml and out-of-range refs are unreadable', async () => {
+  const bad = "This file isn't a readable Excel workbook (.xlsx).";
+  const a = await makeXlsx({ sheets: [{ name: 'S', rows: '<row r="1"><c r="A1"' }] });
+  await expect(readWorkbook('a.xlsx', a)).rejects.toThrow(bad);
+  for (const ref of ['ZZZZ1', 'XFE1', 'A1048577', 'zz']) {
+    const b = await makeXlsx({ sheets: [{ name: 'S', rows: `<row r="1"><c r="${ref}"><v>1</v></c></row>` }] });
+    await expect(readWorkbook('a.xlsx', b)).rejects.toThrow(bad);
+  }
+});
+
+test('dxf numFmt does not override a cell number format', async () => {
+  const zip = await JSZip.loadAsync(await makeXlsx({ sheets: [{ name: 'S', rows: row(1, str('A1', 'd')) + row(2, n('A2', 45352, 1)) }], numFmts: { 164: 'yyyy-mm-dd' }, xfs: [0, 164] }));
+  const st = (await zip.file('xl/styles.xml')!.async('string')).replace('</styleSheet>', '<dxfs><dxf><numFmt numFmtId="164" formatCode="0.00"/></dxf></dxfs></styleSheet>');
+  zip.file('xl/styles.xml', st);
+  const book = await readWorkbook('a.xlsx', await zip.generateAsync({ type: 'uint8array' }));
+  expect(book.sheet('S').columns[0].type).toBe('dateTime');
 });
 
 test('importSheetLoads', async () => {
