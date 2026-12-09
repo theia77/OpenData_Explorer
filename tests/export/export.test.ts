@@ -40,8 +40,9 @@ describe('toCsv', () => {
 });
 
 describe('downloadBlob', () => {
-  afterEach(() => vi.restoreAllMocks());
-  test('creates an object URL, clicks an anchor with the file name, then revokes the URL', () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  test('creates an object URL, clicks an anchor with the file name, then revokes the URL after the click is handled', () => {
+    vi.useFakeTimers();
     const create = vi.fn(() => 'blob:x');
     const revoke = vi.fn();
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
@@ -53,6 +54,9 @@ describe('downloadBlob', () => {
     expect(clicked).toHaveLength(1);
     expect(clicked[0].download).toBe('a.csv');
     expect(clicked[0].href).toBe('blob:x');
+    // Revoking synchronously can cancel the download in some browsers: it waits for the next task.
+    expect(revoke).not.toHaveBeenCalled();
+    vi.runAllTimers();
     expect(revoke).toHaveBeenCalledWith('blob:x');
     expect(document.querySelector('a[download]')).toBeNull();
   });
@@ -103,6 +107,14 @@ describe('image export', () => {
       ['PNG', 0, 0, 1280, 720], ['PNG', 0, 0, 1000, 500], ['PNG', 0, 0, 1280, 720],
     ]);
     expect(saved[0].name).toBe('r.pdf');
+  });
+
+  test('exportReportPdf: portrait pages get portrait orientation', async () => {
+    const renderPage = vi.fn(async () => document.createElement('div'));
+    await exportReportPdf(renderPage, [page('p1', 720, 1280), page('p2', 1280, 720), page('p3', 500, 900)], 'r.pdf');
+    const [doc] = h.docs;
+    expect(doc.ctorArgs).toEqual([{ orientation: 'portrait', unit: 'px', format: [720, 1280], compress: true }]);
+    expect(doc.addPage.mock.calls).toEqual([[[1280, 720], 'landscape'], [[500, 900], 'portrait']]);
   });
 
   test('cancelling while a page is still rendering rejects with AbortError and saves no file', async () => {
