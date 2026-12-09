@@ -136,7 +136,10 @@ export async function loadModel(files: ProjectFiles, modelDir: string): Promise<
   for (const doc of docs) {
     for (const n of doc.roots) {
       if (n.kind === 'model') {
-        if (n.props.culture) model.culture = n.props.culture;
+        if (n.props.culture) {
+          model.culture = n.props.culture;
+          model.sourceQueryCulture = n.props.culture; // the default when sourceQueryCulture is absent
+        }
         if (n.props.sourceQueryCulture) model.sourceQueryCulture = n.props.sourceQueryCulture;
         if (n.props.valueFilterBehavior) model.valueFilterBehavior = n.props.valueFilterBehavior.toLowerCase();
       } else if (n.kind === 'table') model.tables.push(loadTable(n, model.unsupported));
