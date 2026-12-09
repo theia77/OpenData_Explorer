@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
-import { ChartColumnBig, ChevronDown, Download, FileText, Image } from 'lucide-react';
+import { ChartColumnBig, ChevronDown, Download, FileText, Image, Table2 } from 'lucide-react';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
 import { exportNodePng, exportReportPdf } from '../export/export';
 import { Canvas } from './Canvas';
+import { DataView } from './data/DataView';
 import { createExportTracker, type ExportTracker } from './exportState';
 import { FilterPane } from './FilterPane';
 import { emptyInteractionState, reduceInteraction } from './interaction';
@@ -58,13 +59,19 @@ const noop = () => {};
 const isNarrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && window.matchMedia('(max-width: 899px)').matches;
 
-const VIEWS = [{ id: 'report', label: 'Report', icon: <ChartColumnBig size={20} aria-hidden="true" /> }];
+const VIEWS = [
+  { id: 'report', label: 'Report', icon: <ChartColumnBig size={20} aria-hidden="true" /> },
+  { id: 'data', label: 'Data', icon: <Table2 size={20} aria-hidden="true" /> },
+];
 
 /**
  * The opened report in the app shell: header (export, theme, open another), view rail, the current page's canvas with
  * any load issues (shown, never blocking) above it and the page tabs below, the Filters pane, and the status bar.
  */
 export function ReportView({ project, grouping, onHome }: Props) {
+  const [view, setView] = useState<'report' | 'data'>(project.dataset ? 'data' : 'report');
+  const [dataStatus, setDataStatus] = useState<string>();
+  const focusTables = useRef(false);
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [state, dispatch] = useReducer(reduceInteraction, project.report, emptyInteractionState);
@@ -92,6 +99,16 @@ export function ReportView({ project, grouping, onHome }: Props) {
   const [filtersOpen, setFiltersOpen] = useState(() => !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
   const page = pages[current];
+  const onData = view === 'data';
+  // "Go to Data view" unmounts the button that had focus; hand it to the selected table.
+  useEffect(() => {
+    if (onData && focusTables.current) {
+      focusTables.current = false;
+      document.querySelector<HTMLElement>('.odx-tables__item[aria-current="true"]')?.focus();
+    }
+  }, [onData]);
+  const selectView = (id: string) => setView(id === 'data' ? 'data' : 'report');
+  const goToData = () => { focusTables.current = true; setView('data'); };
   const selectPage = (i: number) => {
     setCurrent(i);
     setSelected(undefined);
@@ -144,8 +161,8 @@ export function ReportView({ project, grouping, onHome }: Props) {
         <button
           ref={(el) => { exportTrigger.current = el; if (typeof ref === 'function') ref(el); else if (ref) (ref as MutableRefObject<HTMLButtonElement | null>).current = el; }}
           type="button" className="odx-btn odx-btn--subtle" onClick={toggle}
-          aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page}
-          aria-label={busy ? 'Exporting' : 'Export'} title="Export"
+          aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page || onData}
+          aria-label={busy ? 'Exporting' : 'Export'} title={onData ? 'Export is available in the Report view' : 'Export'}
         >
           {busy ? <Spinner size={14} label="Exporting" /> : <Download size={16} aria-hidden="true" />}
           <span className="odx-hide-narrow">{busy ? 'Exporting\u2026' : 'Export'}</span>
@@ -160,7 +177,7 @@ export function ReportView({ project, grouping, onHome }: Props) {
     <div className="report-view odx-shell">
       <AppHeader title="OpenData Explorer" subtitle={project.project.name} actions={exportMenu} onHome={onHome} />
       <div className="odx-shell__body">
-        <ViewRail views={VIEWS} current="report" onSelect={noop} />
+        <ViewRail views={VIEWS} current={view} onSelect={selectView} />
         {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
         <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
           {exportError && (
@@ -173,7 +190,7 @@ export function ReportView({ project, grouping, onHome }: Props) {
               <Banner tone="warning">{project.layoutOnlyReason}</Banner>
             </div>
           )}
-          {project.layoutOnlyReason === undefined && (project.layoutOnly || project.issues.length > 0) && !issuesDismissed && (
+          {project.layoutOnlyReason === undefined && (project.layoutOnly || project.issues.length > 0) && !issuesDismissed && !(onData && project.dataset) && (
             <div className="load-issues odx-shell__banner">
               <Banner tone="warning" title={issueCount} onDismiss={() => setIssuesDismissed(true)}>
                 {project.layoutOnly && <p className="odx-shell__banner-text">No data could be loaded: the report shows its layout only.</p>}
@@ -188,25 +205,40 @@ export function ReportView({ project, grouping, onHome }: Props) {
               </Banner>
             </div>
           )}
-          <div id={PAGE_STAGE_ID} className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
-            {page
-              ? (
-                <Canvas
-                  key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
-                  selected={selected} onSelect={setSelected} menus canvasRef={liveCanvas}
-                />
-              )
-              : <p className="odx-shell__empty">This report has no pages.</p>}
-          </div>
-          {pages.length > 0 && <PageTabs pages={pages} current={current} onSelect={selectPage} />}
+          {onData ? <DataView project={project} onStatus={setDataStatus} /> : (
+            <>
+              <div id={PAGE_STAGE_ID} className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
+                {page
+                  ? (
+                    <Canvas
+                      key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
+                      selected={selected} onSelect={setSelected} menus canvasRef={liveCanvas}
+                    />
+                  )
+                  : pages.length === 0 && project.dataset
+                ? (
+                  <div className="odx-empty">
+                    <h2 className="odx-empty__title">No report yet</h2>
+                    <p className="odx-empty__text">Your data is loaded. Building reports from it arrives in the next update; for now, explore it in the Data view.</p>
+                    <Button variant="primary" onClick={goToData}>Go to Data view</Button>
+                  </div>
+                )
+                : <p className="odx-shell__empty">This report has no pages.</p>}
+              </div>
+              {pages.length > 0 && <PageTabs pages={pages} current={current} onSelect={selectPage} />}
+            </>
+          )}
         </main>
-        {page && (
+        {page && !onData && (
           <SidePane title="Filters" open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)}>
             <FilterPane project={project} page={page} visual={visual} state={state} dispatch={dispatch} grouping={grouping} />
           </SidePane>
         )}
       </div>
-      <StatusBar left={page ? `Page ${current + 1} of ${pages.length}` : 'No pages'} right={visualTitle} />
+      <StatusBar
+        left={onData ? (dataStatus ?? '') : page ? `Page ${current + 1} of ${pages.length}` : 'No pages'}
+        right={onData ? undefined : visualTitle}
+      />
       <Dialog
         open={exporting === 'pdf'} title="Exporting PDF" onClose={noop} dismissible={false}
         actions={<Button onClick={() => abort.current?.abort()}>Cancel</Button>}

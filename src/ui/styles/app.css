@@ -375,3 +375,58 @@ body {
 .odx-placeholder__title { color: var(--odx-text); font-weight: 600; font-size: var(--odx-fs-md); }
 .odx-placeholder__reason { color: var(--odx-text-2); overflow-wrap: anywhere; min-height: 0; overflow: hidden; }
 .odx-visual-loading { width: 100%; height: 100%; display: grid; place-items: center; }
+
+/* Data view */
+.odx-dataview { flex: 1; min-height: 0; display: flex; }
+.odx-dataview__main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.odx-dataview__banner { flex: none; padding: var(--odx-s-3) var(--odx-s-4) 0; }
+.odx-dataview__reasons { margin: 0; padding-left: var(--odx-s-5); }
+.odx-tables {
+  flex: none; width: 220px; display: flex; flex-direction: column; min-height: 0;
+  background: var(--odx-surface); border-right: 1px solid var(--odx-border);
+}
+.odx-tables__title {
+  flex: none; margin: 0; padding: var(--odx-s-3) var(--odx-s-4); font-size: var(--odx-fs-md); font-weight: 600;
+  border-bottom: 1px solid var(--odx-border);
+}
+.odx-tables__list { flex: 1; min-height: 0; margin: 0; padding: var(--odx-s-1); list-style: none; overflow-y: auto; }
+.odx-tables__item {
+  display: flex; align-items: center; gap: var(--odx-s-2); width: 100%; min-width: 0; padding: var(--odx-s-2) var(--odx-s-3);
+  border: 0; border-radius: var(--odx-r-sm); background: transparent; color: var(--odx-text); font: inherit; font-size: var(--odx-fs-sm); text-align: left;
+}
+.odx-tables__item:hover { background: var(--odx-surface-2); }
+.odx-tables__item[aria-current="true"] { background: var(--odx-surface-2); color: var(--odx-accent); font-weight: 600; }
+.odx-tables__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odx-tables__hidden { flex: none; color: var(--odx-text-2); font-weight: 400; }
+.odx-tables__warn { flex: none; margin-left: auto; color: var(--odx-text-2); }
+.odx-grid-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--odx-s-3) var(--odx-s-4) var(--odx-s-4); }
+.odx-grid__error { flex: none; padding-bottom: var(--odx-s-2); }
+.odx-grid {
+  flex: 1; min-height: 0; overflow: auto; position: relative;
+  background: var(--odx-surface); border: 1px solid var(--odx-border); border-radius: var(--odx-r-md);
+}
+.odx-grid__inner { position: relative; width: max-content; min-width: 100%; }
+.odx-grid__head, .odx-grid__row { display: grid; grid-template-columns: var(--odx-grid-cols); }
+.odx-grid__head { position: sticky; top: 0; z-index: 2; background: var(--odx-surface-2); border-bottom: 1px solid var(--odx-border); }
+.odx-grid__body { position: relative; }
+.odx-grid__row { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--odx-border); }
+.odx-grid__row:hover { background: var(--odx-surface-2); }
+.odx-grid__cell {
+  min-width: 0; padding: 0 var(--odx-s-2); display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--odx-fs-sm); line-height: 1;
+}
+.odx-grid__rownum { justify-content: flex-end; color: var(--odx-text-2); }
+.odx-grid__headcell { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; font-weight: 600; }
+.odx-grid__name, .odx-grid__type { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.odx-grid__type { color: var(--odx-text-2); font-size: var(--odx-fs-xs); font-weight: 400; }
+.odx-empty {
+  max-width: 420px; margin: var(--odx-s-8) auto 0; padding: var(--odx-s-6); display: flex; flex-direction: column; align-items: center; gap: var(--odx-s-3);
+  text-align: center; background: var(--odx-surface); border: 1px solid var(--odx-border); border-radius: var(--odx-r-lg);
+}
+.odx-empty__title { margin: 0; font-size: var(--odx-fs-lg); font-weight: 600; }
+.odx-empty__text { margin: 0; color: var(--odx-text-2); font-size: var(--odx-fs-md); }
+@media (max-width: 599px) {
+  .odx-dataview { flex-direction: column; }
+  .odx-tables { width: auto; max-height: 30%; border-right: 0; border-bottom: 1px solid var(--odx-border); }
+  .odx-grid-wrap { padding: var(--odx-s-2); }
+}
