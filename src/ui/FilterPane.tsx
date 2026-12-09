@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { ChevronDown, ChevronRight, Eraser } from 'lucide-react';
 import type { LoadedProject } from '../app/loadProject';
 import { formatValue, type Grouping } from '../format/format';
 import { findColumn } from '../model/load';
 import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, FilterDef, Literal, Page, Visual } from '../report/types';
 import { sameLiteral as sameLit, type InteractionAction } from './interaction';
+import { IconButton } from './kit';
 import { fieldFormat, useEvaluator } from './visuals/useVisualData';
 
 interface Props {
@@ -93,8 +95,9 @@ function ListEditor({ project, filter, current, inverted, dispatch, grouping }: 
   dispatch: Props['dispatch']; grouping: Grouping;
 }) {
   const loaded = useColumnValues(project, filter.field);
-  if (loaded === undefined) return <div>Loading values…</div>;
-  if ('error' in loaded) return <div>Values unavailable: {loaded.error}</div>;
+  const [search, setSearch] = useState('');
+  if (loaded === undefined) return <div className="odx-muted">Loading values…</div>;
+  if ('error' in loaded) return <div className="odx-muted">Values unavailable: {loaded.error}</div>;
   // The values the condition names: selected ones for `in`, excluded ones for `not in`.
   const named = current === null ? [] : current.op === 'in' ? current.values : current.op === 'not' && current.of.op === 'in' ? current.of.values : [];
   const values = [...loaded, ...named.filter((n) => !loaded.some((v) => sameLit(v, n)))];
@@ -105,20 +108,28 @@ function ListEditor({ project, filter, current, inverted, dispatch, grouping }: 
     const inCond: Condition = { op: 'in', values: next };
     dispatch({ type: 'filter', name: filter.name, condition: next.length === 0 ? null : inverted ? { op: 'not', of: inCond } : inCond });
   };
+  const rows = values.map((v) => ({ v, text: v === null ? '(Blank)' : formatValue(v, fs, grouping) }));
+  const needle = search.trim().toLowerCase();
+  const shown = needle === '' ? rows : rows.filter((r) => r.text.toLowerCase().includes(needle));
   return (
-    <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 180, overflowY: 'auto' }}>
-      {values.map((v, i) => {
-        const text = v === null ? '(Blank)' : formatValue(v, fs, grouping);
-        return (
+    <div className="odx-filter__editor">
+      {values.length > 10 && (
+        <input
+          type="search" className="odx-input" aria-label="Search values" placeholder="Search"
+          value={search} onChange={(e) => setSearch(e.target.value)}
+        />
+      )}
+      <ul className="odx-filter__values">
+        {shown.map(({ v, text }, i) => (
           <li key={i}>
-            <label style={{ whiteSpace: 'nowrap' }}>
+            <label className="odx-filter__value">
               <input type="checkbox" checked={inverted ? !isNamed(v) : isNamed(v)} onChange={() => toggle(v)} />
               {text}
             </label>
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -137,14 +148,13 @@ function CmpEditor({ filter, current, valueType, dispatch }: {
         e.preventDefault();
         if (value !== undefined) dispatch({ type: 'filter', name: filter.name, condition: { op: 'cmp', cmp, value } });
       }}
-      style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}
+      className="odx-filter__cmp"
     >
-      <select aria-label="Comparison" value={cmp} onChange={(e) => setCmp(e.target.value as Cmp)}>
+      <select className="odx-input" aria-label="Comparison" value={cmp} onChange={(e) => setCmp(e.target.value as Cmp)}>
         {(Object.keys(CMP_TEXT) as Cmp[]).map((c) => <option key={c} value={c}>{CMP_TEXT[c]}</option>)}
       </select>
-      <input aria-label="Value" value={text} onChange={(e) => setText(e.target.value)} size={8} aria-invalid={value === undefined} />
-      <button type="submit" disabled={value === undefined}>Apply</button>
-      <button type="button" onClick={() => dispatch({ type: 'filter', name: filter.name, condition: null })}>Clear</button>
+      <input className="odx-input" aria-label="Value" value={text} onChange={(e) => setText(e.target.value)} size={8} aria-invalid={value === undefined} />
+      <button type="submit" className="odx-btn odx-btn--primary odx-btn--sm" disabled={value === undefined}>Apply</button>
     </form>
   );
 }
@@ -153,18 +163,34 @@ function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { fil
   const { state } = props;
   const current = state.filterOverrides.has(filter.name) ? state.filterOverrides.get(filter.name)! : filter.condition;
   const editor = editorFor(filter);
+  const [collapsed, setCollapsed] = useState(false);
+  const bodyId = `odx-filter-body-${useId().replace(/:/g, '')}`; // filter names can repeat and contain spaces
   return (
-    <li className="filter-card" data-filter={filter.name} style={{ background: '#FFFFFF', border: '1px solid #DADDE1', borderRadius: 4, padding: 6, marginBottom: 6 }}>
-      <div style={{ fontWeight: 600 }}>{fieldName(filter.field)}</div>
-      <div data-role="condition" style={{ color: '#605E5C' }}>
-        {filter.unsupported ? `Not supported yet: ${filter.unsupported}` : describeCondition(current)}
+    <li className="filter-card odx-filter" data-filter={filter.name}>
+      <div className="odx-filter__header">
+        <button
+          type="button" className="odx-filter__toggle" aria-expanded={!collapsed} aria-controls={bodyId}
+          title={collapsed ? 'Expand filter' : 'Collapse filter'} onClick={() => setCollapsed((c) => !c)}
+        >
+          {collapsed ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          <span className="odx-filter__name">{fieldName(filter.field)}</span>
+        </button>
+        <IconButton
+          label="Clear filter" icon={<Eraser size={16} aria-hidden="true" />}
+          onClick={() => props.dispatch({ type: 'filter', name: filter.name, condition: null })}
+        />
       </div>
-      {editor.kind === 'list' && (
-        <ListEditor project={props.project} filter={filter} current={current} inverted={editor.inverted} dispatch={props.dispatch} grouping={props.grouping} />
-      )}
-      {editor.kind === 'cmp' && (
-        <CmpEditor key={JSON.stringify(current)} filter={filter} current={current} valueType={editor.valueType} dispatch={props.dispatch} />
-      )}
+      <div id={bodyId} className="odx-filter__body" hidden={collapsed}>
+        <div data-role="condition" className="odx-filter__condition">
+          {filter.unsupported ? `Not supported yet: ${filter.unsupported}` : describeCondition(current)}
+        </div>
+        {editor.kind === 'list' && (
+          <ListEditor project={props.project} filter={filter} current={current} inverted={editor.inverted} dispatch={props.dispatch} grouping={props.grouping} />
+        )}
+        {editor.kind === 'cmp' && (
+          <CmpEditor key={JSON.stringify(current)} filter={filter} current={current} valueType={editor.valueType} dispatch={props.dispatch} />
+        )}
+      </div>
     </li>
   );
 }
@@ -177,18 +203,17 @@ export function FilterPane({ page, visual, ...props }: Props) {
     ['Filters on all pages', props.project.report.filters],
   ];
   return (
-    <section className="filter-pane" aria-label="Filters" style={{ fontSize: 12, padding: 8 }}>
-      <h2 style={{ fontSize: 14, margin: '0 0 8px' }}>Filters</h2>
+    <div className="filter-pane">
       {sections.map(([title, filters]) => (
-        <div key={title} style={{ marginBottom: 10 }}>
-          <h3 style={{ fontSize: 12, margin: '0 0 4px' }}>{title}</h3>
-          {filters.length === 0 ? <div style={{ color: '#8A8886' }}>None</div> : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        <div key={title} className="odx-filter-section">
+          <h3 className="odx-filter-section__title">{title}</h3>
+          {filters.length === 0 ? <div className="odx-muted">None</div> : (
+            <ul className="odx-filter-list">
               {filters.map((f) => <FilterCard key={f.name} filter={f} {...props} />)}
             </ul>
           )}
         </div>
       ))}
-    </section>
+    </div>
   );
 }

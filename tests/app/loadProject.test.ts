@@ -245,3 +245,52 @@ test('failedLoadClosesTheEngine', async () => {
   await expect(loadProject(files, project, engine, async () => null, noProgress)).rejects.toThrow(/No TMDL files/);
   expect(close).toHaveBeenCalledOnce();
 });
+
+/** A table whose single int column `v` is read from the CSV at `path`. */
+const csvTable = (name: string, path: string) => `table ${name}
+
+	column v
+		dataType: int64
+		sourceColumn: v
+
+	partition ${name} = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents("${path}"),[Delimiter=",", Columns=1, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				    H = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				    C = Table.TransformColumnTypes(H,{{"v", Int64.Type}})
+				in
+				    C
+`;
+
+test('sameNamedFilesInDifferentFoldersStayApart', async () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const base = await withEdited(`${MODEL_DEF}/model.tmdl`, (t) => `${t}\nref table A\nref table B\nref table C\n`, {
+    [`${MODEL_DEF}/tables/A.tmdl`]: enc(csvTable('A', 'C:\\d\\2015\\x.csv')),
+    [`${MODEL_DEF}/tables/B.tmdl`]: enc(csvTable('B', 'C:\\d\\2016\\x.csv')),
+    [`${MODEL_DEF}/tables/C.tmdl`]: enc(csvTable('C', 'C:\\d\\2015\\x.csv')),
+    'data/2015/x.csv': enc('v\n1\n'),
+    'data/2016/x.csv': enc('v\n2\n'),
+  });
+  const [project] = await findPbipProjects(base);
+  const loaded = await loadProject(base, project, await newEngine(), async () => null, noProgress);
+  const sum = async (t: string) => Number((await loaded.engine.query(`SELECT SUM(v) AS s FROM "${t}"`))[0].s);
+  expect([await sum('A'), await sum('B'), await sum('C')]).toEqual([1, 2, 1]);
+});
+
+test('failedCastMakesTableUnsupported', async () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const decimalTable = csvTable('D', 'C:\\d\\x.csv').replace('int64', 'double').replace('Int64.Type', 'type number');
+  const files = await withEdited(`${MODEL_DEF}/model.tmdl`, (t) => `${t}\nref table D\n`, {
+    [`${MODEL_DEF}/tables/D.tmdl`]: enc(decimalTable),
+    'data/x.csv': enc('v\n"1,234"\n5\n'),
+  });
+  const [project] = await findPbipProjects(files);
+  const loaded = await loadProject(files, project, await newEngine(), async () => null, noProgress);
+  const entry = loaded.model.unsupported.find((u) => u.where === 'table D');
+  expect(entry?.reason).toContain('could not be converted');
+  expect(loaded.issues.filter((i) => i.where === 'table D')).toHaveLength(1);
+  const { SqlCompiler } = await import('../../src/dax/compile');
+  expect(() => new SqlCompiler(loaded.model).resolveTable('D')).toThrow(/could not be converted/);
+});

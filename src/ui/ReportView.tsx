@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
+import { ChartColumnBig, ChevronDown, Download, FileText, Image } from 'lucide-react';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
 import { exportNodePng, exportReportPdf } from '../export/export';
@@ -8,12 +9,19 @@ import { FilterPane } from './FilterPane';
 import { emptyInteractionState, reduceInteraction } from './interaction';
 import type { InteractionState } from '../query/visualQuery';
 import type { Page } from '../report/types';
-import { PageList } from './PageList';
-import { outspaceColor } from './theme';
+import { outspaceColor, strProp } from './theme';
+import { Banner, Button, Dialog, Menu, Spinner } from './kit';
+import { AppHeader } from './shell/AppHeader';
+import { PAGE_STAGE_ID, PageTabs, pageTabId } from './shell/PageTabs';
+import { SidePane } from './shell/SidePane';
+import { StatusBar } from './shell/StatusBar';
+import { ViewRail } from './shell/ViewRail';
 
 interface Props {
   project: LoadedProject;
   grouping: Grouping;
+  /** Leaves this project for the open screen ("Open another"). */
+  onHome?: () => void;
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -39,15 +47,24 @@ function ExportStage({ project, page, state, grouping, tracker, onReady }: {
     return () => { live = false; };
   }, [tracker, page, onReady]);
   return (
-    <div aria-hidden="true" style={{ position: 'fixed', left: -100000, top: 0, width: page.width, height: page.height, pointerEvents: 'none' }}>
+    <div aria-hidden="true" className="odx-export-stage" style={{ width: page.width, height: page.height }}>
       <Canvas project={project} page={page} state={state} dispatch={noop} grouping={grouping} tracker={tracker} canvasRef={canvas} />
     </div>
   );
 }
 const noop = () => {};
 
-/** The opened report: page list, the current page's canvas, and any load issues (shown, never blocking). */
-export function ReportView({ project, grouping }: Props) {
+/** Below this width the Filters pane starts collapsed. */
+const isNarrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  && window.matchMedia('(max-width: 899px)').matches;
+
+const VIEWS = [{ id: 'report', label: 'Report', icon: <ChartColumnBig size={20} aria-hidden="true" /> }];
+
+/**
+ * The opened report in the app shell: header (export, theme, open another), view rail, the current page's canvas with
+ * any load issues (shown, never blocking) above it and the page tabs below, the Filters pane, and the status bar.
+ */
+export function ReportView({ project, grouping, onHome }: Props) {
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [state, dispatch] = useReducer(reduceInteraction, project.report, emptyInteractionState);
@@ -57,11 +74,23 @@ export function ReportView({ project, grouping }: Props) {
   const [stagePage, setStagePage] = useState<Page>();
   const stageResolve = useRef<(el: HTMLElement) => void>();
   const [exporting, setExporting] = useState<'png' | 'pdf'>();
+  const exportTrigger = useRef<HTMLButtonElement | null>(null);
+  const wasExporting = useRef(false);
+  // The Export trigger is disabled while exporting, which drops its focus to the body; give it back afterwards.
+  useEffect(() => {
+    const busyNow = exporting !== undefined;
+    if (wasExporting.current && !busyNow) {
+      const a = document.activeElement;
+      if (!a || a === document.body) exportTrigger.current?.focus();
+    }
+    wasExporting.current = busyNow;
+  }, [exporting]);
   /** The interaction state when the PDF started: the live UI cannot disturb the pages being rendered. */
   const [stageState, setStageState] = useState<InteractionState>();
   const abort = useRef<AbortController>();
   const [exportError, setExportError] = useState<string>();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(() => !isNarrow());
+  const [issuesDismissed, setIssuesDismissed] = useState(false);
   const page = pages[current];
   const selectPage = (i: number) => {
     setCurrent(i);
@@ -71,7 +100,6 @@ export function ReportView({ project, grouping }: Props) {
 
   const onStageReady = useRef((el: HTMLElement) => stageResolve.current?.(el)).current;
   const runExport = async (kind: 'png' | 'pdf', job: () => Promise<void>) => {
-    setMenuOpen(false);
     setExportError(undefined);
     setExporting(kind);
     try {
@@ -101,73 +129,95 @@ export function ReportView({ project, grouping }: Props) {
     ));
   };
 
+  const visual = page?.visuals.find((v) => v.name === selected);
+  const visualTitle = visual && strProp(visual.vcObjects, 'title', 'text');
+  const outspace = outspaceColor(project.report.theme);
+  const busy = exporting !== undefined;
+  const exportMenu = (
+    <Menu
+      align="end"
+      items={[
+        { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
+        { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
+      ]}
+      trigger={({ open, toggle, ref }) => (
+        <button
+          ref={(el) => { exportTrigger.current = el; if (typeof ref === 'function') ref(el); else if (ref) (ref as MutableRefObject<HTMLButtonElement | null>).current = el; }}
+          type="button" className="odx-btn odx-btn--subtle" onClick={toggle}
+          aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page}
+          aria-label={busy ? 'Exporting' : 'Export'} title="Export"
+        >
+          {busy ? <Spinner size={14} label="Exporting" /> : <Download size={16} aria-hidden="true" />}
+          <span className="odx-hide-narrow">{busy ? 'Exporting\u2026' : 'Export'}</span>
+          <ChevronDown size={14} aria-hidden="true" className="odx-hide-narrow" />
+        </button>
+      )}
+    />
+  );
+  const issueCount = `${project.issues.length} issue${project.issues.length === 1 ? '' : 's'} while loading`;
+
   return (
-    <div className="report-view" style={{ display: 'flex', height: '100vh', fontFamily: '"Segoe UI", sans-serif' }}>
-      <aside style={{ width: 180, flex: 'none', background: '#F0F1F3', borderRight: '1px solid #DADDE1', overflowY: 'auto' }}>
-        <h2 style={{ fontSize: 13, margin: '10px' }}>{project.project.name}</h2>
-        <div style={{ margin: '0 10px 8px', position: 'relative' }}>
-          <button aria-haspopup="menu" aria-expanded={menuOpen} disabled={exporting !== undefined || !page} onClick={() => setMenuOpen(!menuOpen)}>
-            {exporting ? 'Exporting\u2026' : 'Export'}
-          </button>
-          {menuOpen && (
-            <div role="menu" style={{ position: 'absolute', zIndex: 2000, background: '#fff', border: '1px solid #DADDE1', boxShadow: '0 2px 8px #0003', minWidth: 150 }}>
-              <button role="menuitem" style={{ display: 'block', width: '100%', textAlign: 'left' }} onClick={exportPagePng}>This page as PNG</button>
-              <button role="menuitem" style={{ display: 'block', width: '100%', textAlign: 'left' }} onClick={exportPdf}>Report as PDF</button>
+    <div className="report-view odx-shell">
+      <AppHeader title="OpenData Explorer" subtitle={project.project.name} actions={exportMenu} onHome={onHome} />
+      <div className="odx-shell__body">
+        <ViewRail views={VIEWS} current="report" onSelect={noop} />
+        {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
+        <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
+          {exportError && (
+            <div className="odx-shell__banner">
+              <Banner tone="error" title="Export failed" onDismiss={() => setExportError(undefined)}>{exportError}</Banner>
             </div>
           )}
-          {exportError && <div role="alert" style={{ fontSize: 12, color: '#A4262C' }}>Export failed: {exportError}</div>}
-        </div>
-        <PageList pages={pages} current={current} onSelect={selectPage} />
-      </aside>
-      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: outspaceColor(project.report.theme) }}>
-        {project.layoutOnlyReason !== undefined && (
-          <div role="status" className="load-issues" style={{ background: '#FFF8E1', borderBottom: '1px solid #E8D9A8', padding: '4px 10px', fontSize: 13 }}>
-            {project.layoutOnlyReason}
+          {project.layoutOnlyReason !== undefined && (
+            <div className="load-issues odx-shell__banner">
+              <Banner tone="warning">{project.layoutOnlyReason}</Banner>
+            </div>
+          )}
+          {project.layoutOnlyReason === undefined && (project.layoutOnly || project.issues.length > 0) && !issuesDismissed && (
+            <div className="load-issues odx-shell__banner">
+              <Banner tone="warning" title={issueCount} onDismiss={() => setIssuesDismissed(true)}>
+                {project.layoutOnly && <p className="odx-shell__banner-text">No data could be loaded: the report shows its layout only.</p>}
+                {project.issues.length > 0 && (
+                  <details className="odx-issues" open={project.layoutOnly}>
+                    <summary>Show details</summary>
+                    <ul>
+                      {project.issues.map((i, k) => <li key={k}><strong>{i.where}</strong>: {i.reason}</li>)}
+                    </ul>
+                  </details>
+                )}
+              </Banner>
+            </div>
+          )}
+          <div id={PAGE_STAGE_ID} className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
+            {page
+              ? (
+                <Canvas
+                  key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
+                  selected={selected} onSelect={setSelected} menus canvasRef={liveCanvas}
+                />
+              )
+              : <p className="odx-shell__empty">This report has no pages.</p>}
           </div>
+          {pages.length > 0 && <PageTabs pages={pages} current={current} onSelect={selectPage} />}
+        </main>
+        {page && (
+          <SidePane title="Filters" open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)}>
+            <FilterPane project={project} page={page} visual={visual} state={state} dispatch={dispatch} grouping={grouping} />
+          </SidePane>
         )}
-        {project.layoutOnlyReason === undefined && (project.layoutOnly || project.issues.length > 0) && (
-          <details className="load-issues" open={project.layoutOnly} style={{ background: '#FFF8E1', borderBottom: '1px solid #E8D9A8', padding: '4px 10px', fontSize: 13 }}>
-            <summary>
-              {project.layoutOnly ? 'No data could be loaded: the report shows its layout only. ' : ''}
-              {project.issues.length} issue{project.issues.length === 1 ? '' : 's'} while loading
-            </summary>
-            <ul style={{ margin: '4px 0' }}>
-              {project.issues.map((i, k) => <li key={k}><strong>{i.where}</strong>: {i.reason}</li>)}
-            </ul>
-          </details>
-        )}
-        <div style={{ flex: 1, minHeight: 0, padding: 12 }}>
-          {page
-            ? (
-              <Canvas
-                key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
-                selected={selected} onSelect={setSelected} menus canvasRef={liveCanvas}
-              />
-            )
-            : <p>This report has no pages.</p>}
+      </div>
+      <StatusBar left={page ? `Page ${current + 1} of ${pages.length}` : 'No pages'} right={visualTitle} />
+      <Dialog
+        open={exporting === 'pdf'} title="Exporting PDF" onClose={noop} dismissible={false}
+        actions={<Button onClick={() => abort.current?.abort()}>Cancel</Button>}
+      >
+        <div className="odx-row">
+          <Spinner size={16} label="Exporting PDF" />
+          <span>
+            {stagePage ? `Rendering page ${pages.indexOf(stagePage) + 1} of ${pages.length}: ${stagePage.displayName}` : 'Preparing PDF\u2026'}
+          </span>
         </div>
-      </main>
-      {page && (
-        <aside style={{ width: 240, flex: 'none', background: '#F0F1F3', borderLeft: '1px solid #DADDE1', overflowY: 'auto' }}>
-          <FilterPane
-            project={project} page={page} visual={page.visuals.find((v) => v.name === selected)}
-            state={state} dispatch={dispatch} grouping={grouping}
-          />
-        </aside>
-      )}
-      {exporting === 'pdf' && (
-        <div
-          role="dialog" aria-modal="true" aria-label="Exporting PDF"
-          style={{ position: 'fixed', inset: 0, zIndex: 5000, background: '#000A', display: 'grid', placeItems: 'center' }}
-        >
-          <div style={{ background: '#fff', padding: 20, borderRadius: 4, textAlign: 'center', font: '14px "Segoe UI", sans-serif' }}>
-            <p style={{ margin: '0 0 12px' }}>
-              {stagePage ? `Rendering page ${pages.indexOf(stagePage) + 1} of ${pages.length}: ${stagePage.displayName}` : 'Preparing PDF…'}
-            </p>
-            <button onClick={() => abort.current?.abort()}>Cancel</button>
-          </div>
-        </div>
-      )}
+      </Dialog>
       {stagePage && (
         <ExportStage
           key={stagePage.name} project={project} page={stagePage} state={stageState ?? state} grouping={grouping}

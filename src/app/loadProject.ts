@@ -166,8 +166,10 @@ async function loadInto(
       for (const need of plan.needs) {
         if (registeredNames.has(need.originalPath)) continue;
         onProgress(`Reading ${baseName(need.originalPath)}`);
-        await engine.registerFile(need.fileName, decodeForDuckDb(await found.get(need.originalPath)!.read(), need.encoding));
-        registeredNames.set(need.originalPath, need.fileName);
+        // Two files can share a name in different folders, so each path gets its own name in the engine.
+        const engineName = `${registeredNames.size}_${need.fileName}`;
+        await engine.registerFile(engineName, decodeForDuckDb(await found.get(need.originalPath)!.read(), need.encoding));
+        registeredNames.set(need.originalPath, engineName);
       }
       const registered = new Map(plan.needs.map((n) => [n.originalPath, registeredNames.get(n.originalPath)!]));
       try {
@@ -176,7 +178,11 @@ async function loadInto(
           for (const r of await engine.query(plan.castCheckSql(registered))) {
             const failed = Number(r.failed);
             if (failed > 0) {
-              issues.push({ where: `table ${table.name}[${r.column}]`, reason: `${failed} values could not be converted to ${typeOf(table, String(r.column))}` });
+              // Listed in model.unsupported (and from there in issues once), so queries refuse the table rather than show blanks.
+              model.unsupported.push({
+                where: `table ${table.name}`,
+                reason: `${failed} value(s) in column ${r.column} could not be converted to ${typeOf(table, String(r.column))}`,
+              });
             }
           }
         }

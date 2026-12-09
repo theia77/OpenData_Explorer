@@ -150,7 +150,8 @@ export function parseTmdl(path: string, text: string): TmdlDocument {
     // `key: value` property inside a node
     const propMatch = parent ? /^([A-Za-z_][\w.]*)\s*:\s?(.*)$/.exec(content) : null;
     const firstWord = /^[^\s=:]+/.exec(content)?.[0] ?? '';
-    if (parent && propMatch && !OBJECT_KINDS.has(firstWord)) {
+    // `culture: en-US` is a property even though `culture` also opens an object (`culture en-US`).
+    if (parent && propMatch && (!OBJECT_KINDS.has(firstWord) || /^[A-Za-z_][\w.]*:/.test(content))) {
       parent.props[propMatch[1]] = propMatch[2].trim();
       extend(line.end);
       i++;
