@@ -21,7 +21,7 @@ const rel = (name: string, from: string, to: string, crossFilter: 'single' | 'bo
   return { name, fromTable, fromColumn, toTable, toColumn, crossFilter, isActive };
 };
 const mk = (tables: Table[], relationships: Relationship[], unsupported: Model['unsupported'] = []): Model => ({
-  culture: 'en-US', sourceQueryCulture: 'en-US', tables, relationships, unsupported, docs: [],
+  culture: 'en-US', sourceQueryCulture: 'en-US', valueFilterBehavior: 'independent', tables, relationships, unsupported, docs: [],
 });
 
 const sales = table('sales', [['id', 'int64'], ['prod', 'string'], ['amt', 'int64']]);

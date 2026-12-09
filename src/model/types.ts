@@ -32,6 +32,8 @@ export interface UnsupportedItem { where: string; reason: string }
 export interface Model {
   culture: string;
   sourceQueryCulture: string;
+  /** The model's valueFilterBehavior, lower case; 'automatic' when not declared. Only 'independent' is fully modelled. */
+  valueFilterBehavior: string;
   tables: Table[];
   relationships: Relationship[];
   unsupported: UnsupportedItem[];

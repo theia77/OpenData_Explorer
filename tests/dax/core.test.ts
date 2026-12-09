@@ -13,6 +13,7 @@ const col = (table: string, name: string, dataType: 'string' | 'int64') => ({
 const model: Model = {
   culture: 'en-US',
   sourceQueryCulture: 'en-US',
+  valueFilterBehavior: 'independent',
   tables: [
     {
       name: 'f',
@@ -271,6 +272,22 @@ describe('DAX core', () => {
     const keep = m('a', 'CALCULATE(COUNTROWS(f), KEEPFILTERS(f[delayed]=1))');
     expect((await run(q({ filters: [inList('f', 'delayed', [0, 1])], measures: [keep] }))).rows).toEqual([{ a: 3 }]);
     expect((await run(q({ filters: [inList('f', 'delayed', [0])], measures: [keep] }))).rows).toEqual([]);
+  });
+
+  test('filterRemovalUnderAutomaticValueFilterBehaviorIsUnsupported', async () => {
+    const all = q({ filters: [inList('f', 'airline', ['X'])], groupBy: [airport], orderBy: [{ key: 'g0', dir: 'asc' }], measures: [m('a', 'CALCULATE(COUNTROWS(f), ALL(f[airport]))')] });
+    const automatic = { ...model, valueFilterBehavior: 'automatic' };
+    const r = await new SqlEvaluator(engine, automatic).evaluate(all);
+    expect(r).toMatchObject({ unsupported: true, reason: expect.stringContaining('valueFilterBehavior') });
+    for (const dax of ['CALCULATE(COUNTROWS(f), REMOVEFILTERS(f[airline]))', 'CALCULATE(COUNTROWS(f), ALLEXCEPT(f, f[airport]))',
+      'CALCULATE(COUNTROWS(f), KEEPFILTERS(f[delayed]=1))', 'CALCULATE(COUNTROWS(f), f[delayed]=1)']) {
+      expect(compileQuery(automatic, { ...all, measures: [m('a', dax)] })).toMatchObject({ unsupported: true });
+    }
+    // ALL over the whole table leaves no other column filter of it; a table without filters is unaffected.
+    expect('sql' in compileQuery(automatic, { ...all, measures: [m('a', 'CALCULATE(COUNTROWS(f), ALL(f))')] })).toBe(true);
+    expect('sql' in compileQuery(automatic, q({ measures: [m('a', 'CALCULATE(COUNTROWS(f), ALL(f[airport]))')] }))).toBe(true);
+    // The same measure computes under Independent.
+    expect((await run(all)).rows).toEqual([{ g0: 'A', a: 3 }, { g0: 'B', a: 3 }]);
   });
 
   test('operators', async () => {

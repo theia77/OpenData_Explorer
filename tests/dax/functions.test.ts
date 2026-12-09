@@ -32,6 +32,7 @@ const fTable = (): Table => ({
 const baseModel = (extra: Table[] = []): Model => ({
   culture: 'en-US',
   sourceQueryCulture: 'en-US',
+  valueFilterBehavior: 'independent',
   tables: [
     fTable(), { name: 'c', columns: [col('c', 'cause', 'string')], measures: [], partitions: [] },
     { name: 'k', columns: [col('k', 'name', 'string'), col('k', 'v', 'int64')], measures: [], partitions: [] },

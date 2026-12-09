@@ -198,7 +198,7 @@ const inertEngine: Engine = {
 /** A `.pbix` opened by `openPbix`: its report, an empty model and no data. */
 export async function loadPbixProject(files: ProjectFiles, name: string): Promise<LoadedProject> {
   const report = await loadReport(files, 'Report');
-  const model: Model = { culture: '', sourceQueryCulture: '', tables: [], relationships: [], unsupported: [], docs: [] };
+  const model: Model = { culture: '', sourceQueryCulture: '', valueFilterBehavior: 'automatic', tables: [], relationships: [], unsupported: [], docs: [] };
   return {
     project: { name, pbipPath: `${name}.pbix`, reportDir: 'Report', modelDir: '' },
     model, report, engine: inertEngine, issues: [], layoutOnly: true, layoutOnlyReason: PBIX_LAYOUT_ONLY_MESSAGE,
