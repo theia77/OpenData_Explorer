@@ -7,6 +7,7 @@ import { formatValue, formatWithUnits } from '../../format/format';
 import type { Literal } from '../../report/types';
 import type { VisualSpec } from '../../query/visualQuery';
 import type { QueryResult } from '../../dax/evaluator';
+import { literalKey, sameLiteral } from '../interaction';
 import { boolProp, numProp, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
@@ -77,8 +78,9 @@ export function chartModel(
   const catFs = fieldFormat(project.model, cat.field);
   const categories = result.rows.map((r) => r[cat.key] ?? null);
   const fill = strProp(objs, 'dataPoint', 'fill');
-  // Highlighted rows by category; a category the highlight leaves out has no highlighted value.
-  const hRows = highlighted && new Map(highlighted.rows.map((r) => [r[cat.key] ?? null, r]));
+  // Highlighted rows by category; a category the highlight leaves out has no highlighted value. Text categories match
+  // ignoring case: each query labels a group with its own MIN, so one group can be "DELTA" in one and "Delta" in the other.
+  const hRows = highlighted && new Map(highlighted.rows.map((r) => [literalKey(r[cat.key] ?? null), r]));
   const series = ys.map((y, i) => {
     const values = result.rows.map((r) => r[y.key] ?? null);
     const fs = fieldFormat(project.model, y.field);
@@ -89,7 +91,7 @@ export function chartModel(
       color: (ys.length === 1 ? fill : undefined) ?? themeColor(project.report.theme, i),
       formatString: fs,
       label: (v: Literal) => fmt(v, fs, scaleMax),
-      ...(hRows ? { highlighted: categories.map((c) => hRows.get(c)?.[y.key] ?? null) } : {}),
+      ...(hRows ? { highlighted: categories.map((c) => hRows.get(literalKey(c))?.[y.key] ?? null) } : {}),
     };
   });
   const axisMax = Math.max(...series.map((s) => scaleMaxOf(s.values)));
@@ -98,7 +100,7 @@ export function chartModel(
     categories,
     categoryText: categories.map((c) => (c === null ? '(Blank)' : formatValue(c, catFs, grouping))),
     series,
-    ...(selected ? { selected: categories.map((c) => selected.includes(c)) } : {}),
+    ...(selected ? { selected: categories.map((c) => selected.some((v) => sameLiteral(v, c))) } : {}),
     valueAxisLabel: (v) => formatWithUnits(v, axisFs, 'auto', undefined, grouping, axisMax),
   };
 }
