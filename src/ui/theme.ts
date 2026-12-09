@@ -1,0 +1,47 @@
+import { objectProp } from '../report/load';
+import type { Theme } from '../report/types';
+
+/** Power BI's default palette, used when the theme defines no data colours. */
+const DEFAULT_COLORS = ['#118DFF', '#12239E', '#E66C37', '#6B007B', '#E044A7', '#744EC2', '#D9B300', '#D64550'];
+
+/** The theme's i-th data colour, wrapping around the palette. */
+export function themeColor(theme: Theme, i: number): string {
+  const colors = theme.dataColors.length ? theme.dataColors : DEFAULT_COLORS;
+  return colors[((i % colors.length) + colors.length) % colors.length];
+}
+
+type Json = any; // theme JSON is schema-less
+
+function styleColor(theme: Theme, obj: 'background' | 'outspace'): string | undefined {
+  const c = (theme.raw as Json)?.visualStyles?.page?.['*']?.[obj]?.[0]?.color?.solid?.color;
+  return typeof c === 'string' ? c : undefined;
+}
+
+/** The page canvas colour: the theme's page style, else its background. */
+export function pageBackground(theme: Theme): string {
+  return styleColor(theme, 'background') ?? theme.background;
+}
+
+/** The colour around the canvas (Power BI's "wallpaper"). */
+export function outspaceColor(theme: Theme): string {
+  return styleColor(theme, 'outspace') ?? '#EAEAEA';
+}
+
+/** Power BI font sizes are in points. */
+export const pt = (n: number | undefined) => (n === undefined ? undefined : `${n}pt`);
+
+/** A text property of a visual's objects, or undefined. */
+export function strProp(objs: Record<string, unknown>, obj: string, prop: string): string | undefined {
+  const v = objectProp(objs, obj, prop);
+  return typeof v === 'string' ? v : undefined;
+}
+
+export function numProp(objs: Record<string, unknown>, obj: string, prop: string): number | undefined {
+  const v = objectProp(objs, obj, prop);
+  return typeof v === 'number' ? v : undefined;
+}
+
+export function boolProp(objs: Record<string, unknown>, obj: string, prop: string): boolean | undefined {
+  const v = objectProp(objs, obj, prop);
+  return typeof v === 'boolean' ? v : undefined;
+}
