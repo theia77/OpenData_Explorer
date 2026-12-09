@@ -14,6 +14,12 @@ const hl = (value: string, opts: { source?: string; field?: FieldRef; additive?:
 });
 
 describe('reduceInteraction', () => {
+  test('savedSlicerSelectionsSeedTheInitialState', () => {
+    const slicer = { name: 'sl', type: 'slicer', savedSelection: ['A'], roles: {} } as unknown as Visual;
+    const report = { pages: [{ name: 'p', visuals: [slicer] }], filters: [] } as unknown as Report;
+    expect(emptyInteractionState(report).slicers.get('sl')).toEqual(['A']);
+  });
+
   test('slicerSetsValues', () => {
     const s0 = emptyInteractionState();
     const s1 = reduceInteraction(s0, { type: 'slicer', visual: 'sl', values: ['A', 'B'] });

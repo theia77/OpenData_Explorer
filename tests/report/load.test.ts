@@ -182,3 +182,55 @@ describe('unsupported propagation', () => {
     expect(v.filters[0].condition).toBeNull();
   });
 });
+
+describe('saved slicer selections', () => {
+  const field = { Column: { Expression: { SourceRef: { Source: 't' } }, Property: 'c' } };
+  const values = (vs: string[]) => vs.map((v) => [{ Literal: { Value: `'${v}'` } }]);
+  const saved = (condition: object) => ({
+    general: [{ properties: { filter: { filter: { Version: 2, From: [{ Name: 't', Entity: 'T', Type: 0 }], Where: [{ Condition: condition }] } } } }],
+  });
+  const slicer = (name: string, objects: object, syncGroup?: string) => ({
+    name, position: {},
+    visual: {
+      visualType: 'slicer', objects,
+      query: { queryState: { Values: { projections: [{ field: { Column: { Expression: { SourceRef: { Entity: 'T' } }, Property: 'c' } }, queryRef: 'T.c' }] } } },
+      ...(syncGroup ? { syncGroup: { groupName: syncGroup, filterChanges: true } } : {}),
+    },
+  });
+  const card = (name: string) => ({ name, position: {}, visual: { visualType: 'card' } });
+  const textbox = (name: string) => ({ name, position: {}, visual: { visualType: 'textbox' } });
+  const reportOf = async (pages: Record<string, object[]>) => {
+    const entries: Record<string, string> = {
+      'R/definition/report.json': '{}',
+      'R/definition/pages/pages.json': JSON.stringify({ pageOrder: Object.keys(pages) }),
+    };
+    for (const [p, visuals] of Object.entries(pages)) {
+      entries[`R/definition/pages/${p}/page.json`] = JSON.stringify({ name: p });
+      for (const v of visuals as { name: string }[]) entries[`R/definition/pages/${p}/visuals/${v.name}/visual.json`] = JSON.stringify(v);
+    }
+    return loadReport(memoryProjectFiles(entries), 'R');
+  };
+  const byName = (r: Awaited<ReturnType<typeof reportOf>>, name: string) => r.pages.flatMap((p) => p.visuals).find((v) => v.name === name)!;
+
+  test('savedInListBecomesTheSlicerSelection', async () => {
+    const r = await reportOf({ p: [slicer('s', saved({ In: { Expressions: [field], Values: values(['X', 'Y']) } })), card('c')] });
+    expect(byName(r, 's').savedSelection).toEqual(['X', 'Y']);
+    expect(byName(r, 's').unsupported).toBeUndefined();
+    expect(byName(r, 'c').unsupported).toBeUndefined();
+  });
+
+  test('unmappableSavedSelectionMakesPageAndSyncPagesUnsupported', async () => {
+    const notIn = saved({ Not: { Expression: { In: { Expressions: [field], Values: values(['X']) } } } });
+    const r = await reportOf({
+      p: [slicer('s', notIn, 'G'), card('c1'), textbox('t1')],
+      q: [slicer('s2', {}, 'G'), card('c2')],
+      other: [card('c3')],
+    });
+    expect(byName(r, 's').unsupported).toMatch(/saved slicer selection/);
+    expect(byName(r, 'c1').unsupported).toBe('saved slicer selection');
+    expect(byName(r, 's2').unsupported).toBe('saved slicer selection');
+    expect(byName(r, 'c2').unsupported).toBe('saved slicer selection');
+    expect(byName(r, 't1').unsupported).toBeUndefined();
+    expect(byName(r, 'c3').unsupported).toBeUndefined();
+  });
+});
