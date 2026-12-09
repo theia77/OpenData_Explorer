@@ -7,6 +7,8 @@ interface Props {
   onSelect: (index: number) => void;
 }
 
+/** The id of the element a page tab controls: the stage showing the selected page. */
+export const PAGE_STAGE_ID = 'odx-page-stage';
 export const pageTabId = (i: number) => `odx-page-tab-${i}`;
 
 /** The report's pages as tabs along the bottom of the canvas; arrow keys move between them. */
@@ -38,7 +40,7 @@ export function PageTabs({ pages, current, onSelect }: Props) {
 
   return (
     <nav className="page-list odx-pagetabs" aria-label="Pages">
-      <div className="odx-pagetabs__list" role="tablist" aria-label="Pages" onKeyDown={onKeyDown}>
+      <div className="odx-pagetabs__list" role="tablist" onKeyDown={onKeyDown}>
         {pages.map((p, i) => (
           <button
             key={p.name}
@@ -48,6 +50,7 @@ export function PageTabs({ pages, current, onSelect }: Props) {
             role="tab"
             className="odx-pagetabs__tab"
             aria-selected={i === current}
+            aria-controls={i === current ? PAGE_STAGE_ID : undefined}
             tabIndex={i === current ? 0 : -1}
             title={p.displayName}
             onClick={() => onSelect(i)}

@@ -12,7 +12,7 @@ import type { Page } from '../report/types';
 import { outspaceColor, strProp } from './theme';
 import { Banner, Button, Dialog, Menu, Spinner } from './kit';
 import { AppHeader } from './shell/AppHeader';
-import { PageTabs, pageTabId } from './shell/PageTabs';
+import { PAGE_STAGE_ID, PageTabs, pageTabId } from './shell/PageTabs';
 import { SidePane } from './shell/SidePane';
 import { StatusBar } from './shell/StatusBar';
 import { ViewRail } from './shell/ViewRail';
@@ -176,7 +176,7 @@ export function ReportView({ project, grouping, onHome }: Props) {
               </Banner>
             </div>
           )}
-          <div className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
+          <div id={PAGE_STAGE_ID} className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
             {page
               ? (
                 <Canvas
