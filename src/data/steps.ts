@@ -1,0 +1,84 @@
+import type { DataType } from '../model/types';
+import { MODEL_TYPE_MAP } from '../m/toSql';
+import { sqlIdent } from '../engine/engine';
+
+export interface DataColumn {
+  name: string;
+  type: DataType;
+}
+
+export type Step =
+  | { kind: 'rename'; column: string; to: string }
+  | { kind: 'remove'; column: string }
+  | { kind: 'changeType'; column: string; to: DataType };
+
+export type StepPlan =
+  | { ok: true; columns: DataColumn[]; /** SELECT list over the raw table, in output order */ select: string }
+  | { ok: false; step: number; reason: string };
+
+export const TYPE_LABELS: Record<DataType, string> = {
+  int64: 'Whole number',
+  double: 'Decimal number',
+  decimal: 'Fixed decimal number',
+  string: 'Text',
+  boolean: 'True/False',
+  dateTime: 'Date/time',
+};
+
+interface WorkingColumn {
+  name: string;
+  sourceName: string;
+  type: DataType;
+}
+
+/** Applies the steps in order over the raw columns; a type change only changes `type` (validity is checked elsewhere). */
+export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
+  let cols: WorkingColumn[] = raw.map((c) => ({ name: c.name, sourceName: c.name, type: c.type }));
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const col = cols.find((c) => c.name === step.column);
+    if (!col) return { ok: false, step: i, reason: `Column ${step.column} no longer exists` };
+    if (step.kind === 'remove') {
+      cols = cols.filter((c) => c !== col);
+    } else if (step.kind === 'changeType') {
+      col.type = step.to;
+    } else {
+      const to = step.to.trim();
+      if (to === '') return { ok: false, step: i, reason: "A column name can't be blank" };
+      if (cols.some((c) => c !== col && c.name.toLowerCase() === to.toLowerCase())) {
+        return { ok: false, step: i, reason: `A column named ${to} already exists` };
+      }
+      col.name = to;
+    }
+  }
+  return {
+    ok: true,
+    columns: cols.map((c) => ({ name: c.name, type: c.type })),
+    select: cols.map((c) => `CAST(${sqlIdent(c.sourceName)} AS ${MODEL_TYPE_MAP[c.type]}) AS ${sqlIdent(c.name)}`).join(', '),
+  };
+}
+
+export function stepLabel(step: Step): string {
+  switch (step.kind) {
+    case 'rename':
+      return `Renamed ${step.column} to ${step.to}`;
+    case 'remove':
+      return `Removed ${step.column}`;
+    case 'changeType':
+      return `Changed type of ${step.column} to ${TYPE_LABELS[step.to]}`;
+  }
+}
+
+const INT_TYPES = new Set(['BIGINT', 'INTEGER', 'SMALLINT', 'TINYINT', 'UINTEGER', 'USMALLINT', 'UTINYINT']);
+
+/** Maps a DuckDB type to a model type; anything not held exactly becomes string, never a lossy number. */
+export function duckToModelType(duckType: string): DataType {
+  const t = duckType.trim().toUpperCase();
+  if (INT_TYPES.has(t)) return 'int64';
+  if (t === 'DOUBLE' || t === 'FLOAT') return 'double';
+  const dec = /^DECIMAL\((\d+),\s*(\d+)\)$/.exec(t);
+  if (dec) return Number(dec[1]) <= 19 && Number(dec[2]) <= 4 ? 'decimal' : 'string';
+  if (t === 'BOOLEAN') return 'boolean';
+  if (t === 'DATE' || t === 'TIMESTAMP' || t === 'TIMESTAMP WITH TIME ZONE') return 'dateTime';
+  return 'string';
+}
