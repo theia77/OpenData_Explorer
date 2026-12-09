@@ -15,6 +15,20 @@ export const pageTabId = (i: number) => `odx-page-tab-${i}`;
 export function PageTabs({ pages, current, onSelect }: Props) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const fromKeyboard = useRef(false);
+  const list = useRef<HTMLDivElement>(null);
+
+  // A mouse wheel scrolls the strip sideways when the tabs overflow. Native listener: React's onWheel is passive.
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   useEffect(() => {
     const tab = refs.current[current];
@@ -40,7 +54,7 @@ export function PageTabs({ pages, current, onSelect }: Props) {
 
   return (
     <nav className="page-list odx-pagetabs" aria-label="Pages">
-      <div className="odx-pagetabs__list" role="tablist" onKeyDown={onKeyDown}>
+      <div ref={list} className="odx-pagetabs__list" role="tablist" onKeyDown={onKeyDown}>
         {pages.map((p, i) => (
           <button
             key={p.name}

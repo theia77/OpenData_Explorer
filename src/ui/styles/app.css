@@ -7,13 +7,21 @@ body {
   font-size: var(--odx-fs-md);
   line-height: 1.4;
 }
+/* Report visuals keep the report's own look: undo the app's global text, scrollbar, colour-scheme and box rules on the canvas. */
+.canvas {
+  color-scheme: light; font-size: 16px; line-height: normal;
+  scrollbar-width: auto; scrollbar-color: auto;
+}
+.canvas *, .canvas *::before, .canvas *::after { box-sizing: content-box; }
+/* The visual header menu is app chrome drawn over a visual. */
+.canvas .odx-visualmenu, .canvas .odx-visualmenu *, .canvas .odx-visualmenu *::before, .canvas .odx-visualmenu *::after { box-sizing: border-box; }
 @keyframes odx-spin { to { transform: rotate(360deg); } }
 
 /* Scrollbars */
-* { scrollbar-width: thin; scrollbar-color: var(--odx-border) transparent; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--odx-border); border-radius: var(--odx-r-md); border: 2px solid transparent; background-clip: content-box; }
-::-webkit-scrollbar-thumb:hover { background: var(--odx-text-2); background-clip: content-box; }
+*:not(.canvas, .canvas *) { scrollbar-width: thin; scrollbar-color: var(--odx-border) transparent; }
+*:not(.canvas, .canvas *)::-webkit-scrollbar { width: 10px; height: 10px; }
+*:not(.canvas, .canvas *)::-webkit-scrollbar-thumb { background: var(--odx-border); border-radius: var(--odx-r-md); border: 2px solid transparent; background-clip: content-box; }
+*:not(.canvas, .canvas *)::-webkit-scrollbar-thumb:hover { background: var(--odx-text-2); background-clip: content-box; }
 
 /* Focus ring for every interactive control */
 :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -171,9 +179,7 @@ body {
   display: flex; align-items: stretch; gap: var(--odx-s-1); height: 100%;
   padding: var(--odx-s-1) var(--odx-s-2); overflow-x: auto; overflow-y: hidden;
 }
-/* The current tab is scrolled into view; a scrollbar would squeeze the tabs in the 40px strip. */
-.odx-pagetabs__list { scrollbar-width: none; }
-.odx-pagetabs__list::-webkit-scrollbar { display: none; }
+/* A thin scrollbar (from the global rule) stays visible so tabs past the strip can be reached with a mouse. */
 .odx-pagetabs__tab {
   position: relative; flex: none; max-width: 220px; padding: 0 var(--odx-s-3);
   border: 0; border-radius: var(--odx-r-sm); background: transparent; color: var(--odx-text-2);
