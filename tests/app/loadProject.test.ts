@@ -6,6 +6,8 @@ import { joinPath, memoryProjectFiles, type ProjectFiles } from '../../src/proje
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import { createNodeEngine } from '../helpers/nodeEngine';
 import type { Engine } from '../../src/engine/engine';
+import { buildVisualQuery } from '../../src/query/visualQuery';
+import { SqlEvaluator } from '../../src/dax/evaluator';
 
 const engines: { close(): Promise<void> }[] = [];
 afterEach(async () => {
@@ -176,4 +178,37 @@ test('findPbipReportsSkippedProjects', async () => {
     { pbipPath: 'live.pbip', reason: "This report uses a live connection to a dataset, which isn't supported" },
     { pbipPath: 'nopbir.pbip', reason: 'Missing definition.pbir in the report folder' },
   ]);
+});
+
+/** The reference fixture with one file's text edited. */
+async function withEdited(path: string, edit: (text: string) => string, extra: Record<string, Uint8Array> = {}): Promise<ProjectFiles> {
+  const base = await withExtra(extra);
+  const entries: Record<string, Uint8Array> = {};
+  for (const p of base.list()) entries[p] = await base.read(p);
+  entries[path] = new TextEncoder().encode(edit(new TextDecoder().decode(entries[path])));
+  return memoryProjectFiles(entries);
+}
+const MODEL_DEF = 'Flight_Delay_Diagnostic.SemanticModel/definition';
+
+/** Builds and evaluates one visual of the loaded project, as the UI does. */
+async function runVisual(loaded: Awaited<ReturnType<typeof loadProject>>, pageName: string, visualName: string) {
+  const page = loaded.report.pages.find((p) => p.name === pageName)!;
+  const visual = page.visuals.find((v) => v.name === visualName)!;
+  const spec = buildVisualQuery(loaded.report, page, visual, loaded.model, { slicers: new Map(), filterOverrides: new Map() });
+  if (spec === null || 'unsupported' in spec) return spec;
+  return new SqlEvaluator(loaded.engine, loaded.model).evaluate(spec.query);
+}
+
+test('failedTableMakesItsVisualsUnsupported', async () => {
+  const files = await withEdited(`${MODEL_DEF}/tables/Cascade Summary.tmdl`, (t) => t.replace('#table(', 'Json.Document('));
+  const [project] = await findPbipProjects(files);
+  const loaded = await loadProject(files, project, await newEngine(), async () => await sample(), noProgress);
+  const failed = await runVisual(loaded, 'delay_propagation', 'delay_propagation_kpi_after_delayed');
+  expect(failed).toMatchObject({ unsupported: true });
+  expect((failed as { reason: string }).reason).toMatch(/Cascade Summary/);
+  const good = await runVisual(loaded, 'overview', 'overview_kpi_operated');
+  expect(good).not.toBeNull();
+  expect('rows' in good! && good.rows.length).toBe(1);
+  // Listed once, not twice.
+  expect(loaded.issues.filter((i) => i.where === 'table Cascade Summary')).toHaveLength(1);
 });
