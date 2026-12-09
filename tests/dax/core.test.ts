@@ -319,6 +319,19 @@ describe('DAX core', () => {
     expect('sql' in compileQuery(withCnt('independent'), rank)).toBe(true);
   });
 
+  test('removingATransitionedColumnUnderAutomaticIsUnsupported', async () => {
+    // Airline X has no row at airport C: under Automatic the transition to C leaves airline restricted to Y.
+    const vq = q({
+      filters: [inList('f', 'airline', ['X', 'Y']), inList('f', 'airport', ['C'])],
+      measures: [m('a', 'SUMX(VALUES(f[airport]), CALCULATE(COUNTROWS(f), ALL(f[airport])))')],
+    });
+    const r = await new SqlEvaluator(engine, { ...model, valueFilterBehavior: 'automatic' }).evaluate(vq);
+    expect(r).toMatchObject({ unsupported: true, reason: expect.stringContaining('valueFilterBehavior') });
+    const override = { ...vq, measures: [m('a', 'SUMX(VALUES(f[airport]), CALCULATE(COUNTROWS(f), f[airport]="A"))')] };
+    expect(compileQuery({ ...model, valueFilterBehavior: 'automatic' }, override)).toMatchObject({ unsupported: true });
+    expect((await run(vq)).rows).toEqual([{ a: 6 }]);
+  });
+
   test('calculateFilterOnColumnNotInContextCompilesUnderAutomatic', async () => {
     const automatic = { ...model, valueFilterBehavior: 'automatic' };
     const vq = q({

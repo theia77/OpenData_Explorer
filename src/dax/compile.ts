@@ -623,13 +623,16 @@ export class SqlCompiler {
     }
     // Under valueFilterBehavior Automatic (Coalesced), filters on several columns of one table can act as one filter
     // on their combinations, so removing or overriding the filter on some of those columns is not modelled: refused
-    // when a target column is in context together with another column of its table. Context-transition filters are
-    // not part of a coalesced filter and are not counted.
+    // when a target column is in context together with another column of its table. A target column may be in
+    // context as a context-transition filter (it overrode that column inside a coalesced filter); as the other column,
+    // a context-transition filter is not part of a coalesced filter and is not counted.
     if (this.model.valueFilterBehavior !== 'independent') {
-      const inContext = [...ctx.filters.filter((f) => !f.fromRow).map((f) => f.col), ...ctx.groups.map((g) => g.col)];
+      const groups = ctx.groups.map((g) => g.col);
+      const inContext = [...ctx.filters.map((f) => f.col), ...groups];
+      const partners = [...ctx.filters.filter((f) => !f.fromRow).map((f) => f.col), ...groups];
       for (const t of targets) {
         for (const k of inContext.filter(t.covers)) {
-          const other = inContext.find((x) => sameTable(x.table, k.table) && !t.covers(x));
+          const other = partners.find((x) => sameTable(x.table, k.table) && !t.covers(x));
           if (other) {
             fail(`CALCULATE ${t.what} on ${k.table}[${k.column}] while ${other.table}[${other.column}] is filtered, `
               + `under valueFilterBehavior ${this.model.valueFilterBehavior}`);
