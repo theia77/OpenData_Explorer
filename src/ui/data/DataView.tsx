@@ -26,8 +26,10 @@ interface Props {
 /** A dataset always exists when Add data runs, so the engine factory is never used. */
 const noEngine = () => Promise.reject(new Error('There is no dataset to add to.'));
 
+const BUSY = 'Another change is still running. Try again in a moment.';
+
 type Dialog = { kind: 'rename' | 'type'; column: string };
-type Focus = { column: string } | { columnIndex: number } | { step: number };
+type Focus = { column: string } | { columnIndex: number } | { step: number } | { tables: true };
 
 /** The Data view: the model's tables on the left and the selected table's grid; an imported dataset can also be shaped. */
 export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
@@ -38,6 +40,8 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
   const imported = ds?.tables.find((t) => t.name === table?.name);
   const [count, setCount] = useState<{ table: string; total: number | undefined }>();
   const [version, setVersion] = useState(0);
+  const [rebuilding, setRebuilding] = useState(false);
+  const stepBusy = useRef(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState('');
   const [stepError, setStepError] = useState('');
@@ -67,10 +71,15 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
   useEffect(() => {
     if (focusOnMount) (activeTable.current ?? tablesTitle.current)?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const addArea = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const want = pendingFocus.current;
-    if (!want) return;
+    if (!want || rebuilding || imp.status !== '') return; // wait until the work that owns this focus has finished
     pendingFocus.current = null;
+    if ('tables' in want) {
+      (activeTable.current ?? addArea.current?.querySelector('button'))?.focus();
+      return;
+    }
     if ('step' in want) {
       const steps = imported?.steps.length ?? 0;
       (want.step < steps ? stepButtons.current[want.step] : stepsTitle.current)?.focus();
@@ -90,11 +99,27 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
     setNotice('');
     setStepError('');
   };
-  const run = async (step: Step): Promise<StepResult> => {
+  /** One shaping action at a time per view: a second one started meanwhile is ignored (a dialog shows why). */
+  const exclusive = async (job: () => Promise<StepResult>): Promise<StepResult> => {
+    if (stepBusy.current) return { ok: false, reason: BUSY };
+    stepBusy.current = true;
+    setRebuilding(true);
+    try {
+      const result = await job();
+      if (!result.ok) pendingFocus.current = null;
+      return result;
+    } finally {
+      stepBusy.current = false;
+      setVersion((v) => v + 1);
+      setRebuilding(false);
+    }
+  };
+  const run = (step: Step, focus?: Focus): Promise<StepResult> => exclusive(async () => {
+    if (focus) pendingFocus.current = focus;
     const result = await applyStep(ds!, table!.name, step);
     if (result.ok) changed();
     return result;
-  };
+  });
   const closeDialog = (column: string) => {
     pendingFocus.current = { column };
     setDialog(null);
@@ -102,26 +127,30 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
   const remove = async (column: string) => {
     setNotice('');
     const columnIndex = table!.columns.findIndex((c) => c.name === column);
-    const result = await run({ kind: 'remove', column });
-    if (result.ok) pendingFocus.current = { columnIndex };
-    else setNotice(result.reason);
+    const result = await run({ kind: 'remove', column }, { columnIndex });
+    if (!result.ok && result.reason !== BUSY) setNotice(result.reason);
   };
   const deleteStep = async (index: number) => {
     setStepError('');
-    const result = await removeStep(ds!, table!.name, index);
-    if (result.ok) {
+    const result = await exclusive(async () => {
       pendingFocus.current = { step: index };
-      changed();
-    } else {
-      setStepError(result.reason);
-    }
+      const r = await removeStep(ds!, table!.name, index);
+      if (r.ok) changed();
+      return r;
+    });
+    if (!result.ok && result.reason !== BUSY) setStepError(result.reason);
   };
   const addData = async (files: File[]) => {
     const result = await imp.run(files, ds!);
-    if (!result) return;
+    if (!result) {
+      pendingFocus.current = { tables: true };
+      setVersion((v) => v + 1); // a render, so the focus effect runs
+      return;
+    }
     setSelected(result.added[0].name);
     setNotice('');
     setStepError('');
+    pendingFocus.current = { tables: true };
     changed();
   };
   const picker = useRef<HTMLInputElement>(null);
@@ -144,7 +173,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
       <nav className="odx-tables" aria-label="Tables">
         <h2 ref={tablesTitle} tabIndex={-1} className="odx-tables__title">Tables</h2>
         {ds && (
-          <div className="odx-tables__add">
+          <div ref={addArea} className="odx-tables__add">
             <Button
               variant="secondary" size="sm" icon={<Plus size={14} aria-hidden="true" />}
               disabled={imp.status !== ''} onClick={() => picker.current?.click()}
@@ -204,7 +233,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
         )}
         {table && (
           <DataGrid
-            key={table.name} engine={project.engine} table={table.name} version={version}
+            key={table.name} engine={project.engine} table={table.name} version={version} rebuilding={rebuilding}
             columns={table.columns.map((c) => ({ name: c.name, type: c.dataType }))} onTotal={onTotal} headerExtra={headerExtra}
           />
         )}
@@ -221,7 +250,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
         <RenameDialog
           key={dialog.column} column={dialog.column} onClose={() => closeDialog(dialog.column)}
           onSubmit={async (to) => {
-            const result = await run({ kind: 'rename', column: dialog.column, to });
+            const result = await run({ kind: 'rename', column: dialog.column, to }, { column: to.trim() });
             if (result.ok) closeDialog(to.trim());
             return result;
           }}

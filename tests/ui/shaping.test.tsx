@@ -18,6 +18,7 @@ vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {} }));
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
+import { RenameDialog } from '../../src/ui/data/ColumnMenu';
 import { ReportView } from '../../src/ui/ReportView';
 
 const engines: { close(): Promise<void> }[] = [];
@@ -180,6 +181,7 @@ test('addDataAddsTable', async () => {
   expect(other.getAttribute('aria-current')).toBe('true');
   await screen.findByRole('region', { name: 'other data' });
   expect(screen.getByText('Source: other.csv')).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'other' })));
 });
 
 test('pbipHasNoShaping', async () => {
@@ -196,4 +198,22 @@ test('pbipHasNoShaping', async () => {
   expect(screen.queryByRole('button', { name: /Column options/ })).toBeNull();
   expect(screen.queryByText('Applied steps')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Add data' })).toBeNull();
+});
+
+test('secondActionWhileOneRunsIsIgnored', async () => {
+  await shop();
+  pick('price', 'Remove');
+  pick('name', 'Remove');
+  await waitFor(() => expect(headerNames()).toEqual(['id', 'name']));
+  await new Promise((r) => setTimeout(r, 300));
+  expect(headerNames()).toEqual(['id', 'name']);
+  expect(document.querySelectorAll('.odx-steps__item')).toHaveLength(1);
+});
+
+test('dialogShowsAThrownError', async () => {
+  const onSubmit = vi.fn().mockRejectedValue(new Error('The engine stopped'));
+  render(<RenameDialog column="a" onSubmit={onSubmit} onClose={() => {}} />);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rename' }));
+  await within(dialog()).findByText('The engine stopped');
+  expect((within(dialog()).getByRole('button', { name: 'Rename' }) as HTMLButtonElement).disabled).toBe(false);
 });
