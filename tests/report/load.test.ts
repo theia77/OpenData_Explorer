@@ -96,6 +96,26 @@ describe('loadReport', () => {
     const r = await loadReport(files, 'R');
     expect(r.pages[0].visualInteractions).toEqual([{ source: 's1', target: 'c1', type: 'NoFilter' }]);
   });
+
+  test('parsesSlicerSyncGroup', async () => {
+    const r = await load();
+    const slicer = (page: string, name: string) => r.pages.find((p) => p.name === page)!.visuals.find((v) => v.name === name)!;
+    expect(slicer('overview', 'overview_slicer_airline').syncGroup).toBe('Airline');
+    expect(slicer('delay_propagation', 'delay_propagation_slicer_day').syncGroup).toBe('Day');
+    expect(slicer('overview', 'overview_kpi_rate').syncGroup).toBeUndefined();
+
+    // Without filterChanges the group syncs no selection, so the slicer stays independent.
+    const visual = (name: string, sync: object) => JSON.stringify({ name, position: {}, visual: { visualType: 'slicer', syncGroup: sync } });
+    const files = memoryProjectFiles({
+      'R/definition/report.json': '{}',
+      'R/definition/pages/pages.json': JSON.stringify({ pageOrder: ['p'] }),
+      'R/definition/pages/p/page.json': JSON.stringify({ name: 'p' }),
+      'R/definition/pages/p/visuals/a/visual.json': visual('a', { groupName: 'G', fieldChanges: true, filterChanges: false }),
+      'R/definition/pages/p/visuals/b/visual.json': visual('b', { groupName: 'G', fieldChanges: true }),
+    });
+    const own = await loadReport(files, 'R');
+    expect(own.pages[0].visuals.map((v) => v.syncGroup)).toEqual([undefined, undefined]);
+  });
 });
 
 describe('unsupported propagation', () => {

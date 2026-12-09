@@ -6,6 +6,7 @@ import { objectProp } from '../../src/report/load';
 import type { Literal, Page, Report, Visual } from '../../src/report/types';
 import { buildVisualQuery, type InteractionState, type RoleItem } from '../../src/query/visualQuery';
 import { displayUnitFromPbi, formatValue, formatWithUnits, type Grouping } from '../../src/format/format';
+import { emptyInteractionState, reduceInteraction, type InteractionAction } from '../../src/ui/interaction';
 import {
   AIRLINE_TABLE, CARDS, CHARTS, SLICER_SPOT_CHECK, hasFlightCsv, loadReferenceIntoEngine, type LoadDiagnostics,
 } from './flight.golden';
@@ -116,6 +117,39 @@ describe.skipIf(!hasFlightCsv)('golden: the reference report on the full CSV', (
     const got: Record<string, string> = {};
     for (const name of Object.keys(SLICER_SPOT_CHECK.cards)) got[name] = await cardText('overview', name, st);
     expect(got).toEqual(SLICER_SPOT_CHECK.cards);
+  }, 60_000);
+
+  // Brief Step 5 (Ruling R23): the interactions applied through the reducer, as the UI dispatches them.
+  test('interactionSlicerDelta', async () => {
+    const st = reduceInteraction(emptyInteractionState(report),
+      { type: 'slicer', visual: 'overview_slicer_airline', values: ['Delta Air Lines Inc.'] });
+    expect(await cardText('overview', 'overview_kpi_operated', st)).toBe('70,288');
+    expect(await cardText('overview', 'overview_kpi_rate', st)).toBe('16.03%');
+  }, 60_000);
+
+  test('interactionLateAircraftHighlightAndClear', async () => {
+    const click: InteractionAction = {
+      type: 'highlight', source: 'overview_causes', field: { kind: 'column', table: 'Delay Causes', name: 'Cause' },
+      value: 'Late Aircraft', additive: false,
+    };
+    const base = emptyInteractionState(report);
+    const on = reduceInteraction(base, click);
+    const off = reduceInteraction(on, click);
+    expect(off.highlight).toBeUndefined();
+    const p = page('overview');
+    const filtersOf = (name: string, st: typeof base, ignoreHighlight = false) => {
+      const spec = buildVisualQuery(report, p, p.visuals.find((v) => v.name === name)!, model, st, { ignoreHighlight });
+      if (spec === null || 'unsupported' in spec) throw new Error(`${name}: ${JSON.stringify(spec)}`);
+      return spec.query.filters.length;
+    };
+    for (const name of ['overview_airlines', 'overview_daily_trend', 'overview_kpi_rate']) {
+      expect(filtersOf(name, on)).toBe(filtersOf(name, base) + 1);
+      await run('overview', name, on); // the highlighted query evaluates
+      expect(filtersOf(name, off)).toBe(filtersOf(name, base));
+    }
+    // A chart's base series ignores the highlight. Delay Causes is not related to the flights, so a card is unchanged.
+    expect(filtersOf('overview_airlines', on, true)).toBe(filtersOf('overview_airlines', base));
+    expect(await cardText('overview', 'overview_kpi_operated', on)).toBe(CARDS.overview.overview_kpi_operated);
   }, 60_000);
 
   test('everyVisualUnder3s', () => {

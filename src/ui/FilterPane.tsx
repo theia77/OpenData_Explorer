@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react';
+import type { LoadedProject } from '../app/loadProject';
+import { formatValue, type Grouping } from '../format/format';
+import { findColumn } from '../model/load';
+import type { InteractionState } from '../query/visualQuery';
+import type { Condition, FieldRef, FilterDef, Literal, Page, Visual } from '../report/types';
+import type { InteractionAction } from './interaction';
+import { fieldFormat, useEvaluator } from './visuals/useVisualData';
+
+interface Props {
+  project: LoadedProject;
+  page: Page;
+  /** The selected visual, whose own filters are listed first. */
+  visual?: Visual;
+  state: InteractionState;
+  dispatch: (a: InteractionAction) => void;
+  grouping: Grouping;
+}
+
+type Cmp = Extract<Condition, { op: 'cmp' }>['cmp'];
+const CMP_TEXT: Record<Cmp, string> = {
+  '=': 'is', '>': 'is greater than', '>=': 'is greater than or equal to', '<': 'is less than', '<=': 'is less than or equal to',
+};
+
+const lit = (v: Literal) => (v === null ? '(Blank)' : typeof v === 'string' ? `"${v}"` : String(v));
+const fieldName = (f: FieldRef) => (f.kind === 'aggregation' ? `${f.fn.toUpperCase()}(${f.name})` : f.name);
+
+/** A condition as the filter card's summary text. */
+export function describeCondition(c: Condition | null): string {
+  if (c === null) return 'is (All)';
+  switch (c.op) {
+    case 'in': return `is ${c.values.map(lit).join(', ')}`;
+    case 'not': return c.of.op === 'in' ? `is not ${c.of.values.map(lit).join(', ')}` : `not (${describeCondition(c.of)})`;
+    case 'cmp': return `${CMP_TEXT[c.cmp]} ${lit(c.value)}`;
+    case 'and':
+    case 'or': return `(${describeCondition(c.left)}) ${c.op} (${describeCondition(c.right)})`;
+    case 'topn': return `${c.dir === 'top' ? 'top' : 'bottom'} ${c.n} by ${fieldName(c.by)}`;
+  }
+}
+
+type Editor =
+  | { kind: 'list'; inverted: boolean }
+  | { kind: 'cmp'; valueType: 'number' | 'string' }
+  | { kind: 'readOnly' };
+
+/**
+ * How a filter can be edited, from the form the report gave it: a basic list (`in`, or `not in`, or an empty filter on
+ * a column) or an advanced comparison with a number or text value. Anything else is shown read-only.
+ */
+function editorFor(f: FilterDef): Editor {
+  if (f.unsupported) return { kind: 'readOnly' };
+  const c = f.condition;
+  if (c === null) return f.field.kind === 'column' ? { kind: 'list', inverted: false } : { kind: 'readOnly' };
+  if (c.op === 'in') return { kind: 'list', inverted: false };
+  if (c.op === 'not' && c.of.op === 'in') return { kind: 'list', inverted: true };
+  if (c.op === 'cmp' && (typeof c.value === 'number' || typeof c.value === 'string')) {
+    return { kind: 'cmp', valueType: typeof c.value === 'number' ? 'number' : 'string' };
+  }
+  return { kind: 'readOnly' };
+}
+
+/** Text compares case-insensitively, as the filter itself does. */
+const sameLit = (a: Literal, b: Literal) => (typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** The distinct values of a column, ascending with BLANK first, as a basic filter card lists them. */
+function useColumnValues(project: LoadedProject, field: FieldRef): Literal[] | { error: string } | undefined {
+  const evaluator = useEvaluator(project);
+  const [values, setValues] = useState<Literal[] | { error: string }>();
+  useEffect(() => {
+    let live = true;
+    const c = findColumn(project.model, field.table, field.name);
+    if (!c || project.layoutOnly) {
+      setValues({ error: c ? 'no data loaded' : `unknown column ${field.table}[${field.name}]` });
+      return undefined;
+    }
+    evaluator.evaluate({
+      groupBy: [{ table: c.table, column: c.name }], measures: [], filters: [], measureFilters: [],
+      orderBy: [{ key: 'g0', dir: 'asc', nulls: 'first' }],
+    }).then(
+      (r) => { if (live) setValues('unsupported' in r ? { error: r.reason } : r.rows.map((row) => row.g0 ?? null)); },
+      (e) => { if (live) setValues({ error: e instanceof Error ? e.message : String(e) }); },
+    );
+    return () => { live = false; };
+  }, [project, evaluator, field]);
+  return values;
+}
+
+function ListEditor({ project, filter, current, inverted, dispatch, grouping }: {
+  project: LoadedProject; filter: FilterDef; current: Condition | null; inverted: boolean;
+  dispatch: Props['dispatch']; grouping: Grouping;
+}) {
+  const loaded = useColumnValues(project, filter.field);
+  if (loaded === undefined) return <div>Loading values…</div>;
+  if ('error' in loaded) return <div>Values unavailable: {loaded.error}</div>;
+  // The values the condition names: selected ones for `in`, excluded ones for `not in`.
+  const named = current === null ? [] : current.op === 'in' ? current.values : current.op === 'not' && current.of.op === 'in' ? current.of.values : [];
+  const values = [...loaded, ...named.filter((n) => !loaded.some((v) => sameLit(v, n)))];
+  const isNamed = (v: Literal) => named.some((n) => sameLit(n, v));
+  const fs = fieldFormat(project.model, filter.field);
+  const toggle = (v: Literal) => {
+    const next = isNamed(v) ? named.filter((n) => !sameLit(n, v)) : [...named, v];
+    const inCond: Condition = { op: 'in', values: next };
+    dispatch({ type: 'filter', name: filter.name, condition: next.length === 0 ? null : inverted ? { op: 'not', of: inCond } : inCond });
+  };
+  return (
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 180, overflowY: 'auto' }}>
+      {values.map((v, i) => {
+        const text = v === null ? '(Blank)' : formatValue(v, fs, grouping);
+        return (
+          <li key={i}>
+            <label style={{ whiteSpace: 'nowrap' }}>
+              <input type="checkbox" checked={inverted ? !isNamed(v) : isNamed(v)} onChange={() => toggle(v)} />
+              {text}
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function CmpEditor({ filter, current, valueType, dispatch }: {
+  filter: FilterDef; current: Condition | null; valueType: 'number' | 'string'; dispatch: Props['dispatch'];
+}) {
+  const cur = current?.op === 'cmp' ? current : undefined;
+  const [cmp, setCmp] = useState<Cmp>(cur?.cmp ?? '=');
+  const [text, setText] = useState(cur ? String(cur.value) : '');
+  const value: Literal | undefined = valueType === 'number'
+    ? (text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : undefined)
+    : text;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value !== undefined) dispatch({ type: 'filter', name: filter.name, condition: { op: 'cmp', cmp, value } });
+      }}
+      style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}
+    >
+      <select aria-label="Comparison" value={cmp} onChange={(e) => setCmp(e.target.value as Cmp)}>
+        {(Object.keys(CMP_TEXT) as Cmp[]).map((c) => <option key={c} value={c}>{CMP_TEXT[c]}</option>)}
+      </select>
+      <input aria-label="Value" value={text} onChange={(e) => setText(e.target.value)} size={8} aria-invalid={value === undefined} />
+      <button type="submit" disabled={value === undefined}>Apply</button>
+      <button type="button" onClick={() => dispatch({ type: 'filter', name: filter.name, condition: null })}>Clear</button>
+    </form>
+  );
+}
+
+function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { filter: FilterDef }) {
+  const { state } = props;
+  const current = state.filterOverrides.has(filter.name) ? state.filterOverrides.get(filter.name)! : filter.condition;
+  const editor = editorFor(filter);
+  return (
+    <li className="filter-card" data-filter={filter.name} style={{ background: '#FFFFFF', border: '1px solid #DADDE1', borderRadius: 4, padding: 6, marginBottom: 6 }}>
+      <div style={{ fontWeight: 600 }}>{fieldName(filter.field)}</div>
+      <div data-role="condition" style={{ color: '#605E5C' }}>
+        {filter.unsupported ? `Not supported yet: ${filter.unsupported}` : describeCondition(current)}
+      </div>
+      {editor.kind === 'list' && (
+        <ListEditor project={props.project} filter={filter} current={current} inverted={editor.inverted} dispatch={props.dispatch} grouping={props.grouping} />
+      )}
+      {editor.kind === 'cmp' && (
+        <CmpEditor key={JSON.stringify(current)} filter={filter} current={current} valueType={editor.valueType} dispatch={props.dispatch} />
+      )}
+    </li>
+  );
+}
+
+/** The filter pane: the selected visual's filters, then the page's, then the report's, each with its current condition. */
+export function FilterPane({ page, visual, ...props }: Props) {
+  const sections: [string, FilterDef[]][] = [
+    ...(visual ? [['Filters on this visual', visual.filters] as [string, FilterDef[]]] : []),
+    ['Filters on this page', page.filters],
+    ['Filters on all pages', props.project.report.filters],
+  ];
+  return (
+    <section className="filter-pane" aria-label="Filters" style={{ fontSize: 12, padding: 8 }}>
+      <h2 style={{ fontSize: 14, margin: '0 0 8px' }}>Filters</h2>
+      {sections.map(([title, filters]) => (
+        <div key={title} style={{ marginBottom: 10 }}>
+          <h3 style={{ fontSize: 12, margin: '0 0 4px' }}>{title}</h3>
+          {filters.length === 0 ? <div style={{ color: '#8A8886' }}>None</div> : (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {filters.map((f) => <FilterCard key={f.name} filter={f} {...props} />)}
+            </ul>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}

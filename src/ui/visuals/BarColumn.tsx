@@ -17,8 +17,8 @@ echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, SVGRenderer])
 /** Points (Power BI font sizes) to CSS pixels, as ECharts takes them. */
 export const px = (ptSize: number | undefined) => (ptSize === undefined ? undefined : (ptSize * 4) / 3);
 
-/** An ECharts instance with the SVG renderer, resized with its box. `onClick` receives the clicked data index. */
-export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption; onClick?: (dataIndex: number) => void }) {
+/** An ECharts instance with the SVG renderer, resized with its box. `onClick` receives the clicked data index and whether Ctrl (Cmd) was held. */
+export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption; onClick?: (dataIndex: number, additive: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<ReturnType<typeof echarts.init>>();
   const click = useRef(onClick);
@@ -27,7 +27,10 @@ export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption;
   useEffect(() => {
     const c = echarts.init(box.current!, undefined, { renderer: 'svg' });
     chart.current = c;
-    c.on('click', (p: { dataIndex?: number }) => { if (p.dataIndex !== undefined) click.current?.(p.dataIndex); });
+    c.on('click', (p: { dataIndex?: number; event?: { event?: { ctrlKey?: boolean; metaKey?: boolean } } }) => {
+      const e = p.event?.event;
+      if (p.dataIndex !== undefined) click.current?.(p.dataIndex, Boolean(e?.ctrlKey || e?.metaKey));
+    });
     const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => c.resize());
     ro?.observe(box.current!);
     return () => {
@@ -45,12 +48,23 @@ export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption;
 export interface ChartModel {
   categories: Literal[];
   categoryText: string[];
-  series: { name: string; values: Literal[]; color: string; formatString?: string; label: (v: Literal) => string }[];
+  series: {
+    name: string; values: Literal[]; color: string; formatString?: string; label: (v: Literal) => string;
+    /** The highlighted values per category (another visual's highlight), drawn over `values`. */
+    highlighted?: Literal[];
+  }[];
+  /** Per category: whether it is selected in this chart (the highlight's source). */
+  selected?: boolean[];
   valueAxisLabel: (v: number) => string;
 }
 
-/** Builds the chart model from the query result, or the reason the chart cannot be drawn exactly. */
-export function chartModel(props: VisualProps, spec: VisualSpec, result: QueryResult): ChartModel | { unsupported: string } {
+/** Opacity of a chart's base series under another visual's highlight, as Power BI draws it. */
+export const DIMMED = 0.4;
+
+/** Builds the chart model from the query result(s), or the reason the chart cannot be drawn exactly. */
+export function chartModel(
+  props: VisualProps, spec: VisualSpec, result: QueryResult, highlighted?: QueryResult, selected?: Literal[],
+): ChartModel | { unsupported: string } {
   const { project, visual, grouping } = props;
   const objs = visual.objects;
   if (roleItems(spec, 'Series').length) return { unsupported: 'charts with a legend (Series) field' };
@@ -63,6 +77,8 @@ export function chartModel(props: VisualProps, spec: VisualSpec, result: QueryRe
   const catFs = fieldFormat(project.model, cat.field);
   const categories = result.rows.map((r) => r[cat.key] ?? null);
   const fill = strProp(objs, 'dataPoint', 'fill');
+  // Highlighted rows by category; a category the highlight leaves out has no highlighted value.
+  const hRows = highlighted && new Map(highlighted.rows.map((r) => [r[cat.key] ?? null, r]));
   const series = ys.map((y, i) => {
     const values = result.rows.map((r) => r[y.key] ?? null);
     const fs = fieldFormat(project.model, y.field);
@@ -73,6 +89,7 @@ export function chartModel(props: VisualProps, spec: VisualSpec, result: QueryRe
       color: (ys.length === 1 ? fill : undefined) ?? themeColor(project.report.theme, i),
       formatString: fs,
       label: (v: Literal) => fmt(v, fs, scaleMax),
+      ...(hRows ? { highlighted: categories.map((c) => hRows.get(c)?.[y.key] ?? null) } : {}),
     };
   });
   const axisMax = Math.max(...series.map((s) => scaleMaxOf(s.values)));
@@ -81,6 +98,7 @@ export function chartModel(props: VisualProps, spec: VisualSpec, result: QueryRe
     categories,
     categoryText: categories.map((c) => (c === null ? '(Blank)' : formatValue(c, catFs, grouping))),
     series,
+    ...(selected ? { selected: categories.map((c) => selected.includes(c)) } : {}),
     valueAxisLabel: (v) => formatWithUnits(v, axisFs, 'auto', undefined, grouping, axisMax),
   };
 }
@@ -100,18 +118,25 @@ export function axisStyle(props: VisualProps) {
   };
 }
 
-/** Clicking a category highlights it on the page. */
+/** Clicking a category highlights it on the page (Ctrl-click adds it); clicking the same one again clears. */
 export function highlightOnClick(props: VisualProps, spec: VisualSpec, categories: Literal[]) {
   const [cat] = roleItems(spec, 'Category');
-  return (i: number) => props.dispatch({ type: 'highlight', source: props.visual.name, field: cat.field, values: [categories[i]] });
+  return (i: number, additive: boolean) => props.dispatch({
+    type: 'highlight', source: props.visual.name, field: cat.field, value: categories[i], additive,
+  });
 }
+
+/** The emphasis of a selected data point in the highlight's source chart. */
+export const SELECTED_BORDER = { borderColor: '#252423', borderWidth: 2 };
+
+const barValue = (v: Literal) => (v === null ? '-' : v);
 
 /** Clustered bar (horizontal) and column (vertical) charts. */
 export function BarColumn(props: VisualProps) {
-  const data = useVisualData(props);
+  const data = useVisualData(props, { chart: true });
   if (data.status === 'loading') return <Spinner />;
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
-  const m = chartModel(props, data.spec, data.result);
+  const m = chartModel(props, data.spec, data.result, data.highlighted, data.selected);
   if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
 
   const horizontal = props.visual.type === 'clusteredBarChart';
@@ -125,23 +150,39 @@ export function BarColumn(props: VisualProps) {
     axisLabel: { ...st.valueLabel, formatter: m.valueAxisLabel },
     splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
   };
+  const overlay = m.series.some((s) => s.highlighted);
+  // The highlighted bars sit on a hidden copy of the category axis, so each covers its base bar exactly.
+  const categoryAxes = overlay ? [categoryAxis, { ...categoryAxis, show: false }] : categoryAxis;
+  const label = (s: ChartModel['series'][number], show: boolean) => ({
+    show, position: horizontal ? 'right' : 'top', ...st.dataLabel,
+    formatter: (p: { value: Literal }) => s.label(p.value),
+  });
+  const onAxis = (i: number) => (horizontal ? { yAxisIndex: i } : { xAxisIndex: i });
+  const base = m.series.map((s) => ({
+    type: 'bar',
+    name: s.name,
+    data: s.values.map((v, i) => (m.selected?.[i] ? { value: barValue(v), itemStyle: SELECTED_BORDER } : barValue(v))),
+    itemStyle: { color: s.color, opacity: overlay ? DIMMED : 1 },
+    label: label(s, st.showDataLabels && !overlay),
+    tooltip: { valueFormatter: (v: Literal) => s.label(v) },
+    ...(overlay ? onAxis(0) : {}),
+  }));
+  const highlights = m.series.filter((s) => s.highlighted).map((s) => ({
+    type: 'bar',
+    name: s.name,
+    data: s.highlighted!.map(barValue),
+    itemStyle: { color: s.color },
+    label: label(s, st.showDataLabels),
+    tooltip: { valueFormatter: (v: Literal) => s.label(v) },
+    ...onAxis(1),
+  }));
   const option = {
     animation: false,
     grid: { left: 4, right: horizontal ? 48 : 8, top: horizontal ? 4 : 20, bottom: 4, containLabel: true },
     tooltip: { trigger: 'item' },
-    xAxis: horizontal ? valueAxis : categoryAxis,
-    yAxis: horizontal ? categoryAxis : valueAxis,
-    series: m.series.map((s) => ({
-      type: 'bar',
-      name: s.name,
-      data: s.values.map((v) => (v === null ? '-' : v)),
-      itemStyle: { color: s.color },
-      label: {
-        show: st.showDataLabels, position: horizontal ? 'right' : 'top', ...st.dataLabel,
-        formatter: (p: { value: Literal }) => s.label(p.value),
-      },
-      tooltip: { valueFormatter: (v: Literal) => s.label(v) },
-    })),
+    xAxis: horizontal ? valueAxis : categoryAxes,
+    yAxis: horizontal ? categoryAxes : valueAxis,
+    series: [...base, ...highlights],
   };
   return <EChart option={option} onClick={highlightOnClick(props, data.spec, m.categories)} />;
 }
