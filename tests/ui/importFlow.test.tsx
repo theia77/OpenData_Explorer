@@ -113,3 +113,93 @@ test('dropImports', async () => {
   expect(onLoaded.mock.calls[0][0].dataset.tables.length).toBe(1);
   await onLoaded.mock.calls[0][0].engine.close();
 });
+
+const oneSheetBook = async (name: string, sheets: { name: string; rows?: string }[]) =>
+  fileOf([(await makeXlsx({ sheets })) as Uint8Array<ArrayBuffer>], name);
+
+test('statusShowsWhileChooserIsOpen', async () => {
+  const { view } = setup();
+  chooseFiles(view, [await twoSheets()]);
+  await screen.findByRole('dialog');
+  expect(screen.getByText('Reading book.xlsx…')).toBeTruthy();
+});
+
+test('cancelReturnsFocusToImportCard', async () => {
+  const { view } = setup();
+  chooseFiles(view, [await twoSheets()]);
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  const card = screen.getByRole('button', { name: /Import Excel or CSV/ });
+  await waitFor(() => expect(document.activeElement).toBe(card));
+});
+
+test('escReturnsFocusToImportCard', async () => {
+  const { view } = setup();
+  chooseFiles(view, [await twoSheets()]);
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  const card = screen.getByRole('button', { name: /Import Excel or CSV/ });
+  await waitFor(() => expect(document.activeElement).toBe(card));
+});
+
+test('loadDisabledWhenNoneCheckedAndEmptySheetDisabled', async () => {
+  const rows = '<row r="1"><c r="A1" t="inlineStr"><is><t>h</t></is></c></row><row r="2"><c r="A2"><v>1</v></c></row>';
+  const { view } = setup();
+  chooseFiles(view, [await oneSheetBook('b.xlsx', [{ name: 'Full', rows }, { name: 'Blank' }])]);
+  const dialog = await screen.findByRole('dialog');
+  const blank = within(dialog).getByLabelText('Blank (empty)') as HTMLInputElement;
+  expect(blank.disabled).toBe(true);
+  expect(blank.checked).toBe(false);
+  const load = within(dialog).getByRole('button', { name: 'Load' }) as HTMLButtonElement;
+  expect(load.disabled).toBe(false);
+  fireEvent.click(within(dialog).getByLabelText('Full (1 rows)'));
+  expect(load.disabled).toBe(true);
+});
+
+test('dropOfOnlyTxtCreatesNoEngine', async () => {
+  const { view, createEngine, onLoaded } = setup();
+  const root = view.container.querySelector('.open-screen') as HTMLElement;
+  fireEvent.drop(root, { dataTransfer: { types: ['Files'], files: [fileOf(['x'], 'notes.txt')] } });
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Only .xlsx and .csv files can be imported.');
+  expect(createEngine).not.toHaveBeenCalled();
+  expect(onLoaded).not.toHaveBeenCalled();
+});
+
+test('mixedDropImportsSupportedAndReportsRest', async () => {
+  const { view, onLoaded } = setup();
+  const root = view.container.querySelector('.open-screen') as HTMLElement;
+  fireEvent.drop(root, { dataTransfer: { types: ['Files'], files: [csv('good.csv'), fileOf(['x'], 'notes.txt')] } });
+  await waitFor(() => expect(onLoaded).toHaveBeenCalled());
+  expect(onLoaded.mock.calls[0][0].dataset.tables.length).toBe(1);
+  expect(screen.getByRole('alert').textContent).toContain('Only .xlsx and .csv files can be imported.');
+  await onLoaded.mock.calls[0][0].engine.close();
+});
+
+test('projectNameComesFromFirstFileThatImported', async () => {
+  const { view, onLoaded } = setup();
+  const root = view.container.querySelector('.open-screen') as HTMLElement;
+  const bad = fileOf([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])], 'bad.xls');
+  fireEvent.drop(root, { dataTransfer: { types: ['Files'], files: [bad, csv('good.csv')] } });
+  await waitFor(() => expect(onLoaded).toHaveBeenCalled());
+  expect(onLoaded.mock.calls[0][0].project.name).toBe('good');
+  await onLoaded.mock.calls[0][0].engine.close();
+});
+
+test('dragEventsAreIgnoredWhileBusy', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const createEngine = vi.fn(async () => { await gate; return createNodeEngine(); });
+  const onLoaded = vi.fn();
+  const view = render(<OpenScreen createEngine={createEngine} onLoaded={onLoaded} />);
+  chooseFiles(view, [csv()]);
+  await screen.findByText(/Starting the engine/);
+  const root = view.container.querySelector('.open-screen') as HTMLElement;
+  fireEvent.dragEnter(root, { dataTransfer: { types: ['Files'], files: [csv('two.csv')] } });
+  expect(screen.queryByText('Drop .xlsx or .csv files to import')).toBeNull();
+  fireEvent.drop(root, { dataTransfer: { types: ['Files'], files: [csv('two.csv')] } });
+  release();
+  await waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1));
+  expect(createEngine).toHaveBeenCalledTimes(1);
+  await onLoaded.mock.calls[0][0].engine.close();
+});
