@@ -171,6 +171,15 @@ test('malformed sheet xml and out-of-range refs are unreadable', async () => {
   }
 });
 
+test('a sheet whose used range is too large gets a clear message', async () => {
+  const x = await makeXlsx({ sheets: [{ name: 'S', rows: row(1, n('A1', 1)) + row(500000, n('ZZ500000', 1)) }] });
+  await expect(readWorkbook('a.xlsx', x)).rejects.toThrow(
+    new WorkbookError(
+      'This sheet is too large to open here (500,000 rows by 702 columns). Delete unused rows or columns, or split it into smaller sheets in Excel, then try again.',
+    ),
+  );
+});
+
 test('dxf numFmt does not override a cell number format', async () => {
   const zip = await JSZip.loadAsync(await makeXlsx({ sheets: [{ name: 'S', rows: row(1, str('A1', 'd')) + row(2, n('A2', 45352, 1)) }], numFmts: { 164: 'yyyy-mm-dd' }, xfs: [0, 164] }));
   const st = (await zip.file('xl/styles.xml')!.async('string')).replace('</styleSheet>', '<dxfs><dxf><numFmt numFmtId="164" formatCode="0.00"/></dxf></dxfs></styleSheet>');

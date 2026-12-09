@@ -208,7 +208,12 @@ function buildSheet(doc: Document, ctx: Context): SheetData & { rowCount: number
     if (colIdx[i] > maxC) maxC = colIdx[i];
   }
   const width = maxC - minC + 1;
-  if ((maxR - minR + 1) * width > MAX_GRID_CELLS) throw new WorkbookError(NOT_READABLE);
+  if ((maxR - minR + 1) * width > MAX_GRID_CELLS) {
+    const f = new Intl.NumberFormat('en-US');
+    throw new WorkbookError(
+      `This sheet is too large to open here (${f.format(maxR - minR + 1)} rows by ${f.format(width)} columns). Delete unused rows or columns, or split it into smaller sheets in Excel, then try again.`,
+    );
+  }
   const grid: (Cell | null)[][] = Array.from({ length: maxR - minR + 1 }, () => new Array<Cell | null>(width).fill(null));
   for (let i = 0; i < cells.length; i++) grid[rowIdx[i] - minR][colIdx[i] - minC] = cells[i];
 
