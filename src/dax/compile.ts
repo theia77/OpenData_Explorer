@@ -585,20 +585,41 @@ export class SqlCompiler {
     const body = args[0] ?? fail('CALCULATE without an expression');
     const removals: ((k: ColKey) => boolean)[] = [];
     const additions: ColFilter[] = [];
+    // The columns each filter argument acts on, for the valueFilterBehavior check below.
+    const targets: { what: string; tables: string[]; covers: (k: ColKey) => boolean }[] = [];
     for (const arg of args.slice(1)) {
       if (!arg) fail('CALCULATE filter argument is empty');
       const a = arg!;
       if (a.k === 'call' && (a.fn === 'ALL' || a.fn === 'REMOVEFILTERS')) {
-        removals.push(this.allTarget(a.fn, a.args));
+        const t = this.allTarget(a.fn, a.args);
+        removals.push(t.covers);
+        targets.push({ what: a.fn, ...t });
       } else if (a.k === 'call' && a.fn === 'ALLEXCEPT') {
-        removals.push(this.allExceptTarget(a.args));
+        const t = this.allExceptTarget(a.args);
+        removals.push(t.covers);
+        targets.push({ what: a.fn, ...t });
       } else if (a.k === 'call' && a.fn === 'KEEPFILTERS') {
         if (a.args.length !== 1 || !a.args[0]) fail('CALCULATE filter KEEPFILTERS expects one argument');
-        additions.push(this.booleanFilter(a.args[0]!));
+        const f = this.booleanFilter(a.args[0]!);
+        additions.push(f);
+        targets.push({ what: a.fn, tables: [f.col.table], covers: (k) => sameCol(k, f.col) });
       } else {
         const f = this.booleanFilter(a);
         removals.push((k) => sameCol(k, f.col));
         additions.push(f);
+        targets.push({ what: 'filter', tables: [f.col.table], covers: (k) => sameCol(k, f.col) });
+      }
+    }
+    // Under valueFilterBehavior Automatic (Coalesced), filters on several columns of one table can act as one filter
+    // on their combinations, so changing the filter on some of those columns is not modelled: only Independent is.
+    if (this.model.valueFilterBehavior !== 'independent') {
+      const inContext = [...ctx.filters.map((f) => f.col), ...ctx.groups.map((g) => g.col)];
+      for (const t of targets) {
+        const other = inContext.find((k) => t.tables.some((x) => sameTable(k.table, x)) && !t.covers(k));
+        if (other) {
+          fail(`CALCULATE ${t.what} on ${other.table} while its column ${other.column} is filtered, `
+            + `under valueFilterBehavior ${this.model.valueFilterBehavior}`);
+        }
       }
     }
     const inner = removeWhere(ctx, (k) => removals.some((r) => r(k)));
@@ -606,11 +627,11 @@ export class SqlCompiler {
     return this.expr(body, inner);
   }
 
-  private allTarget(fn: string, args: (DaxExpr | null)[]): (k: ColKey) => boolean {
+  private allTarget(fn: string, args: (DaxExpr | null)[]): { tables: string[]; covers: (k: ColKey) => boolean } {
     if (args.length === 1 && args[0]?.k === 'tableRef') {
       // ALL(T) clears T's expanded table: T and the tables on the one side of its many → one relationships.
       const expanded = expandedTables(this.model, this.resolveTable(args[0].name));
-      return (k) => expanded.some((t) => sameTable(k.table, t));
+      return { tables: expanded, covers: (k) => expanded.some((t) => sameTable(k.table, t)) };
     }
     if (args.length > 0 && args.every((x) => x?.k === 'col')) {
       const cols = args.map((x) => {
@@ -618,12 +639,12 @@ export class SqlCompiler {
         return this.resolveColumn(c.table, c.name).key;
       });
       if (cols.some((c) => !sameTable(c.table, cols[0].table))) fail(`CALCULATE filter ${fn} over columns of several tables`);
-      return (k) => cols.some((c) => sameCol(c, k));
+      return { tables: [cols[0].table], covers: (k) => cols.some((c) => sameCol(c, k)) };
     }
     return fail(`CALCULATE filter ${fn} with these arguments`);
   }
 
-  private allExceptTarget(args: (DaxExpr | null)[]): (k: ColKey) => boolean {
+  private allExceptTarget(args: (DaxExpr | null)[]): { tables: string[]; covers: (k: ColKey) => boolean } {
     const [first, ...rest] = args;
     if (first?.k !== 'tableRef' || rest.length === 0) return fail('CALCULATE filter ALLEXCEPT with these arguments');
     const expanded = expandedTables(this.model, this.resolveTable(first.name));
@@ -634,7 +655,7 @@ export class SqlCompiler {
       if (!inExpanded(key)) fail(`CALCULATE filter ALLEXCEPT keeping a column of an unrelated table`);
       return key;
     });
-    return (k) => inExpanded(k) && !keep.some((c) => sameCol(c, k));
+    return { tables: expanded, covers: (k) => inExpanded(k) && !keep.some((c) => sameCol(c, k)) };
   }
 
   /** A boolean filter argument that references exactly one column and nothing else of the model. */

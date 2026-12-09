@@ -132,12 +132,13 @@ export async function loadModel(files: ProjectFiles, modelDir: string): Promise<
   const docs = [];
   for (const p of paths) docs.push(parseTmdl(p, await files.readText(p)));
 
-  const model: Model = { culture: 'en-US', sourceQueryCulture: 'en-US', tables: [], relationships: [], unsupported: [], docs };
+  const model: Model = { culture: 'en-US', sourceQueryCulture: 'en-US', valueFilterBehavior: 'automatic', tables: [], relationships: [], unsupported: [], docs };
   for (const doc of docs) {
     for (const n of doc.roots) {
       if (n.kind === 'model') {
         if (n.props.culture) model.culture = n.props.culture;
         if (n.props.sourceQueryCulture) model.sourceQueryCulture = n.props.sourceQueryCulture;
+        if (n.props.valueFilterBehavior) model.valueFilterBehavior = n.props.valueFilterBehavior.toLowerCase();
       } else if (n.kind === 'table') model.tables.push(loadTable(n, model.unsupported));
       else if (n.kind === 'relationship') {
         const r = loadRelationship(n);

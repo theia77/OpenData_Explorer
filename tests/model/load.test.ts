@@ -24,6 +24,7 @@ describe('loadModel', () => {
     expect(m.relationships).toEqual([]);
     expect(m.sourceQueryCulture).toBe('en-IN');
     expect(m.culture).toBe('en-US');
+    expect(m.valueFilterBehavior).toBe('independent');
     expect(m.unsupported).toEqual([]);
     expect(m.docs.length).toBe(6);
     for (const d of m.docs) expect(printTmdl(d)).toBe(d.text);

@@ -164,6 +164,7 @@ const col = (name: string, dataType: 'string' | 'int64' | 'dateTime', summarizeB
 const model: Model = {
   culture: 'en-US',
   sourceQueryCulture: 'en-US',
+  valueFilterBehavior: 'independent',
   tables: [{
     name: T,
     columns: [col('name', 'string'), col('cat', 'string'), col('v', 'int64', 'sum'), col('w', 'int64'), col('d', 'dateTime')],
