@@ -278,3 +278,19 @@ test('sameNamedFilesInDifferentFoldersStayApart', async () => {
   const sum = async (t: string) => Number((await loaded.engine.query(`SELECT SUM(v) AS s FROM "${t}"`))[0].s);
   expect([await sum('A'), await sum('B'), await sum('C')]).toEqual([1, 2, 1]);
 });
+
+test('failedCastMakesTableUnsupported', async () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const decimalTable = csvTable('D', 'C:\\d\\x.csv').replace('int64', 'double').replace('Int64.Type', 'type number');
+  const files = await withEdited(`${MODEL_DEF}/model.tmdl`, (t) => `${t}\nref table D\n`, {
+    [`${MODEL_DEF}/tables/D.tmdl`]: enc(decimalTable),
+    'data/x.csv': enc('v\n"1,234"\n5\n'),
+  });
+  const [project] = await findPbipProjects(files);
+  const loaded = await loadProject(files, project, await newEngine(), async () => null, noProgress);
+  const entry = loaded.model.unsupported.find((u) => u.where === 'table D');
+  expect(entry?.reason).toContain('could not be converted');
+  expect(loaded.issues.filter((i) => i.where === 'table D')).toHaveLength(1);
+  const { SqlCompiler } = await import('../../src/dax/compile');
+  expect(() => new SqlCompiler(loaded.model).resolveTable('D')).toThrow(/could not be converted/);
+});

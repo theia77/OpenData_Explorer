@@ -69,3 +69,9 @@ describe('loadModel', () => {
     expect(printTmdl(m.docs[0])).toBe(text);
   });
 });
+
+test('sourceCultureDefaultsToModelCulture', async () => {
+  const f = memoryProjectFiles({ 'M.SemanticModel/definition/model.tmdl': 'model Model\n\tculture: de-DE\n' });
+  const m = await loadModel(f, 'M.SemanticModel');
+  expect(m.sourceQueryCulture).toBe('de-DE');
+});

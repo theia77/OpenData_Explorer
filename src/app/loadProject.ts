@@ -178,7 +178,11 @@ async function loadInto(
           for (const r of await engine.query(plan.castCheckSql(registered))) {
             const failed = Number(r.failed);
             if (failed > 0) {
-              issues.push({ where: `table ${table.name}[${r.column}]`, reason: `${failed} values could not be converted to ${typeOf(table, String(r.column))}` });
+              // Listed in model.unsupported (and from there in issues once), so queries refuse the table rather than show blanks.
+              model.unsupported.push({
+                where: `table ${table.name}`,
+                reason: `${failed} value(s) in column ${r.column} could not be converted to ${typeOf(table, String(r.column))}`,
+              });
             }
           }
         }
