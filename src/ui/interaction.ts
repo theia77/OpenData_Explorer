@@ -13,6 +13,11 @@ export type InteractionAction =
   /** The current page changed; a highlight belongs to its page and is cleared. */
   | { type: 'page'; name: string };
 
+/** A literal as a lookup key: text ignores case, as text groups and filters do (Ruling R12). */
+export const literalKey = (v: Literal): Literal => (typeof v === 'string' ? v.toLowerCase() : v);
+/** Literal equality with text compared case-insensitively. */
+export const sameLiteral = (a: Literal, b: Literal) => literalKey(a) === literalKey(b);
+
 const fieldKey = (f: FieldRef) => `${f.kind === 'aggregation' ? f.fn : f.kind}|${f.table.toLowerCase()}|${f.name.toLowerCase()}`;
 
 /**
@@ -57,8 +62,10 @@ export function reduceInteraction(s: InteractionState, a: InteractionAction): In
       const same = h !== undefined && h.source === a.source && fieldKey(h.field) === fieldKey(a.field);
       let values: Literal[];
       if (!same) values = [a.value];
-      else if (a.additive) values = h.values.includes(a.value) ? h.values.filter((v) => v !== a.value) : [...h.values, a.value];
-      else values = h.values.length === 1 && h.values[0] === a.value ? [] : [a.value];
+      else if (a.additive) {
+        values = h.values.some((v) => sameLiteral(v, a.value))
+          ? h.values.filter((v) => !sameLiteral(v, a.value)) : [...h.values, a.value];
+      } else values = h.values.length === 1 && sameLiteral(h.values[0], a.value) ? [] : [a.value];
       if (values.length === 0) return withoutHighlight(s);
       return { ...s, highlight: { source: a.source, field: a.field, values } };
     }

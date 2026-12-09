@@ -38,6 +38,9 @@ describe('reduceInteraction', () => {
     expect(s.highlight?.values).toEqual(['Late Aircraft', 'Weather']);
     expect(run(s, hl('Late Aircraft', { additive: true })).highlight?.values).toEqual(['Weather']);
     expect(run(s, hl('Late Aircraft', { additive: true }), hl('Weather', { additive: true })).highlight).toBeUndefined();
+    // Text values compare case-insensitively, as their groups do.
+    expect(run(emptyInteractionState(), hl('Late Aircraft'), hl('LATE AIRCRAFT')).highlight).toBeUndefined();
+    expect(run(s, hl('weather', { additive: true })).highlight?.values).toEqual(['Late Aircraft']);
     // A non-additive click on one of several selected values keeps only that one.
     expect(run(s, hl('Weather')).highlight?.values).toEqual(['Weather']);
   });

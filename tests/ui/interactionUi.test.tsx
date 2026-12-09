@@ -97,6 +97,34 @@ describe('cross-highlight drawing', () => {
     expect(opt.yAxis).toHaveLength(2);
   });
 
+  test('highlightMatchesCategoriesIgnoringCase', async () => {
+    // Text groups ignore case and take MIN(v) as their label, so the base and highlighted queries can label one group
+    // differently (DELTA vs Delta).
+    let n = 0;
+    const evaluator: Evaluator = {
+      evaluate: async (q) => {
+        const k = shownKey(q);
+        return ++n === 1
+          ? { rows: [{ g0: 'DELTA Air Lines Inc.', [k]: 0.16 }, { g0: 'Spirit Air Lines', [k]: 0.3 }] }
+          : { rows: [{ g0: 'Delta Air Lines Inc.', [k]: 0.1 }, { g0: 'spirit air lines', [k]: 0.2 }] };
+      },
+    };
+    renderVisual(overview, visualOf(overview, 'overview_airlines'), highlighted, evaluator);
+    const opt = await lastOption();
+    expect(opt.series[1].data).toEqual([0.1, 0.2]);
+  });
+
+  test('sourceSelectionMatchesIgnoringCase', async () => {
+    const lower = reduceInteraction(emptyInteractionState(report),
+      { type: 'highlight', source: 'overview_causes', field: cause, value: 'late aircraft', additive: false });
+    const evaluator: Evaluator = {
+      evaluate: async (q) => ({ rows: [{ g0: 'Late Aircraft', [shownKey(q)]: 2.5e6 }, { g0: 'Airline', [shownKey(q)]: 1.9e6 }] }),
+    };
+    renderVisual(overview, visualOf(overview, 'overview_causes'), lower, evaluator);
+    const opt = await lastOption();
+    expect(opt.series[0].data[0]).toMatchObject({ value: 2.5e6, itemStyle: { borderWidth: 2 } });
+  });
+
   test('lineOverlaysHighlightOnDimmedBase', async () => {
     let n = 0;
     const evaluator: Evaluator = {

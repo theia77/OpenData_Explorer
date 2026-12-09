@@ -4,7 +4,7 @@ import { formatValue, type Grouping } from '../format/format';
 import { findColumn } from '../model/load';
 import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, FilterDef, Literal, Page, Visual } from '../report/types';
-import type { InteractionAction } from './interaction';
+import { sameLiteral as sameLit, type InteractionAction } from './interaction';
 import { fieldFormat, useEvaluator } from './visuals/useVisualData';
 
 interface Props {
@@ -59,8 +59,6 @@ function editorFor(f: FilterDef): Editor {
   return { kind: 'readOnly' };
 }
 
-/** Text compares case-insensitively, as the filter itself does. */
-const sameLit = (a: Literal, b: Literal) => (typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 /** The distinct values of a column, ascending with BLANK first, as a basic filter card lists them. */
 function useColumnValues(project: LoadedProject, field: FieldRef): Literal[] | { error: string } | undefined {
