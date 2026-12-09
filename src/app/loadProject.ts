@@ -166,8 +166,10 @@ async function loadInto(
       for (const need of plan.needs) {
         if (registeredNames.has(need.originalPath)) continue;
         onProgress(`Reading ${baseName(need.originalPath)}`);
-        await engine.registerFile(need.fileName, decodeForDuckDb(await found.get(need.originalPath)!.read(), need.encoding));
-        registeredNames.set(need.originalPath, need.fileName);
+        // Two files can share a name in different folders, so each path gets its own name in the engine.
+        const engineName = `${registeredNames.size}_${need.fileName}`;
+        await engine.registerFile(engineName, decodeForDuckDb(await found.get(need.originalPath)!.read(), need.encoding));
+        registeredNames.set(need.originalPath, engineName);
       }
       const registered = new Map(plan.needs.map((n) => [n.originalPath, registeredNames.get(n.originalPath)!]));
       try {
