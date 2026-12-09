@@ -17,10 +17,12 @@ interface Props {
   headerExtra?: (column: string) => ReactNode;
   /** Called with the table's row count once it is known (undefined while loading). */
   onTotal?: (total: number | undefined) => void;
+  /** Changing this reloads the table's rows (the table was rebuilt in place). */
+  version?: number;
 }
 
 /** A read-only grid over one table: only the visible pages of rows are fetched (and cached by page). */
-export function DataGrid({ engine, table, columns, headerExtra, onTotal }: Props) {
+export function DataGrid({ engine, table, columns, headerExtra, onTotal, version }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 0 });
   const [total, setTotal] = useState<number>();
@@ -35,6 +37,12 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal }: Props
   }, []);
   useLayoutEffect(measure, [measure, total]);
   useEffect(() => {
+    const el = scroller.current;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [measure]);
@@ -51,7 +59,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal }: Props
       (e) => { if (gen === generation.current) setError(e instanceof Error ? e.message : String(e)); },
     );
     return () => { generation.current++; };
-  }, [engine, table]);
+  }, [engine, table, version]);
 
   useEffect(() => { onTotal?.(total); }, [onTotal, total]);
 
@@ -72,7 +80,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal }: Props
         (e) => { if (gen === generation.current) setError(e instanceof Error ? e.message : String(e)); },
       );
     }
-  }, [engine, table, total, firstPage, lastPage]);
+  }, [engine, table, version, total, firstPage, lastPage]);
 
   const rows: ReactNode[] = [];
   for (let i = first; i <= last; i++) {
