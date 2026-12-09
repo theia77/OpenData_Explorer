@@ -6,6 +6,7 @@ import type { Report } from '../report/types';
 import { loadModel } from '../model/load';
 import { loadReport } from '../report/load';
 import { decodeForDuckDb, emptyTableSql, planPartition, type FileNeed, type LoadPlan } from '../m/toSql';
+import { PBIX_LAYOUT_ONLY_MESSAGE } from '../project/pbix';
 import { materializeCalculated } from '../dax/calculated';
 
 /** A located data file: its size is known without reading it. */
@@ -25,6 +26,8 @@ export interface LoadedProject {
   issues: UnsupportedItem[];
   /** True when the project needs data files but none could be loaded: the report shows its layout only. */
   layoutOnly: boolean;
+  /** Replaces the default layout-only wording in placeholders and the banner (a known state, not an unsupported feature). */
+  layoutOnlyReason?: string;
 }
 
 export interface LoadOptions {
@@ -33,6 +36,7 @@ export interface LoadOptions {
   largeBytes?: number;
 }
 
+export { PBIX_LAYOUT_ONLY_MESSAGE };
 export const LARGE_DATA_BYTES = 1024 ** 3;
 export const OUT_OF_MEMORY_MESSAGE = 'This dataset is too large for the browser';
 
@@ -157,4 +161,21 @@ export async function loadProject(
 
 function typeOf(table: Table, column: string): string {
   return table.columns.find((c) => c.name === column)?.dataType ?? 'its column type';
+}
+
+/** An engine with no tables: a layout-only project never queries it. */
+const inertEngine: Engine = {
+  exec: async () => {},
+  query: async () => [],
+  registerFile: async () => {},
+};
+
+/** A `.pbix` opened by `openPbix`: its report, an empty model and no data. */
+export async function loadPbixProject(files: ProjectFiles, name: string): Promise<LoadedProject> {
+  const report = await loadReport(files, 'Report');
+  const model: Model = { culture: '', sourceQueryCulture: '', tables: [], relationships: [], unsupported: [], docs: [] };
+  return {
+    project: { name, pbipPath: `${name}.pbix`, reportDir: 'Report', modelDir: '' },
+    model, report, engine: inertEngine, issues: [], layoutOnly: true, layoutOnlyReason: PBIX_LAYOUT_ONLY_MESSAGE,
+  };
 }

@@ -120,7 +120,12 @@ export function ReportView({ project, grouping }: Props) {
         <PageList pages={pages} current={current} onSelect={selectPage} />
       </aside>
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: outspaceColor(project.report.theme) }}>
-        {(project.layoutOnly || project.issues.length > 0) && (
+        {project.layoutOnlyReason !== undefined && (
+          <div role="status" className="load-issues" style={{ background: '#FFF8E1', borderBottom: '1px solid #E8D9A8', padding: '4px 10px', fontSize: 13 }}>
+            {project.layoutOnlyReason}
+          </div>
+        )}
+        {project.layoutOnlyReason === undefined && (project.layoutOnly || project.issues.length > 0) && (
           <details className="load-issues" open={project.layoutOnly} style={{ background: '#FFF8E1', borderBottom: '1px solid #E8D9A8', padding: '4px 10px', fontSize: 13 }}>
             <summary>
               {project.layoutOnly ? 'No data could be loaded: the report shows its layout only. ' : ''}
