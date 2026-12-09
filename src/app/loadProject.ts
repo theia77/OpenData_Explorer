@@ -63,7 +63,8 @@ const messageOf = (e: unknown) => (isOutOfMemory(e) ? OUT_OF_MEMORY_MESSAGE : e 
 /**
  * Loads a project into `engine`: model, report, one DuckDB table per M partition, then calculated tables/columns.
  * File lookup order is autoResolve, then `resolve`. One table failing (skipped file, unsupported M, SQL error)
- * leaves that table empty and is listed in `issues`; the rest still load.
+ * leaves that table empty and is listed in model.unsupported (so its visuals are Unsupported) and in `issues`;
+ * the rest still load.
  */
 export async function loadProject(
   files: ProjectFiles,
@@ -107,8 +108,10 @@ export async function loadProject(
   const registeredNames = new Map<string, string>(); // originalPath -> name registered in the engine
   for (const [table, plan] of plans) {
     onProgress(`Loading ${table.name}`);
+    // A table that cannot be loaded is listed in model.unsupported (and from there in issues), so queries refuse it
+    // instead of reading its empty stand-in.
     const fail = async (reason: string) => {
-      issues.push({ where: `table ${table.name}`, reason });
+      model.unsupported.push({ where: `table ${table.name}`, reason });
       await engine.exec(emptyTableSql(table));
     };
     if (!plan.ok) {
