@@ -71,17 +71,26 @@ export async function exportNodeSvg(el: HTMLElement, fileName: string): Promise<
  * `renderPage` returns the page's canvas element once every visual on it has finished loading.
  */
 export async function exportReportPdf(
-  renderPage: (name: string) => Promise<HTMLElement>, pages: Page[], fileName: string,
+  renderPage: (name: string) => Promise<HTMLElement>, pages: Page[], fileName: string, signal?: AbortSignal,
 ): Promise<void> {
   if (pages.length === 0) return;
+  const aborted = () => new DOMException('Export cancelled', 'AbortError');
+  const abortion = new Promise<never>((_, reject) => {
+    if (signal?.aborted) reject(aborted());
+    signal?.addEventListener('abort', () => reject(aborted()), { once: true });
+  });
+  abortion.catch(() => {}); // only observed through the races below
+  const run = <T,>(p: Promise<T>) => Promise.race([p, abortion]);
   const { jsPDF } = await import('jspdf');
   let doc: InstanceType<typeof jsPDF> | undefined;
   for (const p of pages) {
-    const el = await renderPage(p.name);
-    const image = await toPng(el, { ...imageOptions, width: p.width, height: p.height });
+    if (signal?.aborted) throw aborted();
+    const el = await run(renderPage(p.name));
+    const image = await run(toPng(el, { ...imageOptions, width: p.width, height: p.height }));
     if (!doc) doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [p.width, p.height], compress: true });
     else doc.addPage([p.width, p.height], 'landscape');
     doc.addImage(image, 'PNG', 0, 0, p.width, p.height);
   }
+  if (signal?.aborted) throw aborted();
   downloadBlob(doc!.output('blob'), fileName);
 }
