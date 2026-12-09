@@ -105,7 +105,7 @@ export async function loadProject(
   const plans = new Map<Table, LoadPlan>();
   for (const t of model.tables) {
     if (t.partitions[0]?.kind === 'calculated') continue; // built by materializeCalculated
-    plans.set(t, planPartition(t));
+    plans.set(t, planPartition(t, model.sourceQueryCulture));
   }
 
   // Locate every needed file once (several tables may share one) and total their sizes before reading any bytes.
