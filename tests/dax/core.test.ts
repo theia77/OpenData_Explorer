@@ -30,6 +30,7 @@ const model: Model = {
     },
     { name: 'c', columns: [col('c', 'cause', 'string')], measures: [], partitions: [] },
     { name: 'k', columns: [col('k', 'name', 'string'), col('k', 'v', 'int64')], measures: [], partitions: [] },
+    { name: 'srt', columns: [col('srt', 'word', 'string')], measures: [], partitions: [] },
   ],
   relationships: [],
   unsupported: [],
@@ -58,6 +59,8 @@ describe('DAX core', () => {
     await engine.exec(`INSERT INTO c VALUES ('p'), ('q')`);
     await engine.exec(`CREATE TABLE k (name VARCHAR, v BIGINT)`);
     await engine.exec(`INSERT INTO k VALUES ('Delta',1), ('DELTA',2), ('delta',NULL), ('Echo',4), (NULL,5)`);
+    await engine.exec(`CREATE TABLE srt (word VARCHAR)`);
+    await engine.exec(`INSERT INTO srt VALUES ('Zeta'), ('apple'), ('Mango'), ('banana')`);
     ev = new SqlEvaluator(engine, model);
   });
   afterAll(async () => {
@@ -288,6 +291,21 @@ describe('DAX core', () => {
     expect('sql' in compileQuery(automatic, q({ measures: [m('a', 'CALCULATE(COUNTROWS(f), ALL(f[airport]))')] }))).toBe(true);
     // The same measure computes under Independent.
     expect((await run(all)).rows).toEqual([{ g0: 'A', a: 3 }, { g0: 'B', a: 3 }]);
+  });
+
+  test('textSortsCaseInsensitively', async () => {
+    const word = { table: 'srt', column: 'word' };
+    const asc = await run(q({ groupBy: [word], orderBy: [{ key: 'g0', dir: 'asc' }] }));
+    expect(asc.rows.map((r) => r.g0)).toEqual(['apple', 'banana', 'Mango', 'Zeta']);
+    const desc = await run(q({ groupBy: [word], orderBy: [{ key: 'g0', dir: 'desc' }] }));
+    expect(desc.rows.map((r) => r.g0)).toEqual(['Zeta', 'Mango', 'banana', 'apple']);
+    // A text measure sorts the same way, and text grouping keys break ties the same way.
+    const byMeasure = await run(q({
+      groupBy: [word], measures: [m('w', 'SELECTEDVALUE(srt[word])'), m('one', '1')], orderBy: [{ key: 'one', dir: 'asc' }],
+    }));
+    expect(byMeasure.rows.map((r) => r.g0)).toEqual(['apple', 'banana', 'Mango', 'Zeta']);
+    const byText = await run(q({ groupBy: [word], measures: [m('w', 'SELECTEDVALUE(srt[word])')], orderBy: [{ key: 'w', dir: 'asc' }] }));
+    expect(byText.rows.map((r) => r.w)).toEqual(['apple', 'banana', 'Mango', 'Zeta']);
   });
 
   test('operators', async () => {

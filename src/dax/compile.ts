@@ -831,8 +831,12 @@ export class SqlCompiler {
       + `GROUP BY ${keys.join(', ')})`;
   }
 
-  private measureList(q: VisualQuery, ctx: FilterContext): string[] {
-    return q.measures.map((m) => `${this.expr(m.expr, ctx).sql} AS ${sqlIdent(m.key)}`);
+  private measureList(q: VisualQuery, ctx: FilterContext, types?: Map<string, Ty>): string[] {
+    return q.measures.map((m) => {
+      const e = this.expr(m.expr, ctx);
+      types?.set(m.key, e.ty);
+      return `${e.sql} AS ${sqlIdent(m.key)}`;
+    });
   }
 
   query(q: VisualQuery): CompiledQuery {
@@ -859,10 +863,18 @@ export class SqlCompiler {
     }
     const ctx: FilterContext = { filters, groups, rowVars: new Map() };
 
+    const measureTypes = new Map<string, Ty>();
     const select = [
       ...groups.map((g) => `${FRAME_ALIAS}.${sqlIdent(g.frameAlias)} AS ${sqlIdent(g.frameAlias)}`),
-      ...this.measureList(q, ctx),
+      ...this.measureList(q, ctx, measureTypes),
     ];
+    // Power BI sorts text case-insensitively; the original value breaks ties so the order stays deterministic.
+    const isText = (key: string) => {
+      const g = groups.find((x) => x.frameAlias === key);
+      return g ? isTextColumn(this.model, g.col) : measureTypes.get(key) === 'str';
+    };
+    const sortKey = (key: string, dirNulls: string) =>
+      (isText(key) ? `lower(${ref(key)})${dirNulls}, ${ref(key)}${dirNulls}` : `${ref(key)}${dirNulls}`);
     const inner = `SELECT ${select.join(', ')} FROM ${this.frame(groups, filters, shown.length > 0)} AS ${FRAME_ALIAS}`;
     const ref = (k: string) => `r.${sqlIdent(k)}`;
     const where: string[] = [];
@@ -875,11 +887,11 @@ export class SqlCompiler {
     const order = q.orderBy.map((o) => {
       if (!sortable.includes(o.key)) fail(`sort on unknown key '${o.key}'`);
       const nulls = o.nulls === undefined ? '' : o.nulls === 'first' ? ' NULLS FIRST' : ' NULLS LAST';
-      return `${ref(o.key)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}${nulls}`;
+      return sortKey(o.key, ` ${o.dir === 'desc' ? 'DESC' : 'ASC'}${nulls}`);
     });
     // Deterministic order: break ties by the grouping keys.
     if (order.length) {
-      for (const g of groups) if (!q.orderBy.some((o) => o.key === g.frameAlias)) order.push(`${ref(g.frameAlias)} ASC`);
+      for (const g of groups) if (!q.orderBy.some((o) => o.key === g.frameAlias)) order.push(sortKey(g.frameAlias, ' ASC'));
     }
     if (q.limit !== undefined && !(Number.isSafeInteger(q.limit) && q.limit >= 0)) fail(`limit ${q.limit}`);
     let sql = `SELECT * FROM (${inner}) AS r`;
