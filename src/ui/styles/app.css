@@ -139,9 +139,9 @@ body {
   background: var(--odx-surface); border-bottom: 1px solid var(--odx-border);
 }
 .odx-appheader__brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--odx-s-2); font-size: var(--odx-fs-md); }
-.odx-appheader__mark {
+.odx-brandmark {
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
-  border-radius: var(--odx-r-sm); background: var(--odx-brand); color: var(--odx-on-brand);
+  border-radius: 20%; background: var(--odx-brand); color: var(--odx-on-brand);
 }
 .odx-appheader__title { flex: none; font-weight: 600; white-space: nowrap; }
 .odx-appheader__sep { flex: none; color: var(--odx-text-2); }
@@ -217,6 +217,84 @@ body {
 }
 .odx-statusbar__left, .odx-statusbar__right { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .odx-statusbar__right { text-align: right; }
+
+/* Landing page */
+.odx-landing { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; background: var(--odx-bg); color: var(--odx-text); }
+.odx-landing__main { flex: 1; padding: var(--odx-s-8) var(--odx-s-4) var(--odx-s-6); }
+.odx-landing__column { display: flex; flex-direction: column; gap: var(--odx-s-5); width: 100%; max-width: 960px; margin: 0 auto; }
+.odx-landing__hero {
+  display: flex; flex-direction: column; align-items: center; gap: var(--odx-s-3);
+  padding: var(--odx-s-6) 0 var(--odx-s-4); text-align: center;
+}
+.odx-landing__hero .odx-brandmark { margin-bottom: var(--odx-s-2); box-shadow: var(--odx-shadow-1); }
+.odx-landing__title { margin: 0; font-size: var(--odx-fs-2xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; text-wrap: balance; }
+.odx-landing__lead { margin: 0; max-width: 560px; color: var(--odx-text-2); font-size: var(--odx-fs-lg); line-height: 1.5; text-wrap: pretty; }
+.odx-landing__actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--odx-s-4); }
+.odx-landing__section { display: flex; flex-direction: column; gap: var(--odx-s-2); }
+.odx-landing__subtitle { margin: 0; font-size: var(--odx-fs-md); font-weight: 600; }
+.odx-landing__skipped { margin: var(--odx-s-1) 0 0; padding-left: var(--odx-s-5); }
+.odx-landing__status { display: flex; align-items: center; justify-content: center; gap: var(--odx-s-2); color: var(--odx-text-2); }
+.odx-landing__footer {
+  padding: var(--odx-s-4); border-top: 1px solid var(--odx-border);
+  color: var(--odx-text-2); font-size: var(--odx-fs-sm); text-align: center;
+}
+
+/* Landing action cards */
+.odx-action {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--odx-s-1); min-width: 0;
+  padding: var(--odx-s-5); text-align: left; font: inherit; color: var(--odx-text);
+  background: var(--odx-surface); border: 1px solid var(--odx-border); border-radius: var(--odx-r-lg); box-shadow: var(--odx-shadow-1);
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.odx-action:hover:not(:disabled) { border-color: var(--odx-accent); box-shadow: var(--odx-shadow-2); transform: translateY(-1px); }
+.odx-action:active:not(:disabled) { transform: none; }
+.odx-action:disabled { opacity: .55; }
+.odx-action__icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: var(--odx-s-2);
+  border-radius: var(--odx-r-md); background: var(--odx-surface-2); color: var(--odx-accent);
+}
+.odx-action__title { font-size: var(--odx-fs-lg); font-weight: 600; }
+.odx-action__desc { color: var(--odx-text-2); font-size: var(--odx-fs-sm); line-height: 1.45; }
+.odx-action--primary { border: 2px solid var(--odx-accent); padding: calc(var(--odx-s-5) - 1px); }
+.odx-action--primary .odx-action__icon { background: var(--odx-accent); color: var(--odx-on-accent); }
+.odx-action--primary:hover:not(:disabled) { border-color: var(--odx-accent-hover); }
+
+/* Landing project picker */
+.odx-projects { display: flex; flex-direction: column; gap: var(--odx-s-2); margin: 0; padding: 0; list-style: none; }
+.odx-project {
+  display: flex; align-items: center; gap: var(--odx-s-3); width: 100%; padding: var(--odx-s-3) var(--odx-s-4);
+  text-align: left; font: inherit; color: var(--odx-text);
+  background: var(--odx-surface); border: 1px solid var(--odx-border); border-radius: var(--odx-r-md); box-shadow: var(--odx-shadow-1);
+}
+.odx-project:hover:not(:disabled) { border-color: var(--odx-accent); background: var(--odx-surface-2); }
+.odx-project:disabled { opacity: .55; }
+.odx-project__icon { flex: none; color: var(--odx-accent); }
+.odx-project__text { display: flex; flex-direction: column; min-width: 0; }
+.odx-project__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odx-project__path { color: var(--odx-text-2); font-size: var(--odx-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Locate file dialog */
+.odx-locate__text { margin: 0; }
+.odx-locate__path {
+  display: block; padding: var(--odx-s-2) var(--odx-s-3); overflow-wrap: anywhere;
+  background: var(--odx-surface-2); border: 1px solid var(--odx-border); border-radius: var(--odx-r-sm); font-size: var(--odx-fs-sm);
+}
+
+@media (max-width: 639px) {
+  .odx-landing__main { padding: var(--odx-s-5) var(--odx-s-3) var(--odx-s-5); }
+  .odx-landing__hero { padding: var(--odx-s-2) 0; }
+  .odx-landing__title { font-size: var(--odx-fs-xl); }
+  .odx-landing__lead { font-size: var(--odx-fs-md); }
+  .odx-landing__actions { grid-template-columns: minmax(0, 1fr); gap: var(--odx-s-3); }
+  /* Compact rows: icon beside the title and description. */
+  .odx-action { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--odx-s-3); row-gap: 2px; padding: var(--odx-s-4); }
+  .odx-action__icon { grid-row: span 2; margin-bottom: 0; }
+  .odx-action--primary { padding: calc(var(--odx-s-4) - 1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .odx-action { transition: none; }
+  .odx-action:hover:not(:disabled) { transform: none; }
+}
 
 /* Narrow windows: the Filters pane opens over the canvas; labels give way to icons */
 @media (max-width: 899px) {

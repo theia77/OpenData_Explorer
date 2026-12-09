@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { FileChartColumn, FileInput, FolderOpen, Sparkles } from 'lucide-react';
 import { openFolderWithPicker, openPbixWithPicker, rememberedResolver } from '../app/fileAccess';
 import { formatGb, loadPbixProject, loadProject, type LoadedProject } from '../app/loadProject';
+import { loadSampleProject } from '../app/sample';
 import { findPbipProjectsDetailed, type PbipProject, type SkippedProject } from '../project/pbip';
 import type { ProjectFiles } from '../project/files';
 import type { Engine } from '../engine/engine';
 import { openPbix, PBIX_LEGACY_MESSAGE } from '../project/pbix';
+import { Banner, confirmDialog, Spinner } from './kit';
+import { AppHeader, BrandMark } from './shell/AppHeader';
 import { LocateFileDialog } from './LocateFileDialog';
 
 interface Props {
@@ -13,6 +17,24 @@ interface Props {
   onLoaded: (loaded: LoadedProject) => void;
 }
 
+/** Thrown when the user declines a large load: the open stops quietly, with no error shown. */
+class LoadCancelled extends Error {}
+
+const isAbort = (e: unknown) => e instanceof LoadCancelled || (e instanceof DOMException && e.name === 'AbortError');
+
+function ActionCard({ icon, title, description, primary, disabled, onClick }: {
+  icon: ReactNode; title: string; description: string; primary?: boolean; disabled: boolean; onClick: () => void;
+}) {
+  return (
+    <button type="button" className={primary ? 'odx-action odx-action--primary' : 'odx-action'} onClick={onClick} disabled={disabled}>
+      <span className="odx-action__icon" aria-hidden="true">{icon}</span>
+      <span className="odx-action__title">{title}</span>
+      <span className="odx-action__desc">{description}</span>
+    </button>
+  );
+}
+
+/** The landing page: try the sample report, or open a project folder or a .pbix file. */
 export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const [projects, setProjects] = useState<PbipProject[]>([]);
@@ -22,9 +44,26 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [legacy, setLegacy] = useState(false);
   const busy = status !== '';
 
-  const choose = async () => {
+  const reset = () => {
     setError('');
     setLegacy(false);
+  };
+
+  const trySample = async () => {
+    if (busy) return;
+    reset();
+    setStatus('Downloading the sample report');
+    try {
+      onLoaded(await loadSampleProject(createEngine, setStatus));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStatus('');
+    }
+  };
+
+  const choose = async () => {
+    reset();
     try {
       const { files: f } = await openFolderWithPicker();
       const found = await findPbipProjectsDetailed(f);
@@ -33,12 +72,12 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       setSkipped(found.skipped);
       if (found.projects.length === 0 && found.skipped.length === 0) setError('No .pbip project found in this folder');
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(e instanceof Error ? e.message : String(e));
+      if (!isAbort(e)) setError(e instanceof Error ? e.message : String(e));
     }
   };
 
   const choosePbix = async () => {
-    setError('');
+    reset();
     try {
       const { name, bytes } = await openPbixWithPicker();
       setStatus('Reading report');
@@ -49,7 +88,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       }
       onLoaded(await loadPbixProject(opened.files, name));
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(e instanceof Error ? e.message : String(e));
+      if (!isAbort(e)) setError(e instanceof Error ? e.message : String(e));
     } finally {
       setStatus('');
     }
@@ -57,47 +96,120 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
 
   const open = async (project: PbipProject) => {
     if (!files || busy) return;
-    setError('');
+    reset();
     // Busy before the engine starts, so a second click cannot open the project twice.
     setStatus('Starting the engine');
     try {
-      // loadProject closes the engine when the open fails.
+      // loadProject closes the engine when the open fails or is cancelled.
       const loaded = await loadProject(files, project, await createEngine(), rememberedResolver(), setStatus, {
-        confirmLarge: async (bytes) =>
-          window.confirm(`This data is ${formatGb(bytes)} GB and may exceed browser memory. Continue?`),
+        confirmLarge: async (bytes) => {
+          const ok = await confirmDialog(`This data is ${formatGb(bytes)} GB and may exceed browser memory. Continue?`, {
+            title: 'Large data',
+            confirmLabel: 'Continue',
+          });
+          if (!ok) throw new LoadCancelled('Cancelled');
+          return true;
+        },
       });
       onLoaded(loaded);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!isAbort(e)) setError(e instanceof Error ? e.message : String(e));
     } finally {
       setStatus('');
     }
   };
 
-  if (legacy) {
-    return (
-      <main className="open-screen">
-        <h1>OpenData Explorer</h1>
-        <p role="alert" className="open-legacy">{PBIX_LEGACY_MESSAGE}</p>
-        <button onClick={() => setLegacy(false)}>Back</button>
-      </main>
-    );
-  }
-
   return (
-    <main className="open-screen">
-      <h1>OpenData Explorer</h1>
-      <button onClick={choose} disabled={busy}>Open project folder…</button>
-      <button onClick={choosePbix} disabled={busy}>Open .pbix file</button>
-      {projects.map((p) => (
-        <p key={p.pbipPath}><button onClick={() => open(p)} disabled={busy}>{p.name}</button> <small>{p.pbipPath}</small></p>
-      ))}
-      {skipped.map((s) => (
-        <p key={s.pbipPath} className="open-skipped"><strong>{s.pbipPath}</strong>: {s.reason}</p>
-      ))}
-      {status && <p role="status">{status}…</p>}
-      {error && <p role="alert" className="open-error">{error}</p>}
+    <div className="odx-landing open-screen">
+      <AppHeader title="OpenData Explorer" />
+      <main className="odx-landing__main">
+        <div className="odx-landing__column">
+          <section className="odx-landing__hero">
+            <BrandMark size={40} />
+            <h1 className="odx-landing__title">Explore Power BI reports in your browser</h1>
+            <p className="odx-landing__lead">
+              Open a Power BI project and see its pages, charts and numbers. Your files stay on this computer; nothing is uploaded.
+            </p>
+          </section>
+
+          <div className="odx-landing__actions">
+            <ActionCard
+              primary
+              icon={<Sparkles size={20} />}
+              title="Try the sample report"
+              description="A flight delay report with sample data. Opens in seconds."
+              disabled={busy}
+              onClick={trySample}
+            />
+            <ActionCard
+              icon={<FolderOpen size={20} />}
+              title="Open a project folder"
+              description="A folder containing a .pbip project."
+              disabled={busy}
+              onClick={choose}
+            />
+            <ActionCard
+              icon={<FileInput size={20} />}
+              title="Open a .pbix file"
+              description="Shows the layout; data needs the .pbip format."
+              disabled={busy}
+              onClick={choosePbix}
+            />
+          </div>
+
+          {projects.length > 0 && (
+            <section className="odx-landing__section" aria-labelledby="odx-projects-title">
+              <h2 id="odx-projects-title" className="odx-landing__subtitle">Choose a project</h2>
+              <ul className="odx-projects">
+                {projects.map((p) => (
+                  <li key={p.pbipPath}>
+                    <button type="button" className="odx-project" onClick={() => open(p)} disabled={busy}>
+                      <FileChartColumn className="odx-project__icon" size={20} aria-hidden="true" />
+                      <span className="odx-project__text">
+                        <span className="odx-project__name">{p.name}</span>
+                        <span className="odx-project__path" title={p.pbipPath}>{p.pbipPath}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {skipped.length > 0 && (
+            <Banner tone="warning" title="Some projects in this folder can't be opened">
+              <ul className="odx-landing__skipped">
+                {skipped.map((s) => (
+                  <li key={s.pbipPath} className="open-skipped"><strong>{s.pbipPath}</strong>: {s.reason}</li>
+                ))}
+              </ul>
+            </Banner>
+          )}
+
+          {legacy && (
+            <div className="open-legacy">
+              <Banner tone="warning" title="This .pbix file can't be opened" onDismiss={() => setLegacy(false)}>
+                {PBIX_LEGACY_MESSAGE}
+              </Banner>
+            </div>
+          )}
+
+          {status && (
+            <div className="odx-landing__status">
+              <Spinner size={16} label={status} />
+              <span role="status">{status}…</span>
+            </div>
+          )}
+
+          {error && (
+            <div className="open-error">
+              <Banner tone="error" onDismiss={() => setError('')}>{error}</Banner>
+            </div>
+          )}
+        </div>
+      </main>
+      <footer className="odx-landing__footer">Runs entirely in your browser. Excel and CSV import coming soon.</footer>
       <LocateFileDialog />
-    </main>
+    </div>
   );
 }

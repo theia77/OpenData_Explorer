@@ -11,12 +11,21 @@ interface Props {
   onHome?: () => void;
 }
 
+/** The product's mark: a chart glyph on the brand colour. 20px in the header, larger on the landing page. */
+export function BrandMark({ size = 20 }: { size?: number }) {
+  return (
+    <span className="odx-brandmark" aria-hidden="true" style={{ width: size, height: size }}>
+      <ChartColumnBig size={Math.round(size * 0.7)} strokeWidth={2.5} />
+    </span>
+  );
+}
+
 /** The 48px bar across the top: brand mark, product and project name, actions. */
 export function AppHeader({ title, subtitle, actions, onHome }: Props) {
   return (
     <header className="odx-appheader">
       <div className="odx-appheader__brand">
-        <span className="odx-appheader__mark" aria-hidden="true"><ChartColumnBig size={14} strokeWidth={2.5} /></span>
+        <BrandMark />
         <span className={subtitle ? 'odx-appheader__title odx-hide-narrow' : 'odx-appheader__title'}>{title}</span>
         {subtitle && (
           <>
