@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import { findPbipProjects } from '../../src/project/pbip';
@@ -154,4 +155,43 @@ test('outspaceKeepsReportWallpaperElseUsesAppBackground', () => {
   expect(outspaceColor(plain.report.theme)).toBeUndefined();
   render(<ReportView project={plain} grouping="indian" />);
   expect((document.querySelector('.odx-shell__main') as HTMLElement).style.background).toBe('');
+});
+
+test('canvasKeepsReportStylingInDarkMode', () => {
+  document.documentElement.dataset.theme = 'dark';
+  render(<ReportView project={makeProject().project} grouping="indian" />);
+  expect(document.querySelector('.report-view .canvas')).not.toBeNull();
+  // jsdom does not compute color-scheme, line-height inheritance or scrollbar properties, so assert the rules themselves:
+  // the app's global rules (dark colour-scheme, 14px/1.4 body text, thin scrollbars, border-box) must be undone on .canvas.
+  const css = readFileSync('src/ui/styles/app.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const declarationsFor = (selector: RegExp) => Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    .filter((m) => selector.test(m[1].trim())).map((m) => m[2]).join(';');
+  const onCanvas = declarationsFor(/^(?:\.report-view\s+)?\.canvas$/);
+  expect(onCanvas).toMatch(/color-scheme:\s*light/);
+  expect(onCanvas).toMatch(/line-height:\s*normal/);
+  expect(onCanvas).toMatch(/font-size:\s*16px/);
+  expect(onCanvas).toMatch(/scrollbar-width:\s*auto/);
+  expect(onCanvas).toMatch(/scrollbar-color:\s*auto/);
+  expect(declarationsFor(/\.canvas\s+\*/)).toMatch(/box-sizing:\s*content-box/);
+  // Descendants are matched by the global `*` scrollbar rule directly, so that rule must skip the canvas.
+  expect(declarationsFor(/^\*:not\(.*\.canvas/)).toMatch(/scrollbar-width:\s*thin/);
+});
+
+test('pageTabsScrollSidewaysOnWheelWhenOverflowing', () => {
+  render(<ReportView project={makeProject().project} grouping="indian" />);
+  const list = screen.getByRole('tablist');
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 800 });
+  Object.defineProperty(list, 'clientWidth', { configurable: true, value: 300 });
+  list.scrollLeft = 0;
+  const wheel = new WheelEvent('wheel', { deltaY: 120, cancelable: true, bubbles: true });
+  list.dispatchEvent(wheel);
+  expect(list.scrollLeft).toBe(120);
+  expect(wheel.defaultPrevented).toBe(true);
+  // Not overflowing: leave the wheel alone so the page can scroll.
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 300 });
+  list.scrollLeft = 0;
+  const second = new WheelEvent('wheel', { deltaY: 120, cancelable: true, bubbles: true });
+  list.dispatchEvent(second);
+  expect(list.scrollLeft).toBe(0);
+  expect(second.defaultPrevented).toBe(false);
 });
