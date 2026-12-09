@@ -235,7 +235,7 @@ body {
 .odx-landing__hero .odx-brandmark { margin-bottom: var(--odx-s-2); box-shadow: var(--odx-shadow-1); }
 .odx-landing__title { margin: 0; font-size: var(--odx-fs-2xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; text-wrap: balance; }
 .odx-landing__lead { margin: 0; max-width: 560px; color: var(--odx-text-2); font-size: var(--odx-fs-lg); line-height: 1.5; text-wrap: pretty; }
-.odx-landing__actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--odx-s-4); }
+.odx-landing__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--odx-s-4); }
 .odx-landing__section { display: flex; flex-direction: column; gap: var(--odx-s-2); }
 .odx-landing__subtitle { margin: 0; font-size: var(--odx-fs-md); font-weight: 600; }
 .odx-landing__skipped { margin: var(--odx-s-1) 0 0; padding-left: var(--odx-s-5); }
@@ -244,6 +244,20 @@ body {
   padding: var(--odx-s-4); border-top: 1px solid var(--odx-border);
   color: var(--odx-text-2); font-size: var(--odx-fs-sm); text-align: center;
 }
+
+/* Drop overlay and sheet chooser */
+.odx-dropzone { position: fixed; inset: 0; z-index: 50; display: flex; padding: var(--odx-s-4); background: var(--odx-bg); opacity: .94; pointer-events: none; }
+.odx-dropzone__box {
+  flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
+  border: 2px dashed var(--odx-accent); border-radius: var(--odx-r-lg);
+  color: var(--odx-accent); font-size: var(--odx-fs-lg); font-weight: 600;
+}
+.odx-sheets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--odx-s-1); max-height: 50vh; overflow-y: auto; }
+.odx-sheets__item { display: flex; align-items: center; gap: var(--odx-s-2); padding: var(--odx-s-1) var(--odx-s-2); border-radius: var(--odx-r-sm); cursor: pointer; overflow-wrap: anywhere; }
+.odx-sheets__item:hover { background: var(--odx-surface-2); }
+.odx-sheets__item:has(input:disabled) { color: var(--odx-text-2); cursor: default; }
+.odx-sheets__item input { cursor: inherit; accent-color: var(--odx-accent); }
+.odx-sheets__item input:focus-visible { outline: 2px solid var(--odx-focus); outline-offset: 2px; }
 
 /* Landing action cards */
 .odx-action {
