@@ -4,7 +4,7 @@ import type { Literal } from '../../report/types';
 import { boolProp, numProp, pt, strProp } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
-import { fieldFormat, roleItems, useVisualData } from './useVisualData';
+import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
 
 const isGroup = (key: string) => /^g\d+$/.test(key);
 
@@ -49,7 +49,7 @@ export function TableEx(props: VisualProps) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {rows.slice(0, MAX_RENDERED).map((r, i) => (
             <tr key={i}>
               {cols.map((c) => <td key={c.key} style={cell(c.key)}>{text(r[c.key] ?? null, c.fs)}</td>)}
             </tr>
@@ -65,6 +65,9 @@ export function TableEx(props: VisualProps) {
           )}
         </tbody>
       </table>
+      {rows.length > MAX_RENDERED && (
+        <div style={{ padding: '3px 6px', fontStyle: 'italic', opacity: 0.7 }}>{capNote(rows.length, 'rows', grouping)}</div>
+      )}
     </div>
   );
 }
