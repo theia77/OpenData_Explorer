@@ -135,7 +135,7 @@ const barValue = (v: Literal) => (v === null ? '-' : v);
 
 /** Clustered bar (horizontal) and column (vertical) charts. */
 export function BarColumn(props: VisualProps) {
-  const data = useVisualData(props, { chart: true });
+  const data = useVisualData(props, { chart: 'split' });
   if (data.status === 'loading') return <Spinner />;
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
   const m = chartModel(props, data.spec, data.result, data.highlighted, data.selected);

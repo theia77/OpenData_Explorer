@@ -363,12 +363,15 @@ describe('buildVisualQuery semantics', () => {
     expect(sqlOf(build(card))).toBe(highlighted);
     expect(sqlOf(build(table))).toBe(highlighted);
     expect(sqlOf(build(other))).toBe(highlighted);
-    expect(build(other, true).query.filters).toEqual([]);
+    expect(sqlOf(build(other, true))).toBe(highlighted); // a line chart takes the highlight as a filter
     expect(sqlOf(build(bar([])))).toBe(highlighted); // the source's highlighted series
     expect(build(bar([]), true).query.filters).toEqual([]);
     // A table that is the source keeps all its rows.
     st.highlight = { source: 'tbl', field: colRef('cat'), values: ['A'] };
     expect(build(table).query.filters).toEqual([]);
     expect(sqlOf(build(card))).toBe(highlighted);
+    // A line chart that is the source keeps all its points.
+    st.highlight = { source: 'bar2', field: colRef('name'), values: ['Echo'] };
+    expect(build(other).query.filters).toEqual([]);
   });
 });
