@@ -1,0 +1,70 @@
+import type { CSSProperties } from 'react';
+import { formatValue } from '../../format/format';
+import type { Literal } from '../../report/types';
+import { boolProp, numProp, pt, strProp } from '../theme';
+import { Placeholder, Spinner } from './Placeholder';
+import type { VisualProps } from './registry';
+import { fieldFormat, roleItems, useVisualData } from './useVisualData';
+
+const isGroup = (key: string) => /^g\d+$/.test(key);
+
+/** A table: header row, one row per group formatted per column, then a bold totals row. */
+export function TableEx(props: VisualProps) {
+  const data = useVisualData(props);
+  if (data.status === 'loading') return <Spinner />;
+  if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
+
+  const { project, visual, grouping } = props;
+  const objs = visual.objects;
+  const cols = roleItems(data.spec, 'Values').map((c) => ({ ...c, fs: fieldFormat(project.model, c.field) }));
+  const { rows, totals } = data.result;
+  const text = (v: Literal, fs: string | undefined) => formatValue(v, fs, grouping);
+  const label = project.report.theme.textClasses.label ?? {};
+
+  const font: CSSProperties = {
+    fontFamily: strProp(objs, 'values', 'fontFamily') ?? label.fontFace,
+    fontSize: pt(numProp(objs, 'values', 'fontSize') ?? label.fontSize),
+    color: strProp(objs, 'values', 'fontColor') ?? label.color,
+  };
+  const rule = (boolProp(objs, 'grid', 'gridHorizontal') ?? true)
+    ? `1px solid ${strProp(objs, 'grid', 'gridHorizontalColor') ?? '#E6E6E6'}` : undefined;
+  const cell = (key: string): CSSProperties => ({
+    padding: '3px 6px', textAlign: isGroup(key) ? 'left' : 'right', borderBottom: rule, whiteSpace: 'nowrap',
+  });
+  const head: CSSProperties = {
+    color: strProp(objs, 'columnHeaders', 'fontColor') ?? label.color,
+    background: strProp(objs, 'columnHeaders', 'backColor'),
+    fontSize: pt(numProp(objs, 'columnHeaders', 'fontSize') ?? label.fontSize),
+    fontWeight: 600,
+    position: 'sticky',
+    top: 0,
+  };
+
+  return (
+    <div style={{ width: '100%', height: '100%', overflow: 'auto' }}>
+      <table style={{ borderCollapse: 'collapse', width: '100%', ...font }}>
+        <thead>
+          <tr>
+            {cols.map((c) => <th key={c.key} style={{ ...cell(c.key), ...head }}>{c.displayName}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {cols.map((c) => <td key={c.key} style={cell(c.key)}>{text(r[c.key] ?? null, c.fs)}</td>)}
+            </tr>
+          ))}
+          {totals && (
+            <tr style={{ fontWeight: 'bold' }}>
+              {cols.map((c, i) => (
+                <td key={c.key} style={cell(c.key)}>
+                  {isGroup(c.key) ? (i === 0 ? 'Total' : '') : text(totals[c.key] ?? null, c.fs)}
+                </td>
+              ))}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -1,0 +1,147 @@
+import { useEffect, useRef } from 'react';
+import * as echarts from 'echarts/core';
+import { BarChart, LineChart } from 'echarts/charts';
+import { GridComponent, TooltipComponent } from 'echarts/components';
+import { SVGRenderer } from 'echarts/renderers';
+import { formatValue, formatWithUnits } from '../../format/format';
+import type { Literal } from '../../report/types';
+import type { VisualSpec } from '../../query/visualQuery';
+import type { QueryResult } from '../../dax/evaluator';
+import { boolProp, numProp, strProp, themeColor } from '../theme';
+import { Placeholder, Spinner } from './Placeholder';
+import type { VisualProps } from './registry';
+import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat } from './useVisualData';
+
+echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, SVGRenderer]);
+
+/** Points (Power BI font sizes) to CSS pixels, as ECharts takes them. */
+export const px = (ptSize: number | undefined) => (ptSize === undefined ? undefined : (ptSize * 4) / 3);
+
+/** An ECharts instance with the SVG renderer, resized with its box. `onClick` receives the clicked data index. */
+export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption; onClick?: (dataIndex: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const chart = useRef<ReturnType<typeof echarts.init>>();
+  const click = useRef(onClick);
+  click.current = onClick;
+
+  useEffect(() => {
+    const c = echarts.init(box.current!, undefined, { renderer: 'svg' });
+    chart.current = c;
+    c.on('click', (p: { dataIndex?: number }) => { if (p.dataIndex !== undefined) click.current?.(p.dataIndex); });
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => c.resize());
+    ro?.observe(box.current!);
+    return () => {
+      ro?.disconnect();
+      c.dispose();
+      chart.current = undefined;
+    };
+  }, []);
+  useEffect(() => { chart.current?.setOption(option, true); }, [option]);
+
+  return <div ref={box} style={{ width: '100%', height: '100%' }} />;
+}
+
+/** What bar, column and line charts share: categories, one series per measure, labels and colours. */
+export interface ChartModel {
+  categories: Literal[];
+  categoryText: string[];
+  series: { name: string; values: Literal[]; color: string; formatString?: string; label: (v: Literal) => string }[];
+  valueAxisLabel: (v: number) => string;
+}
+
+/** Builds the chart model from the query result, or the reason the chart cannot be drawn exactly. */
+export function chartModel(props: VisualProps, spec: VisualSpec, result: QueryResult): ChartModel | { unsupported: string } {
+  const { project, visual, grouping } = props;
+  const objs = visual.objects;
+  if (roleItems(spec, 'Series').length) return { unsupported: 'charts with a legend (Series) field' };
+  const [cat] = roleItems(spec, 'Category');
+  const ys = roleItems(spec, 'Y');
+  if (!cat || ys.length === 0) return { unsupported: 'chart without a category and a value' };
+  const fmt: LabelFormat | { unsupported: string } = labelFormat(objs, 'labels', grouping);
+  if ('unsupported' in fmt) return fmt;
+
+  const catFs = fieldFormat(project.model, cat.field);
+  const categories = result.rows.map((r) => r[cat.key] ?? null);
+  const fill = strProp(objs, 'dataPoint', 'fill');
+  const series = ys.map((y, i) => {
+    const values = result.rows.map((r) => r[y.key] ?? null);
+    const fs = fieldFormat(project.model, y.field);
+    const scaleMax = scaleMaxOf(values);
+    return {
+      name: y.displayName,
+      values,
+      color: (ys.length === 1 ? fill : undefined) ?? themeColor(project.report.theme, i),
+      formatString: fs,
+      label: (v: Literal) => fmt(v, fs, scaleMax),
+    };
+  });
+  const axisMax = Math.max(...series.map((s) => scaleMaxOf(s.values)));
+  const axisFs = series[0].formatString;
+  return {
+    categories,
+    categoryText: categories.map((c) => (c === null ? '(Blank)' : formatValue(c, catFs, grouping))),
+    series,
+    valueAxisLabel: (v) => formatWithUnits(v, axisFs, 'auto', undefined, grouping, axisMax),
+  };
+}
+
+/** Axis, label and grid options read from the visual's objects. */
+export function axisStyle(props: VisualProps) {
+  const objs = props.visual.objects;
+  const label = props.project.report.theme.textClasses.label ?? {};
+  return {
+    showValueAxis: boolProp(objs, 'valueAxis', 'show') ?? true,
+    gridlines: boolProp(objs, 'valueAxis', 'gridlineShow') ?? true,
+    gridColor: strProp(objs, 'valueAxis', 'gridlineColor') ?? '#E6E6E6',
+    valueLabel: { color: strProp(objs, 'valueAxis', 'labelColor') ?? label.color, fontSize: px(numProp(objs, 'valueAxis', 'fontSize') ?? label.fontSize) },
+    categoryLabel: { color: strProp(objs, 'categoryAxis', 'labelColor') ?? label.color, fontSize: px(numProp(objs, 'categoryAxis', 'fontSize') ?? label.fontSize) },
+    showDataLabels: boolProp(objs, 'labels', 'show') ?? false,
+    dataLabel: { color: strProp(objs, 'labels', 'color') ?? label.color, fontSize: px(numProp(objs, 'labels', 'fontSize') ?? label.fontSize) },
+  };
+}
+
+/** Clicking a category highlights it on the page. */
+export function highlightOnClick(props: VisualProps, spec: VisualSpec, categories: Literal[]) {
+  const [cat] = roleItems(spec, 'Category');
+  return (i: number) => props.dispatch({ type: 'highlight', source: props.visual.name, field: cat.field, values: [categories[i]] });
+}
+
+/** Clustered bar (horizontal) and column (vertical) charts. */
+export function BarColumn(props: VisualProps) {
+  const data = useVisualData(props);
+  if (data.status === 'loading') return <Spinner />;
+  if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
+  const m = chartModel(props, data.spec, data.result);
+  if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
+
+  const horizontal = props.visual.type === 'clusteredBarChart';
+  const st = axisStyle(props);
+  const categoryAxis = {
+    type: 'category', data: m.categoryText, inverse: horizontal,
+    axisLabel: { ...st.categoryLabel }, axisTick: { show: false },
+  };
+  const valueAxis = {
+    type: 'value', show: st.showValueAxis,
+    axisLabel: { ...st.valueLabel, formatter: m.valueAxisLabel },
+    splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
+  };
+  const option = {
+    animation: false,
+    grid: { left: 4, right: horizontal ? 48 : 8, top: horizontal ? 4 : 20, bottom: 4, containLabel: true },
+    tooltip: { trigger: 'item' },
+    xAxis: horizontal ? valueAxis : categoryAxis,
+    yAxis: horizontal ? categoryAxis : valueAxis,
+    series: m.series.map((s) => ({
+      type: 'bar',
+      name: s.name,
+      data: s.values.map((v) => (v === null ? '-' : v)),
+      itemStyle: { color: s.color },
+      label: {
+        show: st.showDataLabels, position: horizontal ? 'right' : 'top', ...st.dataLabel,
+        formatter: (p: { value: Literal }) => s.label(p.value),
+      },
+      tooltip: { valueFormatter: (v: Literal) => s.label(v) },
+    })),
+  };
+  return <EChart option={option} onClick={highlightOnClick(props, data.spec, m.categories)} />;
+}
