@@ -7,6 +7,7 @@ import { fixtureFiles } from '../helpers/fixtureFiles';
 import { createNodeEngine } from '../helpers/nodeEngine';
 import { findPbipProjects } from '../../src/project/pbip';
 import { loadProject, type LoadedProject } from '../../src/app/loadProject';
+import * as dataset from '../../src/data/dataset';
 import { createDataset, importCsv } from '../../src/data/dataset';
 import { datasetProject } from '../../src/data/workspace';
 
@@ -216,4 +217,18 @@ test('dialogShowsAThrownError', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rename' }));
   await within(dialog()).findByText('The engine stopped');
   expect((within(dialog()).getByRole('button', { name: 'Rename' }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+test('thrownStepShowsItsMessageAndKeepsFocus', async () => {
+  await shop();
+  pick('price', 'Remove');
+  await waitFor(() => expect(headerNames()).toEqual(['id', 'name']));
+  vi.spyOn(dataset, 'removeStep').mockRejectedValue(new Error('The engine stopped'));
+  const del = screen.getByRole('button', { name: 'Delete step Removed price' });
+  del.focus();
+  fireEvent.click(del);
+  const pane = within(screen.getByRole('complementary', { name: 'Applied steps' }));
+  await pane.findByText('The engine stopped');
+  expect(headerNames()).toEqual(['id', 'name']);
+  expect(document.activeElement).toBe(del);
 });
