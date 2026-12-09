@@ -7,7 +7,7 @@ import { loadModel } from '../../src/model/load';
 import { loadReport } from '../../src/report/load';
 import type { LoadedProject } from '../../src/app/loadProject';
 import type { Engine } from '../../src/engine/engine';
-import { pageBackground } from '../../src/ui/theme';
+import { outspaceColor, pageBackground } from '../../src/ui/theme';
 
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
@@ -134,4 +134,24 @@ test('canvasKeepsReportBackgroundInDarkMode', () => {
   probe.style.background = pageBackground(report.theme);
   expect(canvas.style.background).toBe(probe.style.background);
   expect(canvas.style.background).not.toBe('');
+});
+
+test('outspaceKeepsReportWallpaperElseUsesAppBackground', () => {
+  document.documentElement.dataset.theme = 'dark';
+  const wallpaper = outspaceColor(report.theme);
+  expect(wallpaper).toBeTruthy(); // the fixture's theme defines one
+  render(<ReportView project={makeProject().project} grouping="indian" />);
+  const main = document.querySelector('.odx-shell__main') as HTMLElement;
+  const probe = document.createElement('div');
+  probe.style.background = wallpaper!;
+  expect(main.style.background).toBe(probe.style.background);
+  cleanup();
+
+  // A theme without an outspace colour: no inline background, so the CSS token (--odx-bg) applies.
+  const raw = structuredClone(report.theme.raw) as { visualStyles?: { page?: { '*'?: { outspace?: unknown } } } };
+  delete raw.visualStyles?.page?.['*']?.outspace;
+  const plain = { ...makeProject().project, report: { ...report, theme: { ...report.theme, raw } } };
+  expect(outspaceColor(plain.report.theme)).toBeUndefined();
+  render(<ReportView project={plain} grouping="indian" />);
+  expect((document.querySelector('.odx-shell__main') as HTMLElement).style.background).toBe('');
 });

@@ -22,9 +22,9 @@ export function pageBackground(theme: Theme): string {
   return styleColor(theme, 'background') ?? theme.background;
 }
 
-/** The colour around the canvas (Power BI's "wallpaper"). */
-export function outspaceColor(theme: Theme): string {
-  return styleColor(theme, 'outspace') ?? '#EAEAEA';
+/** The colour around the canvas (Power BI's "wallpaper") when the theme defines one; else the app's own background shows. */
+export function outspaceColor(theme: Theme): string | undefined {
+  return styleColor(theme, 'outspace');
 }
 
 /** Power BI font sizes are in points. */
