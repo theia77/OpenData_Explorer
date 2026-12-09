@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { ChartColumnBig, ChevronDown, Download, FileText, Image } from 'lucide-react';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
@@ -74,6 +74,17 @@ export function ReportView({ project, grouping, onHome }: Props) {
   const [stagePage, setStagePage] = useState<Page>();
   const stageResolve = useRef<(el: HTMLElement) => void>();
   const [exporting, setExporting] = useState<'png' | 'pdf'>();
+  const exportTrigger = useRef<HTMLButtonElement | null>(null);
+  const wasExporting = useRef(false);
+  // The Export trigger is disabled while exporting, which drops its focus to the body; give it back afterwards.
+  useEffect(() => {
+    const busyNow = exporting !== undefined;
+    if (wasExporting.current && !busyNow) {
+      const a = document.activeElement;
+      if (!a || a === document.body) exportTrigger.current?.focus();
+    }
+    wasExporting.current = busyNow;
+  }, [exporting]);
   /** The interaction state when the PDF started: the live UI cannot disturb the pages being rendered. */
   const [stageState, setStageState] = useState<InteractionState>();
   const abort = useRef<AbortController>();
@@ -131,7 +142,8 @@ export function ReportView({ project, grouping, onHome }: Props) {
       ]}
       trigger={({ open, toggle, ref }) => (
         <button
-          ref={ref} type="button" className="odx-btn odx-btn--subtle" onClick={toggle}
+          ref={(el) => { exportTrigger.current = el; if (typeof ref === 'function') ref(el); else if (ref) (ref as MutableRefObject<HTMLButtonElement | null>).current = el; }}
+          type="button" className="odx-btn odx-btn--subtle" onClick={toggle}
           aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page}
           aria-label={busy ? 'Exporting' : 'Export'} title="Export"
         >

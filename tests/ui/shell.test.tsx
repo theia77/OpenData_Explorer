@@ -25,6 +25,11 @@ vi.mock('../../src/ui/OpenScreen', () => ({
     <main className="open-screen"><button onClick={() => onLoaded(h.project)}>Open fixture</button></main>
   ),
 }));
+const exportMock = vi.hoisted(() => ({ png: vi.fn<() => Promise<void>>() }));
+vi.mock('../../src/export/export', async (orig) => ({
+  ...(await orig<typeof import('../../src/export/export')>()),
+  exportNodePng: () => exportMock.png(),
+}));
 vi.mock('../../src/engine/browser', () => ({ createBrowserEngine: vi.fn() }));
 
 import { App } from '../../src/ui/App';
@@ -197,4 +202,22 @@ test('pageTabsScrollSidewaysOnWheelWhenOverflowing', () => {
   list.dispatchEvent(second);
   expect(list.scrollLeft).toBe(0);
   expect(second.defaultPrevented).toBe(false);
+});
+
+test('exportTriggerRegainsFocusWhenAnExportFinishes', async () => {
+  let finish!: () => void;
+  exportMock.png.mockReturnValue(new Promise<void>((r) => { finish = r; }));
+  render(<ReportView project={makeProject().project} grouping="indian" />);
+  const trigger = screen.getByRole('button', { name: 'Export' });
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('menuitem', { name: /This page as PNG/ }));
+  const busy = await screen.findByRole('button', { name: 'Exporting' });
+  expect((busy as HTMLButtonElement).disabled).toBe(true);
+  // Browsers drop focus from a control that becomes disabled; jsdom does not, so do it by hand.
+  busy.removeAttribute('disabled');
+  busy.blur();
+  busy.setAttribute('disabled', '');
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => { finish(); });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Export' })).toBe(document.activeElement));
 });
