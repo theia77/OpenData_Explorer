@@ -177,8 +177,9 @@ export function FilterPane({ page, visual, ...props }: Props) {
     ['Filters on all pages', props.project.report.filters],
   ];
   return (
-    <section className="filter-pane" aria-label="Filters" style={{ fontSize: 12, padding: 8 }}>
-      <h2 style={{ fontSize: 14, margin: '0 0 8px' }}>Filters</h2>
+    <section className="filter-pane" aria-label="Filters">
+      {/* The pane around it shows the title. */}
+      <h2 className="odx-sr-only">Filters</h2>
       {sections.map(([title, filters]) => (
         <div key={title} style={{ marginBottom: 10 }}>
           <h3 style={{ fontSize: 12, margin: '0 0 4px' }}>{title}</h3>

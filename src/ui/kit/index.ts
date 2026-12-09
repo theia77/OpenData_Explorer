@@ -4,4 +4,4 @@ export { Menu, type MenuProps, type MenuItem } from './Menu';
 export { Dialog, confirmDialog, type DialogProps } from './Dialog';
 export { Banner, type BannerProps } from './Banner';
 export { Spinner } from './Spinner';
-export { ThemeToggle } from './ThemeToggle';
+export { ThemeToggle, applySavedTheme } from './ThemeToggle';
