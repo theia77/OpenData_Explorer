@@ -9,7 +9,7 @@ import { FilterPane } from './FilterPane';
 import { emptyInteractionState, reduceInteraction } from './interaction';
 import type { InteractionState } from '../query/visualQuery';
 import type { Page } from '../report/types';
-import { strProp } from './theme';
+import { outspaceColor, strProp } from './theme';
 import { Banner, Button, Dialog, Menu, Spinner } from './kit';
 import { AppHeader } from './shell/AppHeader';
 import { PageTabs, pageTabId } from './shell/PageTabs';
@@ -120,6 +120,7 @@ export function ReportView({ project, grouping, onHome }: Props) {
 
   const visual = page?.visuals.find((v) => v.name === selected);
   const visualTitle = visual && strProp(visual.vcObjects, 'title', 'text');
+  const outspace = outspaceColor(project.report.theme);
   const busy = exporting !== undefined;
   const exportMenu = (
     <Menu
@@ -148,7 +149,8 @@ export function ReportView({ project, grouping, onHome }: Props) {
       <AppHeader title="OpenData Explorer" subtitle={project.project.name} actions={exportMenu} onHome={onHome} />
       <div className="odx-shell__body">
         <ViewRail views={VIEWS} current="report" onSelect={noop} />
-        <main className="odx-shell__main">
+        {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
+        <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
           {exportError && (
             <div className="odx-shell__banner">
               <Banner tone="error" title="Export failed" onDismiss={() => setExportError(undefined)}>{exportError}</Banner>
