@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import { findPbipProjects } from '../../src/project/pbip';
 import { loadModel } from '../../src/model/load';
@@ -40,9 +40,9 @@ const visualOf = (p: Page, name: string) => p.visuals.find((v) => v.name === nam
 const stub = (fn: (q: VisualQuery) => QueryResult | Unsupported): Evaluator => ({ evaluate: async (q) => fn(q) });
 const shownKeys = (q: VisualQuery) => q.measures.filter((m) => !m.hidden).map((m) => m.key);
 
-function renderVisual(page: Page, visual: Visual, evaluator: Evaluator) {
+function renderVisual(page: Page, visual: Visual, evaluator: Evaluator, state = emptyInteractionState()) {
   const props: VisualProps = {
-    project, page, visual, state: emptyInteractionState(), dispatch: () => {}, grouping: 'indian',
+    project, page, visual, state, dispatch: () => {}, grouping: 'indian',
   };
   const Visual = visualRegistry[visual.type];
   return render(
@@ -101,6 +101,38 @@ describe('visuals', () => {
     expect(rows).toHaveLength(4);
     expect(cells(rows[3])).toEqual(['Total', '4,69,717', '20.60%', '62.6', '1.68%']);
     expect(rows[3].style.fontWeight).toBe('bold');
+  });
+
+  test('tableRendersAtMost1000RowsWithANote', async () => {
+    const page = pageOf('airlines_airports');
+    renderVisual(page, visualOf(page, 'aa_airline_table'), stub((q) => {
+      const keys = shownKeys(q);
+      const row = (i: number) => Object.fromEntries([['g0', `A${i}`], ...keys.map((k) => [k, i])]);
+      return { rows: Array.from({ length: 1500 }, (_, i) => row(i)), totals: Object.fromEntries(keys.map((k) => [k, 99999])) };
+    }));
+    const table = await screen.findByRole('table');
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(1 + 1000 + 1); // header, capped body, totals over all rows
+    expect(rows.at(-1)!.textContent).toContain('Total');
+    expect(screen.getByText('Showing first 1,000 of 1,500 rows')).toBeTruthy();
+  });
+
+  test('slicerRendersAtMost1000ItemsWithANote', async () => {
+    renderVisual(overview, visualOf(overview, 'overview_slicer_airline'),
+      stub(() => ({ rows: Array.from({ length: 1200 }, (_, i) => ({ g0: `Airline ${i}` })) })));
+    fireEvent.click(await screen.findByRole('button'));
+    expect(screen.getAllByRole('option')).toHaveLength(1 + 1000); // All, then the capped items
+    expect(screen.getByText('Showing first 1,000 of 1,200 items')).toBeTruthy();
+  });
+
+  test('slicerSelectionMatchesTextIgnoringCase', async () => {
+    const visual = visualOf(overview, 'overview_slicer_airline');
+    const state = emptyInteractionState();
+    state.slicers.set(visual.name, ['delta air lines inc.']);
+    renderVisual(overview, visual, stub(() => ({ rows: [{ g0: 'Delta Air Lines Inc.' }, { g0: 'Spirit Air Lines' }] })), state);
+    fireEvent.click(await screen.findByRole('button'));
+    const on = screen.getAllByRole('option').filter((o) => o.getAttribute('aria-selected') === 'true');
+    expect(on.map((o) => o.textContent)).toEqual(['Delta Air Lines Inc.']);
   });
 
   test('textboxRendersRuns', () => {

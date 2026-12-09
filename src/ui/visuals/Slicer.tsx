@@ -4,7 +4,8 @@ import type { Literal } from '../../report/types';
 import { boolProp, numProp, pt, strProp } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
-import { fieldFormat, roleItems, useVisualData } from './useVisualData';
+import { sameLiteral } from '../interaction';
+import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
 
 /** A list or dropdown of the field's distinct values (ascending) with "All"; Ctrl-click selects several. */
 export function Slicer(props: VisualProps) {
@@ -21,12 +22,12 @@ export function Slicer(props: VisualProps) {
   const fs = fieldFormat(project.model, item.field);
   const label = (v: Literal) => (v === null ? '(Blank)' : formatValue(v, fs, grouping));
   const selected = state.slicers.get(visual.name) ?? [];
-  const isSelected = (v: Literal) => selected.some((s) => s === v);
+  const isSelected = (v: Literal) => selected.some((s) => sameLiteral(s, v));
 
   const choose = (v: Literal | 'all', e: MouseEvent) => {
     let next: Literal[];
     if (v === 'all') next = [];
-    else if (e.ctrlKey || e.metaKey) next = isSelected(v) ? selected.filter((s) => s !== v) : [...selected, v];
+    else if (e.ctrlKey || e.metaKey) next = isSelected(v) ? selected.filter((s) => !sameLiteral(s, v)) : [...selected, v];
     else next = selected.length === 1 && isSelected(v) ? [] : [v];
     dispatch({ type: 'slicer', visual: visual.name, values: next });
   };
@@ -40,7 +41,7 @@ export function Slicer(props: VisualProps) {
   const list = (
     <ul role="listbox" aria-multiselectable="true" style={{ listStyle: 'none', margin: 0, padding: 0, overflowY: 'auto', ...itemStyle }}>
       {[{ key: 'all', v: 'all' as const, text: 'All', on: selected.length === 0 },
-        ...values.map((v, i) => ({ key: String(i), v, text: label(v), on: isSelected(v) }))].map((o) => (
+        ...values.slice(0, MAX_RENDERED).map((v, i) => ({ key: String(i), v, text: label(v), on: isSelected(v) }))].map((o) => (
         <li
           key={o.key}
           role="option"
@@ -52,6 +53,9 @@ export function Slicer(props: VisualProps) {
           {o.text}
         </li>
       ))}
+      {values.length > MAX_RENDERED && (
+        <li style={{ padding: '1px 4px', fontStyle: 'italic', opacity: 0.7 }}>{capNote(values.length, 'items', grouping)}</li>
+      )}
     </ul>
   );
 

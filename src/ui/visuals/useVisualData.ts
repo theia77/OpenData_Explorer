@@ -118,5 +118,12 @@ export function labelFormat(objs: Record<string, unknown>, obj: string, grouping
 export const scaleMaxOf = (values: Literal[]) =>
   values.reduce<number>((m, v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(m, Math.abs(v)) : m), 0);
 
+/** The most table rows or slicer items drawn: more would freeze the tab. Totals still come from the query. */
+export const MAX_RENDERED = 1000;
+
+/** The note under a capped table or slicer, e.g. "Showing first 1,000 of 4,80,000 rows". */
+export const capNote = (total: number, noun: string, grouping: NumberGrouping) =>
+  `Showing first ${formatValue(MAX_RENDERED, '#,0', grouping)} of ${formatValue(total, '#,0', grouping)} ${noun}`;
+
 /** The items of a role, or an empty list. */
 export const roleItems = (spec: VisualSpec, role: string): RoleItem[] => spec.roles[role] ?? [];
