@@ -125,16 +125,46 @@ describe('cross-highlight drawing', () => {
     expect(opt.series[0].data[0]).toMatchObject({ value: 2.5e6, itemStyle: { borderWidth: 2 } });
   });
 
-  test('lineOverlaysHighlightOnDimmedBase', async () => {
-    let n = 0;
+  test('lineTakesHighlightAsFilter', async () => {
+    const queries: VisualQuery[] = [];
     const evaluator: Evaluator = {
-      evaluate: async (q) => ({ rows: [{ g0: 1, [shownKey(q)]: ++n === 1 ? 10 : 4 }, { g0: 2, [shownKey(q)]: n === 1 ? 12 : 5 }] }),
+      evaluate: async (q) => {
+        queries.push(q);
+        return { rows: [{ g0: 1, [shownKey(q)]: 4 }, { g0: 2, [shownKey(q)]: 5 }] };
+      },
     };
+    renderVisual(overview, visualOf(overview, 'overview_daily_trend'), emptyInteractionState(report), evaluator);
+    await lastOption();
+    const baseFilters = queries[0].filters.length;
+    cleanup();
+    charts.length = 0;
+    queries.length = 0;
     renderVisual(overview, visualOf(overview, 'overview_daily_trend'), highlighted, evaluator);
     const opt = await lastOption();
-    expect(opt.series).toHaveLength(2);
-    expect(opt.series[0].lineStyle.opacity).toBe(0.4);
-    expect(opt.series[1].lineStyle.opacity).toBe(1);
+    // Power BI filters a line chart by another visual's selection: one query with the extra filter, no dimmed base.
+    expect(queries).toHaveLength(1);
+    expect(queries[0].filters.length).toBe(baseFilters + 1);
+    expect(opt.series).toHaveLength(1);
+    expect(opt.series[0].lineStyle.opacity).toBe(1);
+    expect(opt.series[0].data).toEqual([[1, 4], [2, 5]]);
+  });
+
+  test('sourceLineKeepsAllPointsWithSelectedEmphasised', async () => {
+    const own = reduceInteraction(emptyInteractionState(report),
+      { type: 'highlight', source: 'overview_daily_trend', field: { kind: 'column', table: 'flights_dec2015_clean', name: 'DAY' }, value: 1, additive: false });
+    const queries: VisualQuery[] = [];
+    const evaluator: Evaluator = {
+      evaluate: async (q) => {
+        queries.push(q);
+        return { rows: [{ g0: 1, [shownKey(q)]: 4 }, { g0: 2, [shownKey(q)]: 5 }] };
+      },
+    };
+    renderVisual(overview, visualOf(overview, 'overview_daily_trend'), own, evaluator);
+    const opt = await lastOption();
+    expect(queries).toHaveLength(1);
+    expect(opt.series).toHaveLength(1);
+    expect(opt.series[0].data[0]).toMatchObject({ symbolSize: 8 });
+    expect(opt.series[0].data[1]).toEqual([2, 5]);
   });
 
   test('sourceChartStaysFullColourWithSelectedEmphasised', async () => {

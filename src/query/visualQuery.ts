@@ -24,7 +24,8 @@ export type ValueKind = DataType | 'measure';
 
 const fail = (reason: string): never => { throw new UnsupportedError(reason); };
 
-const CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart', 'lineChart']);
+/** Charts that Power BI highlights (base plus overlay); a line chart takes another visual's selection as a filter. */
+const CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart']);
 type RoleUse = 'group' | 'measure' | 'auto';
 const CHART_ROLES: Record<string, RoleUse> = { Category: 'group', Series: 'group', Y: 'measure' };
 /** The roles each visual type accepts, in grouping order; 'auto' puts columns in groups and the rest in measures. */

@@ -42,13 +42,14 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * Runs the visual's query under the interaction state; any unsupported part or engine error makes it 'unsupported'.
- * With `chart`, a highlight on the page gives the base series (ignoring the highlight) plus, when another visual is
- * the source, the highlighted series to overlay.
+ * `chart: 'split'` (bar and column charts): a highlight on the page gives the base series (ignoring the highlight)
+ * plus, when another visual is the source, the highlighted series to overlay. `chart: 'filter'` (line charts): another
+ * visual's highlight filters the query. Either way a chart that is the highlight's source gets its `selected` values.
  */
-export function useVisualData({ project, page, visual, state }: VisualProps, opts?: { chart?: boolean }): VisualData {
+export function useVisualData({ project, page, visual, state }: VisualProps, opts?: { chart?: 'split' | 'filter' }): VisualData {
   const evaluator = useEvaluator(project);
   const [data, setData] = useState<VisualData>({ status: 'loading' });
-  const chart = opts?.chart ?? false;
+  const chart = opts?.chart;
 
   useEffect(() => {
     let live = true;
@@ -57,14 +58,15 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
     (async () => {
       if (project.layoutOnly) return done({ status: 'unsupported', reason: project.layoutOnlyReason ?? 'no data loaded (layout only)' });
       const h = state.highlight;
-      const split = chart && h !== undefined && page.visuals.some((v) => v.name === h.source);
+      const onPage = h !== undefined && page.visuals.some((v) => v.name === h.source);
+      const split = chart === 'split' && onPage;
       const spec = buildVisualQuery(project.report, page, visual, project.model, state, { ignoreHighlight: split });
       if (spec === null) return done({ status: 'unsupported', reason: `visual type ${visual.type} has no query` });
       if ('unsupported' in spec) return done({ status: 'unsupported', reason: spec.reason });
       const result = await evaluator.evaluate(spec.query);
       if ('unsupported' in result) return done({ status: 'unsupported', reason: result.reason });
+      if (chart && onPage && h!.source === visual.name) return done({ status: 'ready', spec, result, selected: h!.values });
       if (!split) return done({ status: 'ready', spec, result });
-      if (h!.source === visual.name) return done({ status: 'ready', spec, result, selected: h!.values });
       const hSpec = buildVisualQuery(project.report, page, visual, project.model, state);
       if (hSpec === null || 'unsupported' in hSpec) {
         return done({ status: 'unsupported', reason: hSpec?.reason ?? 'highlight' });
