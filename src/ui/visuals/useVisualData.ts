@@ -99,6 +99,8 @@ export type LabelFormat = (v: Literal, formatString: string | undefined, scaleMa
 export function labelFormat(objs: Record<string, unknown>, obj: string, grouping: NumberGrouping): LabelFormat | { unsupported: string } {
   const code = objectProp(objs, obj, 'labelDisplayUnits');
   const precision = objectProp(objs, obj, 'labelPrecision');
+  // A present value that is not a number literal is not understood: falling back to Auto would guess.
+  if (code !== undefined && typeof code !== 'number') return { unsupported: `${obj}.labelDisplayUnits ${String(code)}` };
   let unit: DisplayUnit;
   try {
     unit = displayUnitFromPbi(typeof code === 'number' ? code : undefined);
