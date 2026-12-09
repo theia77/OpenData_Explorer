@@ -1,0 +1,87 @@
+import { toPng, toSvg } from 'html-to-image';
+import type { Row } from '../engine/engine';
+import type { Page } from '../report/types';
+
+export interface CsvColumn { key: string; header: string }
+
+function csvCell(v: Row[string] | undefined): string {
+  if (v === null || v === undefined) return '';
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** RFC 4180 CSV (CRLF rows) of the raw, unformatted values, with a UTF-8 BOM so Excel reads it correctly. */
+export function toCsv(columns: CsvColumn[], rows: Row[]): string {
+  const lines = [columns.map((c) => csvCell(c.header)).join(',')];
+  for (const r of rows) lines.push(columns.map((c) => csvCell(r[c.key])).join(','));
+  return `﻿${lines.join('\r\n')}\r\n`;
+}
+
+/** Saves a blob through the browser's download (the only way anything leaves the app; nothing is written to the project). */
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Cancels the positioning of a node inside the canvas, so the picture holds just the node at its own size. */
+export const capturedStyle: Partial<CSSStyleDeclaration> = { left: '0', top: '0', transform: 'none' };
+
+/** Marks controls (menus) that must not appear in pictures. */
+export const EXPORT_IGNORE_ATTR = 'data-export-ignore';
+
+/** No network: web fonts are not fetched or embedded (report themes use local fonts). */
+const imageOptions = {
+  pixelRatio: 2,
+  skipFonts: true,
+  cacheBust: false,
+  style: capturedStyle,
+  filter: (n: HTMLElement) => !(n.hasAttribute?.(EXPORT_IGNORE_ATTR)),
+};
+
+function dataUrlToBlob(url: string): Blob {
+  const comma = url.indexOf(',');
+  const head = url.slice(5, comma);
+  const body = url.slice(comma + 1);
+  const mime = head.split(';')[0];
+  if (head.includes(';base64')) {
+    const bin = atob(body);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+  return new Blob([decodeURIComponent(body)], { type: mime });
+}
+
+export async function exportNodePng(el: HTMLElement, fileName: string): Promise<void> {
+  downloadBlob(dataUrlToBlob(await toPng(el, imageOptions)), fileName);
+}
+
+export async function exportNodeSvg(el: HTMLElement, fileName: string): Promise<void> {
+  downloadBlob(dataUrlToBlob(await toSvg(el, imageOptions)), fileName);
+}
+
+/**
+ * One PDF page per report page, in order, sized to the page's own aspect ratio (px units), the page picture filling it.
+ * `renderPage` returns the page's canvas element once every visual on it has finished loading.
+ */
+export async function exportReportPdf(
+  renderPage: (name: string) => Promise<HTMLElement>, pages: Page[], fileName: string,
+): Promise<void> {
+  if (pages.length === 0) return;
+  const { jsPDF } = await import('jspdf');
+  let doc: InstanceType<typeof jsPDF> | undefined;
+  for (const p of pages) {
+    const el = await renderPage(p.name);
+    const image = await toPng(el, { ...imageOptions, width: p.width, height: p.height });
+    if (!doc) doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [p.width, p.height], compress: true });
+    else doc.addPage([p.width, p.height], 'landscape');
+    doc.addImage(image, 'PNG', 0, 0, p.width, p.height);
+  }
+  downloadBlob(doc!.output('blob'), fileName);
+}

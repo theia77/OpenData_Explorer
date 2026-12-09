@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
 import type { InteractionState } from '../query/visualQuery';
 import type { Page, Visual } from '../report/types';
 import type { InteractionAction } from './interaction';
+import { createExportTracker, ExportTrackerContext, type ExportTracker } from './exportState';
+import { VisualMenu } from './VisualMenu';
 import { boolProp, numProp, pageBackground, pt, strProp } from './theme';
 import { Placeholder } from './visuals/Placeholder';
 import { visualRegistry } from './visuals/registry';
@@ -17,6 +19,12 @@ interface Props {
   /** The selected visual (outlined), whose filters the filter pane lists. */
   selected?: string;
   onSelect?: (visual: string | undefined) => void;
+  /** Shows each visual's header menu (Export PNG / SVG / data). Off for the off-screen canvas used for the PDF. */
+  menus?: boolean;
+  /** Receives the page's canvas element (what "This page as PNG" and the PDF capture). */
+  canvasRef?: Ref<HTMLDivElement>;
+  /** Collects the visuals' loading state and CSV data; a canvas without one makes its own. */
+  tracker?: ExportTracker;
 }
 
 /** '#RRGGBB' with a Power BI transparency percentage as an rgba() colour. */
@@ -28,14 +36,17 @@ function withTransparency(color: string, transparency: number | undefined): stri
 }
 
 /** The visual container: position, background, border, padding, title and subtitle (`visualContainerObjects`). */
-function VisualFrame({ visual, selected, onSelect, children }: {
-  visual: Visual; selected: boolean; onSelect?: (visual: string) => void; children: ReactNode;
+function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
+  page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string) => void; menu: boolean; children: ReactNode;
 }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const vc = visual.vcObjects;
   const style: CSSProperties = {
     position: 'absolute', left: visual.x, top: visual.y, width: visual.width, height: visual.height, zIndex: visual.z,
     boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
-    overflow: visual.type === 'slicer' ? 'visible' : 'hidden',
+    overflow: visual.type === 'slicer' || menuOpen ? 'visible' : 'hidden',
     paddingTop: numProp(vc, 'padding', 'top'), paddingBottom: numProp(vc, 'padding', 'bottom'),
     paddingLeft: numProp(vc, 'padding', 'left'), paddingRight: numProp(vc, 'padding', 'right'),
   };
@@ -66,14 +77,20 @@ function VisualFrame({ visual, selected, onSelect, children }: {
   };
   return (
     <div
+      ref={frame}
       className="visual"
       data-visual={visual.name}
       style={style}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
       onClick={(e) => { e.stopPropagation(); onSelect?.(visual.name); }}
     >
       {heading('title')}
       {heading('subTitle')}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{children}</div>
+      {menu && (hover || selected || menuOpen) && (
+        <VisualMenu frame={frame} page={page} visual={visual} open={menuOpen} onOpenChange={setMenuOpen} />
+      )}
     </div>
   );
 }
@@ -81,7 +98,8 @@ function VisualFrame({ visual, selected, onSelect, children }: {
 const isHidden = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
 
 /** The page at its own size, scaled to fit the available space (FitToPage), visuals in z order. */
-export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect }: Props) {
+export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect, menus = false, canvasRef, tracker }: Props) {
+  const ownTracker = useMemo(createExportTracker, []);
   const outer = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
 
@@ -100,8 +118,10 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
 
   const visuals = page.visuals.filter((v) => !isHidden(v)).sort((a, b) => a.z - b.z);
   return (
+    <ExportTrackerContext.Provider value={tracker ?? ownTracker}>
     <div ref={outer} className="canvas-outer" style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
       <div
+        ref={canvasRef}
         className="canvas"
         style={{
           position: 'absolute', left: '50%', top: '50%', width: page.width, height: page.height,
@@ -114,7 +134,7 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
         {visuals.map((v) => {
           const Visual = visualRegistry[v.type];
           return (
-            <VisualFrame key={v.name} visual={v} selected={v.name === selected} onSelect={onSelect}>
+            <VisualFrame key={v.name} page={page} visual={v} menu={menus} selected={v.name === selected} onSelect={onSelect}>
               {!Visual ? <Placeholder reason={`visual type ${v.type || '(none)'}`} />
                 : v.unsupported ? <Placeholder reason={v.unsupported} />
                   : <Visual project={project} page={page} visual={v} state={state} dispatch={dispatch} grouping={grouping} />}
@@ -123,5 +143,6 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
         })}
       </div>
     </div>
+    </ExportTrackerContext.Provider>
   );
 }
