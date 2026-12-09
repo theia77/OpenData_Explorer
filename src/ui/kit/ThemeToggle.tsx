@@ -19,6 +19,11 @@ function apply(mode: Mode) {
   else document.documentElement.dataset.theme = mode;
 }
 
+/** Applies the saved theme choice; call before the first render so the page does not flash the system theme. */
+export function applySavedTheme() {
+  apply(readSaved());
+}
+
 export function ThemeToggle() {
   const [mode, setMode] = useState<Mode>(readSaved);
   useEffect(() => { apply(mode); }, [mode]);

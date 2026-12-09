@@ -1,0 +1,61 @@
+import { useEffect, useRef, type KeyboardEvent } from 'react';
+import type { Page } from '../../report/types';
+
+interface Props {
+  pages: Page[];
+  current: number;
+  onSelect: (index: number) => void;
+}
+
+export const pageTabId = (i: number) => `odx-page-tab-${i}`;
+
+/** The report's pages as tabs along the bottom of the canvas; arrow keys move between them. */
+export function PageTabs({ pages, current, onSelect }: Props) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const fromKeyboard = useRef(false);
+
+  useEffect(() => {
+    const tab = refs.current[current];
+    if (!tab) return;
+    tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (fromKeyboard.current) tab.focus();
+    fromKeyboard.current = false;
+  }, [current]);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const n = pages.length;
+    const to = e.key === 'ArrowRight' ? (current + 1) % n
+      : e.key === 'ArrowLeft' ? (current - 1 + n) % n
+        : e.key === 'Home' ? 0
+          : e.key === 'End' ? n - 1
+            : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    fromKeyboard.current = true;
+    if (to === current) refs.current[to]?.focus();
+    else onSelect(to);
+  };
+
+  return (
+    <nav className="page-list odx-pagetabs" aria-label="Pages">
+      <div className="odx-pagetabs__list" role="tablist" aria-label="Pages" onKeyDown={onKeyDown}>
+        {pages.map((p, i) => (
+          <button
+            key={p.name}
+            ref={(el) => { refs.current[i] = el; }}
+            id={pageTabId(i)}
+            type="button"
+            role="tab"
+            className="odx-pagetabs__tab"
+            aria-selected={i === current}
+            tabIndex={i === current ? 0 : -1}
+            title={p.displayName}
+            onClick={() => onSelect(i)}
+          >
+            {p.displayName}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Banner, Button, Dialog, IconButton, Menu, ThemeToggle, confirmDialog } from '../../src/ui/kit';
+import { Banner, Button, Dialog, IconButton, Menu, ThemeToggle, applySavedTheme, confirmDialog } from '../../src/ui/kit';
 
 // Node's own experimental localStorage shadows jsdom's in some runtimes, so tests bring their own.
 function fakeStorage() {
@@ -171,4 +171,15 @@ test('themeToggleRestoresSavedChoiceAndSurvivesStorageErrors', () => {
   render(<ThemeToggle />);
   act(() => { fireEvent.click(screen.getByRole('button')); });
   expect(document.documentElement.dataset.theme).toBe('light');
+});
+
+test('applySavedThemeSetsThemeBeforeRender', () => {
+  storage.setItem('odx-theme', 'dark');
+  applySavedTheme();
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  storage.setItem('odx-theme', 'system');
+  applySavedTheme();
+  expect(document.documentElement.dataset.theme).toBeUndefined();
+  storage.getItem.mockImplementation(() => { throw new Error('denied'); });
+  expect(() => applySavedTheme()).not.toThrow();
 });
