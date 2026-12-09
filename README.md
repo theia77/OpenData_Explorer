@@ -2,6 +2,20 @@
 
 OpenData Explorer opens a Power BI project folder (`.pbip`) in your browser and draws its report pages. The numbers and text are meant to match what Power BI shows. It is a read-only viewer in release 1: it never writes to your project files.
 
+Try it: https://theia77.github.io/OpenData_Explorer/ - click **Try the sample report**.
+
+![The landing page with three cards: Try the sample report, Open a project folder and Open a .pbix file](docs/screenshots/landing.jpg)
+
+![A report page in light mode, with page tabs at the bottom and the Filters pane on the right](docs/screenshots/report-light.jpg)
+
+Dark mode, from the theme toggle in the header:
+
+![The same report page in dark mode](docs/screenshots/report-dark.jpg)
+
+## Opening a report
+
+The landing page has three cards: **Try the sample report** (a built-in example), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below). In the report view, pages are tabs at the bottom, the Filters pane on the right collapses, and the header has a light, dark or system theme toggle.
+
 ## Privacy
 
 Everything runs in your browser. Your project files and data are not uploaded anywhere, and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
