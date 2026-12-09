@@ -42,11 +42,33 @@ export const OUT_OF_MEMORY_MESSAGE = 'This dataset is too large for the browser'
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-/** Matches by file name (case-insensitive) anywhere in the opened folder. Null when nothing matches. */
+const segments = (path: string) => path.toLowerCase().split(/[\\/]/).filter((s) => s !== '');
+
+/** How many trailing path segments two paths share (case-insensitive); 0 when the file names differ. */
+function sharedTail(a: string[], b: string[]): number {
+  let n = 0;
+  while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
+  return n;
+}
+
+/**
+ * Matches by file name (case-insensitive) anywhere in the opened folder; among several files of that name, the one
+ * sharing the most trailing folders with the wanted path. Null when nothing matches, or when the best match is not
+ * unique (the user is asked instead).
+ */
 export async function autoResolve(files: ProjectFiles, need: FileNeed): Promise<ResolvedFile | null> {
-  const wanted = baseName(need.originalPath).toLowerCase();
-  const hit = files.list().find((p) => baseName(p).toLowerCase() === wanted);
-  return hit === undefined ? null : { size: await files.size(hit), read: () => files.read(hit) };
+  const wanted = segments(need.originalPath);
+  let best = 0;
+  let hits: string[] = [];
+  for (const p of files.list()) {
+    const score = sharedTail(wanted, segments(p));
+    if (score === 0 || score < best) continue;
+    if (score > best) [best, hits] = [score, []];
+    hits.push(p);
+  }
+  if (hits.length !== 1) return null;
+  const hit = hits[0];
+  return { size: await files.size(hit), read: () => files.read(hit) };
 }
 
 export function formatGb(bytes: number): string {

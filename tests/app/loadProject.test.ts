@@ -161,6 +161,20 @@ test('autoResolveIsCaseInsensitiveAndNullWhenAbsent', async () => {
   expect(await autoResolve(files, { ...need, originalPath: 'c.csv' })).toBeNull();
 });
 
+test('autoResolveTieBetweenSameNamedFilesAsksTheUser', async () => {
+  const files = memoryProjectFiles({ 'a/2015/flights.csv': 'x', 'b/2016/flights.csv': 'y' });
+  const need = { originalPath: 'C:\\data\\2017\\flights.csv', fileName: 'flights.csv', encoding: 65001 };
+  expect(await autoResolve(files, need)).toBeNull();
+});
+
+test('autoResolvePrefersTheDeeperPathMatch', async () => {
+  const files = memoryProjectFiles({ 'backup/flights.csv': 'old', 'data/2015/flights.csv': 'a', 'data/2016/flights.csv': 'b' });
+  const text = async (need: { originalPath: string }) =>
+    new TextDecoder().decode(await (await autoResolve(files, { ...need, fileName: 'flights.csv', encoding: 65001 }))!.read());
+  expect(await text({ originalPath: 'C:\\proj\\data\\2015\\flights.csv' })).toBe('a');
+  expect(await text({ originalPath: 'C:\\proj\\data\\2016\\FLIGHTS.csv' })).toBe('b');
+});
+
 test('joinPathAcceptsBackslashesAndRefusesToEscapeRoot', () => {
   expect(joinPath('a\\b', '..\\c/d')).toBe('a/c/d');
   expect(() => joinPath('a', '../../x')).toThrow(/leaves the opened folder/);
