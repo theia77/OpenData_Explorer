@@ -32,6 +32,7 @@ const noEngine: Engine = {
   exec: async () => { throw new Error('no engine in UI tests'); },
   query: async () => { throw new Error('no engine in UI tests'); },
   registerFile: async () => { throw new Error('no engine in UI tests'); },
+  close: async () => {},
 };
 const project: LoadedProject = { project: pbip, model, report, engine: noEngine, issues: [], layoutOnly: false };
 

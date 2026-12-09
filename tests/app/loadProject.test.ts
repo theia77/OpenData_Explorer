@@ -236,3 +236,12 @@ test('commaDecimalSourceCultureMakesTheTableUnsupported', async () => {
   // The inline #table partition does not parse text, so it still loads.
   expect(await runVisual(loaded, 'delay_propagation', 'delay_propagation_kpi_after_delayed')).toMatchObject({ rows: [expect.anything()] });
 });
+
+test('failedLoadClosesTheEngine', async () => {
+  const files = memoryProjectFiles({});
+  const project = { name: 'x', pbipPath: 'x.pbip', reportDir: 'x.Report', modelDir: 'x.SemanticModel' };
+  const close = vi.fn(async () => {});
+  const engine: Engine = { exec: async () => {}, query: async () => [], registerFile: async () => {}, close };
+  await expect(loadProject(files, project, engine, async () => null, noProgress)).rejects.toThrow(/No TMDL files/);
+  expect(close).toHaveBeenCalledOnce();
+});
