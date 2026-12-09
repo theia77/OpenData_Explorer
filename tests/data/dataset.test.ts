@@ -168,3 +168,86 @@ test('datasetModelShape', async () => {
     ['shop', 'price', 'price', 'double', 'sum', false],
   ]);
 });
+
+test('csvTimestampWithZoneIsUtcRegardlessOfSessionZone', async () => {
+  const ds = await newDataset();
+  await ds.engine.exec(`SET TimeZone='America/New_York'`);
+  const t = await importCsv(ds, 'tz.csv', enc('ts\n2024-03-01 10:30:00+02\n'));
+  expect(t.columns).toEqual([{ name: 'ts', type: 'dateTime' }]);
+  expect(await ds.engine.query('SELECT ts FROM "tz"')).toEqual([{ ts: '2024-03-01T08:30:00' }]);
+});
+
+test('chainedTypeChangesApplyStepByStep', async () => {
+  const ds = await newDataset();
+  await importRows(ds, 'T', 's', [{ name: 'a', type: 'double' }], [[2.7]], []);
+  expect(await applyStep(ds, 'T', { kind: 'changeType', column: 'a', to: 'int64' })).toEqual({ ok: true });
+  expect(await applyStep(ds, 'T', { kind: 'changeType', column: 'a', to: 'double' })).toEqual({ ok: true });
+  expect(await ds.engine.query('SELECT a FROM "T"')).toEqual([{ a: 3 }]);
+});
+
+test('csvLongIntegersAsText', async () => {
+  const ds = await newDataset();
+  const t = await importCsv(ds, 'big.csv', enc('id,n\n12345678901234567890,1\n2,2.5\n'));
+  expect(t.columns).toEqual([
+    { name: 'id', type: 'string' },
+    { name: 'n', type: 'double' },
+  ]);
+  expect(await ds.engine.query('SELECT id, n FROM "big" ORDER BY n')).toEqual([
+    { id: '12345678901234567890', n: 1 },
+    { id: '2', n: 2.5 },
+  ]);
+  const d = await importCsv(ds, 'dbl.csv', enc('v\n1234567890123456789\n1.5\n'));
+  expect(d.columns).toEqual([{ name: 'v', type: 'string' }]);
+  expect(await ds.engine.query('SELECT v FROM "dbl" ORDER BY v')).toEqual([{ v: '1.5' }, { v: '1234567890123456789' }]);
+});
+
+test('concurrentImportsAreSerialised', async () => {
+  const ds = await newDataset();
+  const [a, b] = await Promise.all([
+    importCsv(ds, 'shop.csv', enc('a\n1\n')),
+    importCsv(ds, 'shop.csv', enc('a\n2\n')),
+  ]);
+  expect([a.name, b.name]).toEqual(['shop', 'shop (2)']);
+  expect(await ds.engine.query('SELECT a FROM "shop"')).toEqual([{ a: 1 }]);
+  expect(await ds.engine.query('SELECT a FROM "shop (2)"')).toEqual([{ a: 2 }]);
+});
+
+test('changeTypeThatCannotBindIsRefused', async () => {
+  // DuckDB-WASM rejects TRY_CAST(TIMESTAMP AS BIGINT) at bind time; node returns NULLs, so simulate the error.
+  const e = await createNodeEngine();
+  engines.push(e);
+  const wasmLike = {
+    ...e,
+    query: async (sql: string) => {
+      if (sql.includes('TRY_CAST')) throw new Error('Binder Error: Unimplemented type for cast (TIMESTAMP -> BIGINT)');
+      return e.query(sql);
+    },
+  };
+  const ds = createDataset(wasmLike);
+  await importRows(ds, 'T', 's', [{ name: 'd', type: 'dateTime' }], [['2024-03-01T10:30:00']], []);
+  expect(await applyStep(ds, 'T', { kind: 'changeType', column: 'd', to: 'int64' })).toEqual({
+    ok: false,
+    reason: "Column d can't be converted to Whole number. The type was not changed.",
+  });
+  expect(ds.tables[0].steps).toEqual([]);
+});
+
+test('removeStepThatBreaksALaterStepChangesNothing', async () => {
+  const ds = await newDataset();
+  await importRows(ds, 'T', 's', [{ name: 'n', type: 'string' }], [['true']], []);
+  await applyStep(ds, 'T', { kind: 'changeType', column: 'n', to: 'boolean' });
+  await applyStep(ds, 'T', { kind: 'changeType', column: 'n', to: 'int64' });
+  const r = await removeStep(ds, 'T', 0);
+  expect(r.ok).toBe(false);
+  expect(!r.ok && r.reason).toMatch(/^Removing this step would break a later step: /);
+  expect(ds.tables[0].steps.length).toBe(2);
+  expect(await ds.engine.query('SELECT n FROM "T"')).toEqual([{ n: 1 }]);
+});
+
+test('utf16CsvIsDecoded', async () => {
+  const text = 'name\nCafé\n';
+  const le = new Uint8Array([0xff, 0xfe, ...[...text].flatMap((c) => [c.charCodeAt(0) & 0xff, c.charCodeAt(0) >> 8])]);
+  const be = new Uint8Array([0xfe, 0xff, ...[...text].flatMap((c) => [c.charCodeAt(0) >> 8, c.charCodeAt(0) & 0xff])]);
+  expect(new TextDecoder().decode(toUtf8(le))).toBe(text);
+  expect(new TextDecoder().decode(toUtf8(be))).toBe(text);
+});

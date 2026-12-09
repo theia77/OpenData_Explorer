@@ -29,11 +29,13 @@ interface WorkingColumn {
   name: string;
   sourceName: string;
   type: DataType;
+  /** One CAST per type change, in step order; null while the column keeps its raw type. */
+  expr: string | null;
 }
 
-/** Applies the steps in order over the raw columns; a type change only changes `type` (validity is checked elsewhere). */
+/** Applies the steps in order over the raw columns; each type change nests one CAST, so the build equals the step-by-step result (validity is checked elsewhere). */
 export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
-  let cols: WorkingColumn[] = raw.map((c) => ({ name: c.name, sourceName: c.name, type: c.type }));
+  let cols: WorkingColumn[] = raw.map((c) => ({ name: c.name, sourceName: c.name, type: c.type, expr: null }));
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
     const col = cols.find((c) => c.name === step.column);
@@ -41,6 +43,7 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
     if (step.kind === 'remove') {
       cols = cols.filter((c) => c !== col);
     } else if (step.kind === 'changeType') {
+      col.expr = `CAST(${col.expr ?? sqlIdent(col.sourceName)} AS ${MODEL_TYPE_MAP[step.to]})`;
       col.type = step.to;
     } else {
       const to = step.to.trim();
@@ -54,7 +57,7 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
   return {
     ok: true,
     columns: cols.map((c) => ({ name: c.name, type: c.type })),
-    select: cols.map((c) => `CAST(${sqlIdent(c.sourceName)} AS ${MODEL_TYPE_MAP[c.type]}) AS ${sqlIdent(c.name)}`).join(', '),
+    select: cols.map((c) => `${c.expr ?? `CAST(${sqlIdent(c.sourceName)} AS ${MODEL_TYPE_MAP[c.type]})`} AS ${sqlIdent(c.name)}`).join(', '),
   };
 }
 

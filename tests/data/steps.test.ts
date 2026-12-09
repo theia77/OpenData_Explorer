@@ -100,3 +100,14 @@ describe('duckToModelType', () => {
     for (const t of ['VARCHAR', 'TIME', 'HUGEINT', 'UBIGINT', 'UUID', 'WEIRD']) expect(duckToModelType(t)).toBe('string');
   });
 });
+
+it('chainedTypeChangesNestOneCastPerStep', () => {
+  const p = planSteps(
+    [{ name: 'a', type: 'double' }],
+    [
+      { kind: 'changeType', column: 'a', to: 'int64' },
+      { kind: 'changeType', column: 'a', to: 'double' },
+    ],
+  );
+  expect(p.ok && p.select).toBe('CAST(CAST("a" AS BIGINT) AS DOUBLE) AS "a"');
+});
