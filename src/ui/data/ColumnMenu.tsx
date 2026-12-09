@@ -53,9 +53,13 @@ function useSubmit(onSubmit: (v: string) => Promise<StepResult>) {
     if (busy) return;
     setBusy(true);
     setError('');
-    const result = await onSubmit(value);
+    try {
+      const result = await onSubmit(value);
+      if (!result.ok) setError(result.reason);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
     setBusy(false);
-    if (!result.ok) setError(result.reason);
   };
   return { error, busy, submit };
 }

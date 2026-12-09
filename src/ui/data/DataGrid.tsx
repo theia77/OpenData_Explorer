@@ -19,10 +19,12 @@ interface Props {
   onTotal?: (total: number | undefined) => void;
   /** Changing this reloads the table's rows (the table was rebuilt in place). */
   version?: number;
+  /** True while the table is being rebuilt: in-flight reads are discarded and no new ones start. */
+  rebuilding?: boolean;
 }
 
 /** A read-only grid over one table: only the visible pages of rows are fetched (and cached by page). */
-export function DataGrid({ engine, table, columns, headerExtra, onTotal, version }: Props) {
+export function DataGrid({ engine, table, columns, headerExtra, onTotal, version, rebuilding }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 0 });
   const [total, setTotal] = useState<number>();
@@ -49,6 +51,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
 
   // A new table (or engine) starts a new generation: late results from the previous one are ignored.
   useEffect(() => {
+    if (rebuilding) return; // the cleanup of the previous run has already retired its reads
     const gen = ++generation.current;
     requested.current = new Set();
     setPages(new Map());
@@ -59,7 +62,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
       (e) => { if (gen === generation.current) setError(e instanceof Error ? e.message : String(e)); },
     );
     return () => { generation.current++; };
-  }, [engine, table, version]);
+  }, [engine, table, version, rebuilding]);
 
   useEffect(() => { onTotal?.(total); }, [onTotal, total]);
 
@@ -70,7 +73,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
   const lastPage = Math.floor(Math.max(last, 0) / PAGE_SIZE);
 
   useEffect(() => {
-    if (total === undefined || total === 0) return;
+    if (rebuilding || total === undefined || total === 0) return;
     const gen = generation.current;
     for (let p = firstPage; p <= lastPage; p++) {
       if (requested.current.has(p)) continue;
@@ -80,7 +83,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
         (e) => { if (gen === generation.current) setError(e instanceof Error ? e.message : String(e)); },
       );
     }
-  }, [engine, table, version, total, firstPage, lastPage]);
+  }, [engine, table, version, rebuilding, total, firstPage, lastPage]);
 
   const rows: ReactNode[] = [];
   for (let i = first; i <= last; i++) {

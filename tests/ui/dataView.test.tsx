@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
+import { useState } from 'react';
+import type { LoadedProject } from '../../src/app/loadProject';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import { createNodeEngine } from '../helpers/nodeEngine';
@@ -150,8 +152,9 @@ async function twoTables() {
 }
 function deferred<T>() {
   let resolve!: (v: T) => void;
-  const promise = new Promise<T>((r) => { resolve = r; });
-  return { promise, resolve };
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
 }
 
 test('switchingTablesNeverShowsPreviousCount', async () => {
@@ -193,7 +196,7 @@ test('stalePageIsIgnoredAfterSwitching', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'b' }));
   const region = await screen.findByRole('region', { name: 'b data' });
   await waitFor(() => expect(within(region).getAllByText('1').length).toBe(2));
-  await act(async () => { held.resolve([{ x: 'STALE' }]); await held.promise; });
+  await act(async () => { held.resolve([{ y: 'STALE' }]); await held.promise; });
   expect(screen.queryByText('STALE')).toBeNull();
 });
 
@@ -229,4 +232,70 @@ test('goToDataViewFocusesTablesHeadingWhenThereAreNoTables', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Go to Data view' }));
   expect(screen.getByText('This project has no tables.')).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Tables' }));
+});
+
+/** A shop dataset whose first page read is held; renames through the UI keep the held engine wrapper. */
+async function heldPageShop() {
+  const base = await newDataset();
+  // Shaping statements wait on `gate` while it is closed, so a test can act mid-rebuild.
+  const gate = { closed: false, waiting: [] as (() => void)[] };
+  const gated: Engine = {
+    ...base.engine,
+    query: async (sql) => {
+      if (gate.closed) await new Promise<void>((r) => gate.waiting.push(r));
+      return base.engine.query(sql);
+    },
+    exec: async (sql) => {
+      if (gate.closed) await new Promise<void>((r) => gate.waiting.push(r));
+      return base.engine.exec(sql);
+    },
+  };
+  const ds = { ...base, engine: gated };
+  await importCsv(ds, 'shop.csv', enc('id,name\n1,Tea\n'));
+  const held = deferred<Row[]>();
+  let first = true;
+  const engine: Engine = {
+    ...gated,
+    query: (sql) => {
+      if (first && sql.includes('LIMIT')) { first = false; return held.promise; }
+      return gated.query(sql);
+    },
+  };
+  function Harness() {
+    const [p, setP] = useState<LoadedProject>({ ...datasetProject(ds, 'shop'), engine });
+    return <ReportView project={p} grouping="indian" onProjectChange={(n) => setP({ ...n, engine })} />;
+  }
+  render(<Harness />);
+  await screen.findByRole('region', { name: 'shop data' });
+  await waitFor(() => expect(first).toBe(false));
+  const rename = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Column options for name' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'Product' } });
+    gate.closed = true;
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rename' }));
+  };
+  const release = () => { gate.closed = false; gate.waiting.splice(0).forEach((r) => r()); };
+  return { held, rename, release };
+}
+
+test('stalePageIsIgnoredAfterARebuild', async () => {
+  const { held, rename, release } = await heldPageShop();
+  rename();
+  release();
+  await waitFor(() => expect(document.querySelector('.odx-grid__headcell:nth-child(3) .odx-grid__name')?.textContent).toBe('Product'));
+  await waitFor(() => expect(screen.getAllByText('Tea').length).toBeGreaterThan(0)); // the rebuilt table has loaded
+  await act(async () => { held.resolve([{ id: 'STALE', name: 'STALE', Product: 'STALE' }]); await held.promise; });
+  expect(screen.queryByText('STALE')).toBeNull();
+  expect(screen.getAllByText('Tea').length).toBeGreaterThan(0);
+});
+
+test('readErrorDuringARebuildIsIgnored', async () => {
+  const { held, rename, release } = await heldPageShop();
+  rename(); // the rebuild is now waiting on the gate
+  await act(async () => { held.reject(new Error('Table shop does not exist')); await held.promise.catch(() => {}); });
+  expect(screen.queryByText('Could not read this table')).toBeNull();
+  release();
+  await waitFor(() => expect(document.querySelector('.odx-grid__headcell:nth-child(3) .odx-grid__name')?.textContent).toBe('Product'));
+  expect(screen.queryByText('Could not read this table')).toBeNull();
 });
