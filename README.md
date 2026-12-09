@@ -1,6 +1,22 @@
 # OpenData Explorer
 
-OpenData Explorer opens a Power BI project folder (`.pbip`) in your browser and draws its report pages. The numbers and text are meant to match what Power BI shows. It is a read-only viewer in release 1: it never writes to your project files.
+OpenData Explorer opens a Power BI project folder (`.pbip`) in your browser and draws its report pages. The numbers and text are meant to match what Power BI shows. It is read-only: it never writes to your files. It also opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
+
+Try it: https://theia77.github.io/OpenData_Explorer/ - click **Try the sample report**.
+
+The sample uses about 20,000 flights from December 2015. A few figures on the Delay Propagation page are fixed values from the full dataset.
+
+![The landing page with three cards: Try the sample report, Open a project folder and Open a .pbix file](docs/screenshots/landing.jpg)
+
+![A report page in light mode, with page tabs at the bottom and the Filters pane on the right](docs/screenshots/report-light.jpg)
+
+Dark mode, from the theme toggle in the header:
+
+![The same report page in dark mode](docs/screenshots/report-dark.jpg)
+
+## Opening a report
+
+The landing page has three cards: **Try the sample report** (a built-in example), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below). In the report view, pages are tabs at the bottom, the Filters pane on the right collapses, and the header has a light, dark or system theme toggle.
 
 ## Privacy
 

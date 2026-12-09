@@ -24,15 +24,14 @@ function mount(data: VisualData, placeholder = false) {
   const tracker = createExportTracker();
   tracker.report('v1', data);
   const frame = createRef<HTMLDivElement>();
-  const tree = (open: boolean) => (
+  render(
     <ExportTrackerContext.Provider value={tracker}>
       <div ref={frame}>{placeholder && <div className="visual-placeholder" />}</div>
-      <VisualMenu frame={frame} page={page} visual={visual} open={open} onOpenChange={() => {}} />
-    </ExportTrackerContext.Provider>
+      <VisualMenu frame={frame} page={page} visual={visual} onOpenChange={() => {}} />
+    </ExportTrackerContext.Provider>,
   );
   // As in the app, the menu opens after the frame has mounted.
-  const { rerender } = render(tree(false));
-  rerender(tree(true));
+  fireEvent.click(screen.getByRole('button', { name: 'More options' }));
   return tracker;
 }
 
@@ -44,6 +43,7 @@ describe('VisualMenu', () => {
     const [blob, name] = h.downloadBlob.mock.calls[0] as unknown as [Blob, string];
     expect(name).toBe('Overview - v1.csv');
     expect(blob.type).toBe('text/csv;charset=utf-8');
+    fireEvent.click(screen.getByRole('button', { name: 'More options' })); // the menu closed after the first pick
     await act(async () => { fireEvent.click(screen.getByText('Export PNG')); });
     expect(h.exportNodePng).toHaveBeenCalledOnce();
   });

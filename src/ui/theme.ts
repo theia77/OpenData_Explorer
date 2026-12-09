@@ -22,9 +22,9 @@ export function pageBackground(theme: Theme): string {
   return styleColor(theme, 'background') ?? theme.background;
 }
 
-/** The colour around the canvas (Power BI's "wallpaper"). */
-export function outspaceColor(theme: Theme): string {
-  return styleColor(theme, 'outspace') ?? '#EAEAEA';
+/** The colour around the canvas (Power BI's "wallpaper") when the theme defines one; else the app's own background shows. */
+export function outspaceColor(theme: Theme): string | undefined {
+  return styleColor(theme, 'outspace');
 }
 
 /** Power BI font sizes are in points. */
@@ -45,3 +45,6 @@ export function boolProp(objs: Record<string, unknown>, obj: string, prop: strin
   const v = objectProp(objs, obj, prop);
   return typeof v === 'boolean' ? v : undefined;
 }
+
+/** The border colour of a visual whose report asks for a border without naming a colour. */
+export const DEFAULT_VISUAL_BORDER = '#E1E4E8';
