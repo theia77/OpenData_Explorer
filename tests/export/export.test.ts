@@ -104,4 +104,24 @@ describe('image export', () => {
     ]);
     expect(saved[0].name).toBe('r.pdf');
   });
+
+  test('cancelling while a page is still rendering rejects with AbortError and saves no file', async () => {
+    const ac = new AbortController();
+    const renderPage = vi.fn(() => new Promise<HTMLElement>(() => {})); // a page that never finishes loading
+    const run = exportReportPdf(renderPage, [page('p1', 1280, 720)], 'r.pdf', ac.signal);
+    await Promise.resolve();
+    ac.abort();
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    expect(saved).toHaveLength(0);
+    expect(h.toPng).not.toHaveBeenCalled();
+  });
+
+  test('cancelling between pages saves no file', async () => {
+    const ac = new AbortController();
+    const renderPage = vi.fn(async () => { if (renderPage.mock.calls.length === 2) ac.abort(); return document.createElement('div'); });
+    await expect(exportReportPdf(renderPage, [page('p1', 10, 5), page('p2', 10, 5), page('p3', 10, 5)], 'r.pdf', ac.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(saved).toHaveLength(0);
+    expect(renderPage).toHaveBeenCalledTimes(2);
+  });
 });

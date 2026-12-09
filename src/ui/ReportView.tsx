@@ -56,7 +56,10 @@ export function ReportView({ project, grouping }: Props) {
   const stageTracker = useMemo(createExportTracker, []);
   const [stagePage, setStagePage] = useState<Page>();
   const stageResolve = useRef<(el: HTMLElement) => void>();
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<'png' | 'pdf'>();
+  /** The interaction state when the PDF started: the live UI cannot disturb the pages being rendered. */
+  const [stageState, setStageState] = useState<InteractionState>();
+  const abort = useRef<AbortController>();
   const [exportError, setExportError] = useState<string>();
   const [menuOpen, setMenuOpen] = useState(false);
   const page = pages[current];
@@ -67,36 +70,44 @@ export function ReportView({ project, grouping }: Props) {
   };
 
   const onStageReady = useRef((el: HTMLElement) => stageResolve.current?.(el)).current;
-  const runExport = async (job: () => Promise<void>) => {
+  const runExport = async (kind: 'png' | 'pdf', job: () => Promise<void>) => {
     setMenuOpen(false);
     setExportError(undefined);
-    setExporting(true);
+    setExporting(kind);
     try {
       await job();
     } catch (e) {
-      setExportError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setExportError(e instanceof Error ? e.message : String(e));
     } finally {
+      stageResolve.current = undefined;
+      abort.current = undefined;
       setStagePage(undefined);
-      setExporting(false);
+      setStageState(undefined);
+      setExporting(undefined);
     }
   };
   const reportName = fileSafe(project.project.name);
-  const exportPagePng = () => runExport(() => exportNodePng(liveCanvas.current!, `${reportName} - ${fileSafe(page.displayName)}.png`));
-  const exportPdf = () => runExport(() => exportReportPdf(
+  const exportPagePng = () => runExport('png', () => exportNodePng(liveCanvas.current!, `${reportName} - ${fileSafe(page.displayName)}.png`));
+  const exportPdf = () => {
+    const ac = new AbortController();
+    abort.current = ac;
+    setStageState(state);
+    return runExport('pdf', () => exportReportPdf(
     (name) => new Promise<HTMLElement>((resolve) => {
       stageResolve.current = resolve;
       setStagePage(pages.find((p) => p.name === name));
     }),
-    pages, `${reportName}.pdf`,
-  ));
+      pages, `${reportName}.pdf`, ac.signal,
+    ));
+  };
 
   return (
     <div className="report-view" style={{ display: 'flex', height: '100vh', fontFamily: '"Segoe UI", sans-serif' }}>
       <aside style={{ width: 180, flex: 'none', background: '#F0F1F3', borderRight: '1px solid #DADDE1', overflowY: 'auto' }}>
         <h2 style={{ fontSize: 13, margin: '10px' }}>{project.project.name}</h2>
         <div style={{ margin: '0 10px 8px', position: 'relative' }}>
-          <button aria-haspopup="menu" aria-expanded={menuOpen} disabled={exporting || !page} onClick={() => setMenuOpen(!menuOpen)}>
-            {exporting ? 'Exporting…' : 'Export'}
+          <button aria-haspopup="menu" aria-expanded={menuOpen} disabled={exporting !== undefined || !page} onClick={() => setMenuOpen(!menuOpen)}>
+            {exporting ? 'Exporting\u2026' : 'Export'}
           </button>
           {menuOpen && (
             <div role="menu" style={{ position: 'absolute', zIndex: 2000, background: '#fff', border: '1px solid #DADDE1', boxShadow: '0 2px 8px #0003', minWidth: 150 }}>
@@ -139,9 +150,22 @@ export function ReportView({ project, grouping }: Props) {
           />
         </aside>
       )}
+      {exporting === 'pdf' && (
+        <div
+          role="dialog" aria-modal="true" aria-label="Exporting PDF"
+          style={{ position: 'fixed', inset: 0, zIndex: 5000, background: '#000A', display: 'grid', placeItems: 'center' }}
+        >
+          <div style={{ background: '#fff', padding: 20, borderRadius: 4, textAlign: 'center', font: '14px "Segoe UI", sans-serif' }}>
+            <p style={{ margin: '0 0 12px' }}>
+              {stagePage ? `Rendering page ${pages.indexOf(stagePage) + 1} of ${pages.length}: ${stagePage.displayName}` : 'Preparing PDFâ€¦'}
+            </p>
+            <button onClick={() => abort.current?.abort()}>Cancel</button>
+          </div>
+        </div>
+      )}
       {stagePage && (
         <ExportStage
-          key={stagePage.name} project={project} page={stagePage} state={state} grouping={grouping}
+          key={stagePage.name} project={project} page={stagePage} state={stageState ?? state} grouping={grouping}
           tracker={stageTracker} onReady={onStageReady}
         />
       )}
