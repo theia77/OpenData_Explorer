@@ -241,3 +241,30 @@ describe('Csv.Document option strictness', () => {
     expect(p.ok).toBe(false);
   });
 });
+
+describe('source culture', () => {
+  const typed = (types: string) => mTable(csvM('c.csv', '', types), [['A', 'double'], ['B', 'string']], 'Cul');
+  test('commaDecimalCultureMakesNumericCastsUnsupported', () => {
+    const p = planPartition(typed('{"A", type number}'), 'de-DE');
+    expect(p).toEqual({ ok: false, reason: expect.stringMatching(/de-DE/) });
+    expect(planPartition(typed('{"A", Int64.Type}'), 'de-DE').ok).toBe(false);
+  });
+  test('commaDecimalCultureKeepsTextCasts', () => {
+    expect(planPartition(typed('{"B", type text}'), 'de-DE').ok).toBe(true);
+  });
+  test('dotDecimalCultureKeepsNumericCasts', () => {
+    expect(planPartition(typed('{"A", type number}'), 'en-IN').ok).toBe(true);
+  });
+  test('dateCastsNeedAYearFirstCulture', () => {
+    expect(planPartition(typed('{"A", type date}'), 'en-IN').ok).toBe(false);
+    expect(planPartition(typed('{"A", type datetime}'), 'en-US').ok).toBe(false);
+    expect(planPartition(typed('{"A", type date}'), 'ja-JP').ok).toBe(true);
+  });
+  test('typeStepCultureArgumentOverridesTheModel', () => {
+    const m = csvM('c.csv', '', '{"A", type number}').replace('}}) in C', '}}, "de-DE") in C');
+    expect(planPartition(mTable(m, [['A', 'double']], 'Cul'), 'en-US').ok).toBe(false);
+  });
+  test('unknownCultureIsUnsupported', () => {
+    expect(planPartition(typed('{"A", type number}'), 'xx-!!').ok).toBe(false);
+  });
+});

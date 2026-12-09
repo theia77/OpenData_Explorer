@@ -226,3 +226,13 @@ test('failedTableMakesItsVisualsUnsupported', async () => {
   // Listed once, not twice.
   expect(loaded.issues.filter((i) => i.where === 'table Cascade Summary')).toHaveLength(1);
 });
+
+test('commaDecimalSourceCultureMakesTheTableUnsupported', async () => {
+  const files = await withEdited(`${MODEL_DEF}/model.tmdl`, (t) => t.replace('sourceQueryCulture: en-IN', 'sourceQueryCulture: de-DE'));
+  const [project] = await findPbipProjects(files);
+  const loaded = await loadProject(files, project, await newEngine(), async () => await sample(), noProgress);
+  expect(loaded.model.unsupported.some((u) => u.where === 'table flights_dec2015_clean')).toBe(true);
+  expect(await runVisual(loaded, 'overview', 'overview_kpi_operated')).toMatchObject({ unsupported: true });
+  // The inline #table partition does not parse text, so it still loads.
+  expect(await runVisual(loaded, 'delay_propagation', 'delay_propagation_kpi_after_delayed')).toMatchObject({ rows: [expect.anything()] });
+});

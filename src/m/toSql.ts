@@ -22,7 +22,7 @@ export type LoadPlan =
 
 class PlanError extends Error {}
 
-/** M type names (as `Int64.Type` or `type number`) to DuckDB types. DOUBLE parsing assumes '.' as decimal separator (en-US / en-IN). */
+/** M type names (as `Int64.Type` or `type number`) to DuckDB types. See cultureProblem for the parsing they assume. */
 const TYPE_MAP: Record<string, string> = {
   'Int64.Type': 'BIGINT',
   number: 'DOUBLE',
@@ -43,6 +43,28 @@ export const MODEL_TYPE_MAP: Record<DataType, string> = {
   boolean: 'BOOLEAN',
   dateTime: 'TIMESTAMP',
 };
+
+const NUMERIC_TYPES = new Set(['BIGINT', 'DOUBLE', 'DECIMAL(19,4)']);
+const DATE_TYPES = new Set(['DATE', 'TIMESTAMP']);
+
+/**
+ * Why text cannot be cast to `duckType` the way Power BI parses it in `culture`, if it cannot. DuckDB parses numbers
+ * with '.' as the decimal separator and dates year first (ISO); Power BI uses the culture's.
+ */
+function cultureProblem(duckType: string, culture: string): string | undefined {
+  if (!NUMERIC_TYPES.has(duckType) && !DATE_TYPES.has(duckType)) return undefined;
+  try {
+    if (NUMERIC_TYPES.has(duckType)) {
+      const sep = new Intl.NumberFormat(culture).formatToParts(1.5).find((p) => p.type === 'decimal')?.value;
+      return sep === '.' ? undefined : `numbers in source culture ${culture} (decimal separator '${sep ?? '?'}')`;
+    }
+    const order = new Intl.DateTimeFormat(culture).formatToParts(new Date(2001, 10, 22))
+      .filter((p) => p.type === 'year' || p.type === 'month' || p.type === 'day').map((p) => p.type).join('-');
+    return order === 'year-month-day' ? undefined : `dates in source culture ${culture} (${order} order)`;
+  } catch {
+    return `source culture ${culture}`;
+  }
+}
 
 type Registered = Map<string, string>;
 /** `base` yields the relation before type casts; `casts` (column, DuckDB type) are applied on top of it. */
@@ -70,6 +92,8 @@ function strOf(e: MExpr, what: string): string {
 class Planner {
   needs: FileNeed[] = [];
   private env = new Map<string, Val>();
+
+  constructor(private culture: string) {}
 
   eval(e: MExpr): Val {
     switch (e.k) {
@@ -164,12 +188,18 @@ class Planner {
     const src = this.toRel(this.eval(a[0]));
     const list = a[1];
     if (!list || list.k !== 'list') throw new PlanError('M function Table.TransformColumnTypes (type list required)');
+    const cultureArg = a[2];
+    if (cultureArg && cultureArg.k !== 'str') throw new PlanError('M function Table.TransformColumnTypes (culture must be a text literal)');
+    const culture = cultureArg ? cultureArg.value : this.culture;
     const casts: Array<[string, string]> = [];
     for (const item of list.items) {
       if (item.k !== 'list' || item.items.length !== 2) throw new PlanError('M function Table.TransformColumnTypes (bad type pair)');
       const name = strOf(item.items[0], 'column name');
       if (src.cols && !src.cols.includes(name)) throw new PlanError(`column ${name} not found in source`);
-      casts.push([name, typeOf(item.items[1])]);
+      const t = typeOf(item.items[1]);
+      const problem = cultureProblem(t, culture);
+      if (problem) throw new PlanError(problem);
+      casts.push([name, t]);
     }
     const merged = new Map(src.casts);
     for (const [n, t] of casts) merged.set(n, t);
@@ -208,14 +238,15 @@ function loadedColumns(table: Table): Column[] {
  * Turns a table's M partition into DuckDB statements. Plan time knows no file contents, and model
  * columns are selected by header name (not position; `Columns=N` is not enforced). A column missing
  * from a CSV header, or a type step naming one, therefore fails loudly as a DuckDB binder error when
- * the SQL runs, never as a silent NULL column. Inline `#table` sources are checked here.
+ * the SQL runs, never as a silent NULL column. Inline `#table` sources are checked here. `culture` is the model's
+ * sourceQueryCulture: type steps that parse text the way DuckDB would not in that culture are Unsupported.
  */
-export function planPartition(table: Table): LoadPlan {
+export function planPartition(table: Table, culture = 'en-US'): LoadPlan {
   const p = table.partitions[0];
   if (!p) return { ok: false, reason: `table ${table.name} has no partition` };
   if (p.kind !== 'm') return { ok: false, reason: `partition kind ${p.kind}` };
   try {
-    const planner = new Planner();
+    const planner = new Planner(culture);
     const val = planner.eval(parseM(p.expression));
     if (val.kind !== 'rel' && val.kind !== 'csv') throw new PlanError('M result is not a table');
     const rel = planner.toRel(val);
