@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ChevronDown, ChevronRight, Eraser } from 'lucide-react';
 import type { LoadedProject } from '../app/loadProject';
 import { formatValue, type Grouping } from '../format/format';
@@ -164,7 +164,7 @@ function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { fil
   const current = state.filterOverrides.has(filter.name) ? state.filterOverrides.get(filter.name)! : filter.condition;
   const editor = editorFor(filter);
   const [collapsed, setCollapsed] = useState(false);
-  const bodyId = `odx-filter-body-${filter.name}`;
+  const bodyId = `odx-filter-body-${useId().replace(/:/g, '')}`; // filter names can repeat and contain spaces
   return (
     <li className="filter-card odx-filter" data-filter={filter.name}>
       <div className="odx-filter__header">
@@ -203,9 +203,7 @@ export function FilterPane({ page, visual, ...props }: Props) {
     ['Filters on all pages', props.project.report.filters],
   ];
   return (
-    <section className="filter-pane" aria-label="Filters">
-      {/* The pane around it shows the title. */}
-      <h2 className="odx-sr-only">Filters</h2>
+    <div className="filter-pane">
       {sections.map(([title, filters]) => (
         <div key={title} className="odx-filter-section">
           <h3 className="odx-filter-section__title">{title}</h3>
@@ -216,6 +214,6 @@ export function FilterPane({ page, visual, ...props }: Props) {
           )}
         </div>
       ))}
-    </section>
+    </div>
   );
 }

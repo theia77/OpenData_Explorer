@@ -2,6 +2,7 @@ import { useEffect, useState, type Ref, type RefObject } from 'react';
 import { FileCode, Image, MoreHorizontal, Table } from 'lucide-react';
 import { downloadBlob, exportNodePng, exportNodeSvg, EXPORT_IGNORE_ATTR, toCsv } from '../export/export';
 import type { Page, Visual } from '../report/types';
+import { strProp } from './theme';
 import { useExportEntry } from './exportState';
 import { IconButton, Menu } from './kit';
 
@@ -16,13 +17,13 @@ interface Props {
 const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'visual';
 
 /** Reports the menu's open state to the frame; renders the trigger. */
-function Trigger({ open, toggle, buttonRef, onOpenChange }: {
-  open: boolean; toggle: () => void; buttonRef: Ref<HTMLButtonElement>; onOpenChange: (open: boolean) => void;
+function Trigger({ open, toggle, buttonRef, onOpenChange, label }: {
+  label: string; open: boolean; toggle: () => void; buttonRef: Ref<HTMLButtonElement>; onOpenChange: (open: boolean) => void;
 }) {
   useEffect(() => { onOpenChange(open); }, [open, onOpenChange]);
   return (
     <IconButton
-      ref={buttonRef} label="More options" aria-haspopup="menu" aria-expanded={open}
+      ref={buttonRef} label={label} aria-haspopup="menu" aria-expanded={open}
       icon={<MoreHorizontal size={16} aria-hidden="true" />} onClick={toggle}
     />
   );
@@ -33,6 +34,8 @@ export function VisualMenu({ frame, page, visual, onOpenChange }: Props) {
   const entry = useExportEntry(visual.name);
   const [error, setError] = useState<string>();
   const [, refresh] = useState(0);
+  const title = strProp(visual.vcObjects ?? {}, 'title', 'text');
+  const label = title ? `More options for ${title}` : 'More options';
   const base = fileSafe(`${page.displayName} - ${visual.name}`);
   // A visual showing a placeholder (even one whose query succeeded) has no data to export.
   // Evaluated when the menu is opened (the trigger re-renders this component first).
@@ -56,7 +59,7 @@ export function VisualMenu({ frame, page, visual, onOpenChange }: Props) {
       <Menu
         align="end"
         trigger={({ open, toggle, ref }) => (
-          <Trigger open={open} buttonRef={ref} onOpenChange={onOpenChange} toggle={() => { refresh((n) => n + 1); toggle(); }} />
+          <Trigger label={label} open={open} buttonRef={ref} onOpenChange={onOpenChange} toggle={() => { refresh((n) => n + 1); toggle(); }} />
         )}
         items={[
           { label: 'Export PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: run(() => exportNodePng(frame.current!, `${base}.png`)) },

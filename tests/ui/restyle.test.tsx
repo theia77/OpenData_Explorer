@@ -78,6 +78,50 @@ test('visualMenuOpensFromMoreOptions', () => {
   expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Export PNG', 'Export SVG', 'Export data (CSV)']);
 });
 
+test('visualMenuTriggerNamesTheVisual', () => {
+  const frame = createRef<HTMLDivElement>();
+  const titled = { name: 'v', vcObjects: { title: [{ properties: { text: { expr: { Literal: { Value: "'Delay by airline'" } } } } }] } } as unknown as Visual;
+  const { rerender } = render(
+    <>
+      <div ref={frame} />
+      <VisualMenu frame={frame} page={{ name: 'p', displayName: 'P' } as Page} visual={titled} onOpenChange={() => {}} />
+    </>,
+  );
+  expect(screen.getByRole('button', { name: 'More options for Delay by airline' })).toBeTruthy();
+  rerender(
+    <>
+      <div ref={frame} />
+      <VisualMenu frame={frame} page={{ name: 'p', displayName: 'P' } as Page} visual={{ name: 'v', vcObjects: {} } as Visual} onOpenChange={() => {}} />
+    </>,
+  );
+  expect(screen.getByRole('button', { name: 'More options' })).toBeTruthy();
+});
+
+test('filterCardBodyIdsNeverContainSpaces', () => {
+  const page: Page = {
+    ...report.pages[0],
+    filters: [
+      { name: 'my filter', field: airline, condition: null },
+      { name: 'other filter', field: airline, condition: null },
+    ],
+  };
+  renderPane(page, { evaluate: async () => ({ rows: [] }) });
+  const ids = Array.from(document.querySelectorAll('.odx-filter__toggle')).map((b) => b.getAttribute('aria-controls')!);
+  expect(ids.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const id of ids) {
+    expect(id).not.toMatch(/\s/);
+    expect(document.getElementById(id)).not.toBeNull();
+  }
+});
+
+test('filterPaneAddsNoSecondFiltersLandmarkOrHeading', () => {
+  renderPane(report.pages[0], { evaluate: async () => ({ rows: [] }) });
+  expect(screen.queryByRole('region', { name: 'Filters' })).toBeNull();
+  expect(screen.queryByRole('heading', { level: 2, name: 'Filters' })).toBeNull();
+  expect(document.querySelector('.filter-pane')).not.toBeNull();
+});
+
 test('placeholderShowsTitleAndReason', () => {
   render(<Placeholder reason="a made-up reason" />);
   const note = screen.getByRole('note');
