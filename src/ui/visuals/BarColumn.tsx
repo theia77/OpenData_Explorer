@@ -96,6 +96,14 @@ export function chartModel(
   });
   const axisMax = Math.max(...series.map((s) => scaleMaxOf(s.values)));
   const axisFs = series[0].formatString;
+  // Labels are formatted later, inside the chart: a format that cannot be honoured (it depends on the series'
+  // display unit, not on the value) fails the whole chart now.
+  try {
+    for (const s of series) s.label(scaleMaxOf(s.values));
+    formatWithUnits(axisMax, axisFs, 'auto', undefined, grouping, axisMax);
+  } catch (e) {
+    return { unsupported: e instanceof Error ? e.message : String(e) };
+  }
   return {
     categories,
     categoryText: categories.map((c) => (c === null ? '(Blank)' : formatValue(c, catFs, grouping))),

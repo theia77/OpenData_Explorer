@@ -247,9 +247,12 @@ function autoUnit(scaleMax: number): DisplayUnit {
   return 'none';
 }
 
+/** A number format with nothing but digit placeholders, grouping, decimal point, sign and section separators. */
+const PLAIN_NUMBER_FORMAT = /^[0#,.;\-\s]*$/;
+
 /**
- * Display-unit formatting. The scaled output ignores any prefix/suffix/percent in the format string
- * (owner-check item: confirm Power BI does the same). `scaleMax` is used by its absolute value;
+ * Display-unit formatting. How Power BI combines a unit with a format's literal text, currency symbol or percent is
+ * not verified, so scaling such a format throws (Unsupported) instead of dropping them. `scaleMax` is used by its absolute value;
  * a zero/NaN scaleMax resolves 'auto' to none. Unit text uses `decimals` (default 1) and the grouping
  * style; 'none' uses formatString.
  */
@@ -264,6 +267,9 @@ export function formatWithUnits(
   if (v === null) return '';
   const u: DisplayUnit = unit === 'auto' ? autoUnit(scaleMax) : unit;
   if (u === 'none' || u === 'auto') return formatNumber(v, formatString, grouping);
+  if (formatString !== undefined && formatString.trim().toLowerCase() !== 'general' && !PLAIN_NUMBER_FORMAT.test(formatString)) {
+    unsupported(`display units with the literal text, currency or percent of "${formatString}"`);
+  }
   if (!Number.isFinite(v)) return formatNumber(v, undefined, grouping);
   const { div, suffix } = UNIT[u];
   const d = decimals ?? 1;
