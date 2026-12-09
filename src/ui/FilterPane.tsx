@@ -66,9 +66,14 @@ function useColumnValues(project: LoadedProject, field: FieldRef): Literal[] | {
   const [values, setValues] = useState<Literal[] | { error: string }>();
   useEffect(() => {
     let live = true;
+    // A layout-only project (e.g. a .pbix) has no data, and possibly an empty model: say so, not "unknown column".
+    if (project.layoutOnly) {
+      setValues({ error: project.layoutOnlyReason ?? 'no data loaded' });
+      return undefined;
+    }
     const c = findColumn(project.model, field.table, field.name);
-    if (!c || project.layoutOnly) {
-      setValues({ error: c ? 'no data loaded' : `unknown column ${field.table}[${field.name}]` });
+    if (!c) {
+      setValues({ error: `unknown column ${field.table}[${field.name}]` });
       return undefined;
     }
     evaluator.evaluate({

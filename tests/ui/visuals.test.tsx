@@ -15,6 +15,8 @@ import { EvaluatorContext } from '../../src/ui/visuals/useVisualData';
 import { visualRegistry, type VisualProps } from '../../src/ui/visuals/registry';
 import { Canvas } from '../../src/ui/Canvas';
 import { emptyInteractionState } from '../../src/ui/interaction';
+import { FilterPane } from '../../src/ui/FilterPane';
+import { labelFormat } from '../../src/ui/visuals/useVisualData';
 
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
@@ -176,6 +178,15 @@ describe('visuals', () => {
   });
 });
 
+describe('labelFormat', () => {
+  const units = (lit: string) => ({ labels: [{ properties: { labelDisplayUnits: { expr: { Literal: { Value: lit } } } } }] });
+  test('aDisplayUnitThatIsNotANumberIsUnsupported', () => {
+    expect(labelFormat(units("'M'"), 'labels', 'indian')).toEqual({ unsupported: expect.stringContaining('labelDisplayUnits') });
+    expect(typeof labelFormat(units('1000D'), 'labels', 'indian')).toBe('function');
+    expect(typeof labelFormat({}, 'labels', 'indian')).toBe('function');
+  });
+});
+
 describe('visual groups', () => {
   const overview = pageOf('overview');
   const card = visualOf(overview, 'overview_kpi_operated');
@@ -217,6 +228,15 @@ describe('pbix layout-only project', () => {
     renderIn(visualOf(overview, 'overview_kpi_operated'));
     expect(await screen.findByText(PBIX_LAYOUT_ONLY_MESSAGE)).toBeTruthy();
     expect(screen.queryByText(/Not supported yet/)).toBeNull();
+  });
+
+  test('filterPaneShowsTheLayoutOnlyMessageForAColumnTheEmptyModelLacks', async () => {
+    const empty: LoadedProject = { ...pbix, model: { ...model, tables: [] } };
+    const field = { kind: 'column' as const, table: 'flights_dec2015_clean', name: 'AIRLINE_NAME' };
+    const visual: Visual = { ...visualOf(overview, 'overview_kpi_operated'), filters: [{ name: 'f', field, condition: { op: 'in', values: ['X'] } }] };
+    render(<FilterPane project={empty} page={{ ...overview, filters: [] }} visual={visual} state={emptyInteractionState()} dispatch={() => {}} grouping="indian" />);
+    expect(await screen.findByText(new RegExp(`Values unavailable: ${PBIX_LAYOUT_ONLY_MESSAGE.slice(0, 20)}`))).toBeTruthy();
+    expect(screen.queryByText(/unknown column/)).toBeNull();
   });
 
   test('textboxRendersNormally', () => {
