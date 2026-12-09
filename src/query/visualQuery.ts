@@ -12,6 +12,8 @@ export interface InteractionState {
   /** Replaces a filter's condition by filter name; null clears it. */
   filterOverrides: Map<string, Condition | null>;
   highlight?: { source: string; field: FieldRef; values: Literal[] };
+  /** Slicer visual name → every slicer (across pages) whose selection it shares through a sync group. */
+  syncPeers?: Map<string, string[]>;
 }
 
 export interface RoleItem { key: string; field: FieldRef; displayName: string }

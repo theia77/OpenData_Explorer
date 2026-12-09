@@ -21,17 +21,33 @@ function projectEvaluator(p: LoadedProject): Evaluator {
   return e;
 }
 
+/** The evaluator for the project's queries: the context override (tests), else the project's SqlEvaluator. */
+export function useEvaluator(project: LoadedProject): Evaluator {
+  return useContext(EvaluatorContext) ?? projectEvaluator(project);
+}
+
 export type VisualData =
   | { status: 'loading' }
-  | { status: 'ready'; spec: VisualSpec; result: QueryResult }
+  | {
+    status: 'ready'; spec: VisualSpec; result: QueryResult;
+    /** Charts under a highlight from another visual: the highlighted query, drawn over `result` (its base). */
+    highlighted?: QueryResult;
+    /** Charts that are the highlight's source: their selected category values, drawn emphasised. */
+    selected?: Literal[];
+  }
   | { status: 'unsupported'; reason: string };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Runs the visual's query under the interaction state; any unsupported part or engine error makes it 'unsupported'. */
-export function useVisualData({ project, page, visual, state }: VisualProps): VisualData {
-  const override = useContext(EvaluatorContext);
+/**
+ * Runs the visual's query under the interaction state; any unsupported part or engine error makes it 'unsupported'.
+ * With `chart`, a highlight on the page gives the base series (ignoring the highlight) plus, when another visual is
+ * the source, the highlighted series to overlay.
+ */
+export function useVisualData({ project, page, visual, state }: VisualProps, opts?: { chart?: boolean }): VisualData {
+  const evaluator = useEvaluator(project);
   const [data, setData] = useState<VisualData>({ status: 'loading' });
+  const chart = opts?.chart ?? false;
 
   useEffect(() => {
     let live = true;
@@ -39,15 +55,25 @@ export function useVisualData({ project, page, visual, state }: VisualProps): Vi
     setData({ status: 'loading' });
     (async () => {
       if (project.layoutOnly) return done({ status: 'unsupported', reason: 'no data loaded (layout only)' });
-      const spec = buildVisualQuery(project.report, page, visual, project.model, state);
+      const h = state.highlight;
+      const split = chart && h !== undefined && page.visuals.some((v) => v.name === h.source);
+      const spec = buildVisualQuery(project.report, page, visual, project.model, state, { ignoreHighlight: split });
       if (spec === null) return done({ status: 'unsupported', reason: `visual type ${visual.type} has no query` });
       if ('unsupported' in spec) return done({ status: 'unsupported', reason: spec.reason });
-      const result = await (override ?? projectEvaluator(project)).evaluate(spec.query);
+      const result = await evaluator.evaluate(spec.query);
       if ('unsupported' in result) return done({ status: 'unsupported', reason: result.reason });
-      done({ status: 'ready', spec, result });
+      if (!split) return done({ status: 'ready', spec, result });
+      if (h!.source === visual.name) return done({ status: 'ready', spec, result, selected: h!.values });
+      const hSpec = buildVisualQuery(project.report, page, visual, project.model, state);
+      if (hSpec === null || 'unsupported' in hSpec) {
+        return done({ status: 'unsupported', reason: hSpec?.reason ?? 'highlight' });
+      }
+      const highlighted = await evaluator.evaluate(hSpec.query);
+      if ('unsupported' in highlighted) return done({ status: 'unsupported', reason: highlighted.reason });
+      done({ status: 'ready', spec, result, highlighted });
     })().catch((e) => done({ status: 'unsupported', reason: message(e) }));
     return () => { live = false; };
-  }, [project, page, visual, state, override]);
+  }, [project, page, visual, state, evaluator, chart]);
 
   return data;
 }

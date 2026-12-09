@@ -192,6 +192,8 @@ function parseVisual(v: Json): Visual {
     sort.push({ field: f.ref, dir: s.direction === 'Descending' ? 'desc' : 'asc' });
   }
   const p = v.position ?? {};
+  const sync = v.visual?.syncGroup;
+  const syncGroup = sync?.filterChanges === true && typeof sync.groupName === 'string' ? sync.groupName : undefined;
   return {
     name: v.name,
     type: v.visual?.visualType ?? '',
@@ -202,6 +204,7 @@ function parseVisual(v: Json): Visual {
     objects: v.visual?.objects ?? {},
     vcObjects: v.visual?.visualContainerObjects ?? {},
     raw: v,
+    ...(syncGroup !== undefined ? { syncGroup } : {}),
     ...(unsupported ? { unsupported } : {}),
   };
 }

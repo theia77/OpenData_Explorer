@@ -14,6 +14,9 @@ interface Props {
   state: InteractionState;
   dispatch: (a: InteractionAction) => void;
   grouping: Grouping;
+  /** The selected visual (outlined), whose filters the filter pane lists. */
+  selected?: string;
+  onSelect?: (visual: string | undefined) => void;
 }
 
 /** '#RRGGBB' with a Power BI transparency percentage as an rgba() colour. */
@@ -25,7 +28,9 @@ function withTransparency(color: string, transparency: number | undefined): stri
 }
 
 /** The visual container: position, background, border, padding, title and subtitle (`visualContainerObjects`). */
-function VisualFrame({ visual, children }: { visual: Visual; children: ReactNode }) {
+function VisualFrame({ visual, selected, onSelect, children }: {
+  visual: Visual; selected: boolean; onSelect?: (visual: string) => void; children: ReactNode;
+}) {
   const vc = visual.vcObjects;
   const style: CSSProperties = {
     position: 'absolute', left: visual.x, top: visual.y, width: visual.width, height: visual.height, zIndex: visual.z,
@@ -42,6 +47,7 @@ function VisualFrame({ visual, children }: { visual: Visual; children: ReactNode
     style.border = `${numProp(vc, 'border', 'width') ?? 1}px solid ${strProp(vc, 'border', 'color') ?? '#E1E4E8'}`;
     style.borderRadius = numProp(vc, 'border', 'radius');
   }
+  if (selected) style.outline = '1px dashed #605E5C';
   const heading = (obj: 'title' | 'subTitle') => {
     if (!boolProp(vc, obj, 'show')) return null;
     const text = strProp(vc, obj, 'text');
@@ -59,7 +65,12 @@ function VisualFrame({ visual, children }: { visual: Visual; children: ReactNode
     );
   };
   return (
-    <div className="visual" data-visual={visual.name} style={style}>
+    <div
+      className="visual"
+      data-visual={visual.name}
+      style={style}
+      onClick={(e) => { e.stopPropagation(); onSelect?.(visual.name); }}
+    >
       {heading('title')}
       {heading('subTitle')}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{children}</div>
@@ -70,7 +81,7 @@ function VisualFrame({ visual, children }: { visual: Visual; children: ReactNode
 const isHidden = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
 
 /** The page at its own size, scaled to fit the available space (FitToPage), visuals in z order. */
-export function Canvas({ project, page, state, dispatch, grouping }: Props) {
+export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect }: Props) {
   const outer = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
 
@@ -98,11 +109,12 @@ export function Canvas({ project, page, state, dispatch, grouping }: Props) {
           background: pageBackground(project.report.theme), color: project.report.theme.foreground,
           fontFamily: '"Segoe UI", sans-serif',
         }}
+        onClick={() => onSelect?.(undefined)}
       >
         {visuals.map((v) => {
           const Visual = visualRegistry[v.type];
           return (
-            <VisualFrame key={v.name} visual={v}>
+            <VisualFrame key={v.name} visual={v} selected={v.name === selected} onSelect={onSelect}>
               {!Visual ? <Placeholder reason={`visual type ${v.type || '(none)'}`} />
                 : v.unsupported ? <Placeholder reason={v.unsupported} />
                   : <Visual project={project} page={page} visual={v} state={state} dispatch={dispatch} grouping={grouping} />}

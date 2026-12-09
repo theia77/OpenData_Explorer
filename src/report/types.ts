@@ -42,6 +42,8 @@ export interface Visual {
   filters: FilterDef[];
   objects: Record<string, unknown>;
   vcObjects: Record<string, unknown>;
+  /** A slicer's sync group (`syncGroup.groupName`), set only when the group syncs selections (`filterChanges`). */
+  syncGroup?: string;
   /** Set when part of the visual definition could not be mapped (e.g. a sort field); consumers must not render it as if complete. */
   unsupported?: string;
   raw: unknown;

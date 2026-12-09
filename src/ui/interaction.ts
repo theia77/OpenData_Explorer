@@ -1,19 +1,71 @@
 import type { InteractionState } from '../query/visualQuery';
-import type { FieldRef, Literal } from '../report/types';
+import type { Condition, FieldRef, Literal, Report } from '../report/types';
 
-/** What a visual asks of the page's interaction state. */
+/** What the report's visuals and panes ask of the interaction state. */
 export type InteractionAction =
-  /** A slicer's new selection; an empty array means "All". */
+  /** A slicer's new selection; an empty array means "All". Shared with the slicers of its sync group. */
   | { type: 'slicer'; visual: string; values: Literal[] }
-  /** A data point clicked in a chart (cross-highlight); `values` empty clears it. */
-  | { type: 'highlight'; source: string; field: FieldRef; values: Literal[] }
-  | { type: 'clearHighlight' };
+  /** A data point clicked in a chart: the same single value again clears; `additive` (Ctrl-click) toggles it in the selection. */
+  | { type: 'highlight'; source: string; field: FieldRef; value: Literal; additive: boolean }
+  | { type: 'clearHighlight' }
+  /** Replaces a report, page or visual filter's condition by filter name; null clears it. */
+  | { type: 'filter'; name: string; condition: Condition | null }
+  /** The current page changed; a highlight belongs to its page and is cleared. */
+  | { type: 'page'; name: string };
 
-export function emptyInteractionState(): InteractionState {
-  return { slicers: new Map(), filterOverrides: new Map() };
+const fieldKey = (f: FieldRef) => `${f.kind === 'aggregation' ? f.fn : f.kind}|${f.table.toLowerCase()}|${f.name.toLowerCase()}`;
+
+/**
+ * Slicers that share a selection: same sync group name (one that syncs filters) and the same field, across pages.
+ * A slicer alone in its group gets no entry.
+ */
+function syncPeers(report: Report): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  for (const page of report.pages) {
+    for (const v of page.visuals) {
+      const ps = v.roles.Values ?? [];
+      if (v.type !== 'slicer' || v.syncGroup === undefined || ps.length !== 1) continue;
+      const key = `${v.syncGroup}\u0000${fieldKey(ps[0].field)}`;
+      groups.set(key, [...(groups.get(key) ?? []), v.name]);
+    }
+  }
+  const peers = new Map<string, string[]>();
+  for (const names of groups.values()) if (names.length > 1) for (const n of names) peers.set(n, names);
+  return peers;
 }
 
-/** Pass-through until the interaction rules are implemented: the state is returned unchanged. */
-export function reduceInteraction(state: InteractionState, _action: InteractionAction): InteractionState {
-  return state;
+/** The state of a freshly opened report; with the report, slicers in the same sync group share their selection. */
+export function emptyInteractionState(report?: Report): InteractionState {
+  return { slicers: new Map(), filterOverrides: new Map(), ...(report ? { syncPeers: syncPeers(report) } : {}) };
+}
+
+function withoutHighlight(s: InteractionState): InteractionState {
+  if (!s.highlight) return s;
+  const { highlight: _, ...rest } = s;
+  return rest;
+}
+
+export function reduceInteraction(s: InteractionState, a: InteractionAction): InteractionState {
+  switch (a.type) {
+    case 'slicer': {
+      const slicers = new Map(s.slicers);
+      for (const name of s.syncPeers?.get(a.visual) ?? [a.visual]) slicers.set(name, a.values);
+      return { ...s, slicers };
+    }
+    case 'highlight': {
+      const h = s.highlight;
+      const same = h !== undefined && h.source === a.source && fieldKey(h.field) === fieldKey(a.field);
+      let values: Literal[];
+      if (!same) values = [a.value];
+      else if (a.additive) values = h.values.includes(a.value) ? h.values.filter((v) => v !== a.value) : [...h.values, a.value];
+      else values = h.values.length === 1 && h.values[0] === a.value ? [] : [a.value];
+      if (values.length === 0) return withoutHighlight(s);
+      return { ...s, highlight: { source: a.source, field: a.field, values } };
+    }
+    case 'clearHighlight':
+    case 'page':
+      return withoutHighlight(s);
+    case 'filter':
+      return { ...s, filterOverrides: new Map(s.filterOverrides).set(a.name, a.condition) };
+  }
 }
