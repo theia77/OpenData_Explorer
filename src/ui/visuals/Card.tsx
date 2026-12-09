@@ -15,7 +15,12 @@ export function Card(props: VisualProps) {
   if ('unsupported' in fmt) return <Placeholder reason={fmt.unsupported} />;
   const [item] = roleItems(data.spec, 'Values');
   const v = item ? data.result.rows[0]?.[item.key] ?? null : null;
-  const text = item ? fmt(v, fieldFormat(project.model, item.field), typeof v === 'number' ? v : 0) : '';
+  let text: string;
+  try {
+    text = item ? fmt(v, fieldFormat(project.model, item.field), typeof v === 'number' ? v : 0) : '';
+  } catch (e) {
+    return <Placeholder reason={e instanceof Error ? e.message : String(e)} />;
+  }
 
   const tc = project.report.theme.textClasses;
   const callout = tc.callout ?? {};

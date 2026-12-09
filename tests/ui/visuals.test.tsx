@@ -136,6 +136,22 @@ describe('visuals', () => {
     expect(on.map((o) => o.textContent)).toEqual(['Delta Air Lines Inc.']);
   });
 
+  test('cardWithDisplayUnitsOnAPercentFormatShowsPlaceholder', async () => {
+    const rate = visualOf(overview, 'overview_kpi_rate');
+    const objects = structuredClone(rate.objects) as { labels: { properties: Record<string, unknown> }[] };
+    objects.labels[0].properties.labelDisplayUnits = { expr: { Literal: { Value: '1000000D' } } };
+    renderVisual(overview, { ...rate, objects }, stub((q) => ({ rows: [{ [shownKeys(q)[0]]: 0.2 }] })));
+    expect((await screen.findByText(/Not supported yet/)).textContent).toMatch(/display units/);
+  });
+
+  test('chartWithDisplayUnitsOnAPercentFormatShowsPlaceholder', async () => {
+    const aa = pageOf('airlines_airports');
+    const chart = visualOf(aa, 'aa_airports_rate');
+    const objects = { ...structuredClone(chart.objects) as Record<string, unknown>, labels: [{ properties: { labelDisplayUnits: { expr: { Literal: { Value: '1000D' } } } } }] };
+    renderVisual(aa, { ...chart, objects }, stub((q) => ({ rows: [{ g0: 'ATL', [shownKeys(q)[0]]: 0.2 }] })));
+    expect((await screen.findByText(/Not supported yet/)).textContent).toMatch(/display units/);
+  });
+
   test('textboxRendersRuns', () => {
     renderVisual(overview, visualOf(overview, 'overview_header'), stub(() => { throw new Error('a textbox runs no query'); }));
     const run = screen.getByText('FLIGHT DELAY DIAGNOSTIC');

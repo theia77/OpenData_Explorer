@@ -96,6 +96,23 @@ describe('formatWithUnits', () => {
   });
 });
 
+describe('formatWithUnits with literal text', () => {
+  test('scaledFormatsWithPrefixSuffixOrPercentAreUnsupported', () => {
+    expect(() => formatWithUnits(1.5e6, '\\$#,0.00', 'M', undefined, 'indian', 0)).toThrow(/Unsupported/);
+    expect(() => formatWithUnits(1.5e6, '"$"#,0', 'auto', undefined, 'indian', 1.5e6)).toThrow(/Unsupported/);
+    expect(() => formatWithUnits(1.5e6, '$#,0', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
+    expect(() => formatWithUnits(2500, '0.0%', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
+    expect(() => formatWithUnits(2500, '#,0 "flights"', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
+    expect(formatWithUnits(null, '0.0%', 'K', undefined, 'indian', 0)).toBe(''); // BLANK shows as nothing
+  });
+  test('unscaledOrPlainFormatsStillFormat', () => {
+    expect(formatWithUnits(0.2, '0.0%', 'auto', undefined, 'indian', 0.2)).toBe('20.0%');
+    expect(formatWithUnits(0.2, '0.0%', 'none', undefined, 'indian', 0)).toBe('20.0%');
+    expect(formatWithUnits(1.5e6, '#,0.00;-#,0.00', 'M', undefined, 'indian', 0)).toBe('1.5M');
+    expect(formatWithUnits(1.5e6, undefined, 'M', undefined, 'indian', 0)).toBe('1.5M');
+  });
+});
+
 describe('displayUnitFromPbi / defaultGrouping', () => {
   test('codes', () => {
     expect(displayUnitFromPbi(undefined)).toBe('auto');
