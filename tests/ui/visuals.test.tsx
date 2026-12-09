@@ -5,7 +5,7 @@ import { fixtureFiles } from '../helpers/fixtureFiles';
 import { findPbipProjects } from '../../src/project/pbip';
 import { loadModel } from '../../src/model/load';
 import { loadReport } from '../../src/report/load';
-import type { LoadedProject } from '../../src/app/loadProject';
+import { PBIX_LAYOUT_ONLY_MESSAGE, type LoadedProject } from '../../src/app/loadProject';
 import type { Evaluator, QueryResult } from '../../src/dax/evaluator';
 import type { VisualQuery } from '../../src/dax/compile';
 import type { Unsupported } from '../../src/dax/context';
@@ -124,5 +124,27 @@ describe('visuals', () => {
       </EvaluatorContext.Provider>,
     );
     expect(screen.getByText('Not supported yet: visual type pieChart')).toBeTruthy();
+  });
+});
+
+describe('pbix layout-only project', () => {
+  const overview = pageOf('overview');
+  const pbix: LoadedProject = { ...project, layoutOnly: true, layoutOnlyReason: PBIX_LAYOUT_ONLY_MESSAGE };
+  const renderIn = (visual: Visual) => {
+    const Visual = visualRegistry[visual.type];
+    return render(
+      <Visual project={pbix} page={overview} visual={visual} state={emptyInteractionState()} dispatch={() => {}} grouping="indian" />,
+    );
+  };
+
+  test('dataVisualShowsPbixMessageWithoutPrefix', async () => {
+    renderIn(visualOf(overview, 'overview_kpi_operated'));
+    expect(await screen.findByText(PBIX_LAYOUT_ONLY_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText(/Not supported yet/)).toBeNull();
+  });
+
+  test('textboxRendersNormally', () => {
+    renderIn(visualOf(overview, 'overview_header'));
+    expect(document.querySelector('.visual-placeholder')).toBeNull();
   });
 });

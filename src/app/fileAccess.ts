@@ -11,7 +11,10 @@ interface FsFileHandle extends FsHandle {
   requestPermission?(d: { mode: 'read' }): Promise<PermissionState>;
 }
 interface FsDirHandle extends FsHandle { entries(): AsyncIterable<[string, FsHandle]> }
-type PickerWindow = Window & { showDirectoryPicker?: () => Promise<FsDirHandle> };
+type PickerWindow = Window & {
+  showDirectoryPicker?: () => Promise<FsDirHandle>;
+  showOpenFilePicker?: (o: { types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FsFileHandle[]>;
+};
 
 const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
 const decoder = new TextDecoder('utf-8');
@@ -74,6 +77,28 @@ export async function openFolderWithPicker(): Promise<{ files: ProjectFiles; han
     if (rel && !rel.split('/').some((s) => SKIPPED_DIRS.has(s))) entries.set(rel, fileEntry(async () => f));
   }
   return { files: lazyProjectFiles(entries) };
+}
+
+/** Chooses a `.pbix`: showOpenFilePicker where available, otherwise an `<input type=file accept=".pbix">`. */
+export async function openPbixWithPicker(): Promise<{ name: string; bytes: Uint8Array }> {
+  const w = window as PickerWindow;
+  let file: File;
+  if (typeof w.showOpenFilePicker === 'function') {
+    const [handle] = await w.showOpenFilePicker({
+      types: [{ description: 'Power BI report', accept: { 'application/octet-stream': ['.pbix'] } }],
+    });
+    file = await handle.getFile();
+  } else {
+    file = await new Promise<File>((resolve, reject) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.pbix';
+      input.onchange = () => (input.files?.[0] ? resolve(input.files[0]) : reject(new DOMException('No file chosen', 'AbortError')));
+      input.oncancel = () => reject(new DOMException('No file chosen', 'AbortError'));
+      input.click();
+    });
+  }
+  return { name: file.name.replace(/\.pbix$/i, ''), bytes: new Uint8Array(await file.arrayBuffer()) };
 }
 
 export interface LocatedFile { file: File; handle?: FsFileHandle }

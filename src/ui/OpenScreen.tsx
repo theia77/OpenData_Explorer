@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { openFolderWithPicker, rememberedResolver } from '../app/fileAccess';
-import { formatGb, loadProject, type LoadedProject } from '../app/loadProject';
+import { openFolderWithPicker, openPbixWithPicker, rememberedResolver } from '../app/fileAccess';
+import { formatGb, loadPbixProject, loadProject, type LoadedProject } from '../app/loadProject';
 import { findPbipProjectsDetailed, type PbipProject, type SkippedProject } from '../project/pbip';
 import type { ProjectFiles } from '../project/files';
 import type { Engine } from '../engine/engine';
+import { openPbix, PBIX_LEGACY_MESSAGE } from '../project/pbix';
 import { LocateFileDialog } from './LocateFileDialog';
 
 interface Props {
@@ -18,10 +19,12 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [skipped, setSkipped] = useState<SkippedProject[]>([]);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [legacy, setLegacy] = useState(false);
   const busy = status !== '';
 
   const choose = async () => {
     setError('');
+    setLegacy(false);
     try {
       const { files: f } = await openFolderWithPicker();
       const found = await findPbipProjectsDetailed(f);
@@ -31,6 +34,24 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       if (found.projects.length === 0 && found.skipped.length === 0) setError('No .pbip project found in this folder');
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const choosePbix = async () => {
+    setError('');
+    try {
+      const { name, bytes } = await openPbixWithPicker();
+      setStatus('Reading report');
+      const opened = await openPbix(bytes);
+      if ('legacy' in opened) {
+        setLegacy(true);
+        return;
+      }
+      onLoaded(await loadPbixProject(opened.files, name));
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStatus('');
     }
   };
 
@@ -50,10 +71,21 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     }
   };
 
+  if (legacy) {
+    return (
+      <main className="open-screen">
+        <h1>OpenData Explorer</h1>
+        <p role="alert" className="open-legacy">{PBIX_LEGACY_MESSAGE}</p>
+        <button onClick={() => setLegacy(false)}>Back</button>
+      </main>
+    );
+  }
+
   return (
     <main className="open-screen">
       <h1>OpenData Explorer</h1>
       <button onClick={choose} disabled={busy}>Open project folder…</button>
+      <button onClick={choosePbix} disabled={busy}>Open .pbix file</button>
       {projects.map((p) => (
         <p key={p.pbipPath}><button onClick={() => open(p)} disabled={busy}>{p.name}</button> <small>{p.pbipPath}</small></p>
       ))}

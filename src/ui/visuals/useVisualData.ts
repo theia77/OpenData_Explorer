@@ -55,7 +55,7 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
     const done = (d: VisualData) => { if (live) setData(d); };
     setData({ status: 'loading' });
     (async () => {
-      if (project.layoutOnly) return done({ status: 'unsupported', reason: 'no data loaded (layout only)' });
+      if (project.layoutOnly) return done({ status: 'unsupported', reason: project.layoutOnlyReason ?? 'no data loaded (layout only)' });
       const h = state.highlight;
       const split = chart && h !== undefined && page.visuals.some((v) => v.name === h.source);
       const spec = buildVisualQuery(project.report, page, visual, project.model, state, { ignoreHighlight: split });

@@ -1,3 +1,5 @@
+import { PBIX_LAYOUT_ONLY_MESSAGE } from '../../project/pbix';
+
 /** Shown in place of a whole visual that cannot be rendered exactly: never a partial or approximate visual. */
 export function Placeholder({ reason }: { reason: string }) {
   return (
@@ -10,7 +12,7 @@ export function Placeholder({ reason }: { reason: string }) {
         overflow: 'hidden',
       }}
     >
-      {`Not supported yet: ${reason}`}
+      {reason === PBIX_LAYOUT_ONLY_MESSAGE ? reason : `Not supported yet: ${reason}`}
     </div>
   );
 }
