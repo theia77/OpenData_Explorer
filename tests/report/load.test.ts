@@ -183,6 +183,19 @@ describe('unsupported propagation', () => {
   });
 });
 
+test('visualGroupsLoadAsGroupContainers', async () => {
+  const files = memoryProjectFiles({
+    'R/definition/report.json': '{}',
+    'R/definition/pages/pages.json': JSON.stringify({ pageOrder: ['p'] }),
+    'R/definition/pages/p/page.json': JSON.stringify({ name: 'p' }),
+    'R/definition/pages/p/visuals/g/visual.json': JSON.stringify({ name: 'g', position: {}, visualGroup: { displayName: 'G', groupMode: 'ScaleMode' }, isHidden: true }),
+    'R/definition/pages/p/visuals/c/visual.json': JSON.stringify({ name: 'c', position: {}, parentGroupName: 'g', visual: { visualType: 'card' } }),
+  });
+  const [g, c] = (await loadReport(files, 'R')).pages[0].visuals.sort((a, b) => a.name.localeCompare(b.name)).reverse();
+  expect(g.type).toBe('visualGroup');
+  expect(c.parentGroupName).toBe('g');
+});
+
 describe('saved slicer selections', () => {
   const field = { Column: { Expression: { SourceRef: { Source: 't' } }, Property: 'c' } };
   const values = (vs: string[]) => vs.map((v) => [{ Literal: { Value: `'${v}'` } }]);

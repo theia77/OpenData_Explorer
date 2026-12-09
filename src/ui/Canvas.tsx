@@ -95,7 +95,18 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
   );
 }
 
-const isHidden = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
+const ownHidden = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
+
+/** Hidden itself, or inside a hidden visual group (at any depth). */
+function isHidden(v: Visual, page: Page): boolean {
+  const seen = new Set<string>();
+  for (let cur: Visual | undefined = v; cur && !seen.has(cur.name); cur = page.visuals.find((x) => x.name === cur!.parentGroupName)) {
+    if (ownHidden(cur)) return true;
+    seen.add(cur.name);
+    if (cur.parentGroupName === undefined) break;
+  }
+  return false;
+}
 
 /** The page at its own size, scaled to fit the available space (FitToPage), visuals in z order. */
 export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect, menus = false, canvasRef, tracker }: Props) {
@@ -116,7 +127,8 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
     return () => ro.disconnect();
   }, [page.width, page.height]);
 
-  const visuals = page.visuals.filter((v) => !isHidden(v)).sort((a, b) => a.z - b.z);
+  // Group containers draw nothing; their children are positioned on the page themselves.
+  const visuals = page.visuals.filter((v) => v.type !== 'visualGroup' && !isHidden(v, page)).sort((a, b) => a.z - b.z);
   return (
     <ExportTrackerContext.Provider value={tracker ?? ownTracker}>
     <div ref={outer} className="canvas-outer" style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
