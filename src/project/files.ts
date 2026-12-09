@@ -2,6 +2,8 @@
 export interface ProjectFiles {
   list(): string[];
   read(path: string): Promise<Uint8Array>;
+  /** Byte size of a file, without reading its content. */
+  size(path: string): Promise<number>;
   readText(path: string): Promise<string>;
 }
 
@@ -21,6 +23,7 @@ export function memoryProjectFiles(entries: Record<string, Uint8Array | string>)
   return {
     list: () => [...map.keys()],
     read: async (path) => get(path),
+    size: async (path) => get(path).byteLength,
     readText: async (path) => {
       const text = decoder.decode(get(path));
       return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
