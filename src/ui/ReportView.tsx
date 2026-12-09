@@ -1,9 +1,13 @@
-import { useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
+import { exportNodePng, exportReportPdf } from '../export/export';
 import { Canvas } from './Canvas';
+import { createExportTracker, type ExportTracker } from './exportState';
 import { FilterPane } from './FilterPane';
 import { emptyInteractionState, reduceInteraction } from './interaction';
+import type { InteractionState } from '../query/visualQuery';
+import type { Page } from '../report/types';
 import { PageList } from './PageList';
 import { outspaceColor } from './theme';
 
@@ -12,12 +16,49 @@ interface Props {
   grouping: Grouping;
 }
 
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+const fileSafe = (s: string) => s.replace(/[\/:*?"<>|]+/g, '_').trim() || 'report';
+
+/**
+ * An off-screen canvas of one page at its own size, for the PDF. Calls `onReady` with the canvas element once every
+ * visual on it has finished loading (no spinners).
+ */
+function ExportStage({ project, page, state, grouping, tracker, onReady }: {
+  project: LoadedProject; page: Page; state: InteractionState; grouping: Grouping; tracker: ExportTracker;
+  onReady: (el: HTMLElement) => void;
+}) {
+  const canvas = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      await tracker.whenReady();
+      await nextFrame(); // let charts paint the data they just received
+      await nextFrame();
+      if (live && canvas.current) onReady(canvas.current);
+    })();
+    return () => { live = false; };
+  }, [tracker, page, onReady]);
+  return (
+    <div aria-hidden="true" style={{ position: 'fixed', left: -100000, top: 0, width: page.width, height: page.height, pointerEvents: 'none' }}>
+      <Canvas project={project} page={page} state={state} dispatch={noop} grouping={grouping} tracker={tracker} canvasRef={canvas} />
+    </div>
+  );
+}
+const noop = () => {};
+
 /** The opened report: page list, the current page's canvas, and any load issues (shown, never blocking). */
 export function ReportView({ project, grouping }: Props) {
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [state, dispatch] = useReducer(reduceInteraction, project.report, emptyInteractionState);
   const { pages } = project.report;
+  const liveCanvas = useRef<HTMLDivElement>(null);
+  const stageTracker = useMemo(createExportTracker, []);
+  const [stagePage, setStagePage] = useState<Page>();
+  const stageResolve = useRef<(el: HTMLElement) => void>();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string>();
+  const [menuOpen, setMenuOpen] = useState(false);
   const page = pages[current];
   const selectPage = (i: number) => {
     setCurrent(i);
@@ -25,10 +66,46 @@ export function ReportView({ project, grouping }: Props) {
     dispatch({ type: 'page', name: pages[i].name });
   };
 
+  const onStageReady = useRef((el: HTMLElement) => stageResolve.current?.(el)).current;
+  const runExport = async (job: () => Promise<void>) => {
+    setMenuOpen(false);
+    setExportError(undefined);
+    setExporting(true);
+    try {
+      await job();
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStagePage(undefined);
+      setExporting(false);
+    }
+  };
+  const reportName = fileSafe(project.project.name);
+  const exportPagePng = () => runExport(() => exportNodePng(liveCanvas.current!, `${reportName} - ${fileSafe(page.displayName)}.png`));
+  const exportPdf = () => runExport(() => exportReportPdf(
+    (name) => new Promise<HTMLElement>((resolve) => {
+      stageResolve.current = resolve;
+      setStagePage(pages.find((p) => p.name === name));
+    }),
+    pages, `${reportName}.pdf`,
+  ));
+
   return (
     <div className="report-view" style={{ display: 'flex', height: '100vh', fontFamily: '"Segoe UI", sans-serif' }}>
       <aside style={{ width: 180, flex: 'none', background: '#F0F1F3', borderRight: '1px solid #DADDE1', overflowY: 'auto' }}>
         <h2 style={{ fontSize: 13, margin: '10px' }}>{project.project.name}</h2>
+        <div style={{ margin: '0 10px 8px', position: 'relative' }}>
+          <button aria-haspopup="menu" aria-expanded={menuOpen} disabled={exporting || !page} onClick={() => setMenuOpen(!menuOpen)}>
+            {exporting ? 'Exporting…' : 'Export'}
+          </button>
+          {menuOpen && (
+            <div role="menu" style={{ position: 'absolute', zIndex: 2000, background: '#fff', border: '1px solid #DADDE1', boxShadow: '0 2px 8px #0003', minWidth: 150 }}>
+              <button role="menuitem" style={{ display: 'block', width: '100%', textAlign: 'left' }} onClick={exportPagePng}>This page as PNG</button>
+              <button role="menuitem" style={{ display: 'block', width: '100%', textAlign: 'left' }} onClick={exportPdf}>Report as PDF</button>
+            </div>
+          )}
+          {exportError && <div role="alert" style={{ fontSize: 12, color: '#A4262C' }}>Export failed: {exportError}</div>}
+        </div>
         <PageList pages={pages} current={current} onSelect={selectPage} />
       </aside>
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: outspaceColor(project.report.theme) }}>
@@ -48,7 +125,7 @@ export function ReportView({ project, grouping }: Props) {
             ? (
               <Canvas
                 key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
-                selected={selected} onSelect={setSelected}
+                selected={selected} onSelect={setSelected} menus canvasRef={liveCanvas}
               />
             )
             : <p>This report has no pages.</p>}
@@ -61,6 +138,12 @@ export function ReportView({ project, grouping }: Props) {
             state={state} dispatch={dispatch} grouping={grouping}
           />
         </aside>
+      )}
+      {stagePage && (
+        <ExportStage
+          key={stagePage.name} project={project} page={stagePage} state={state} grouping={grouping}
+          tracker={stageTracker} onReady={onStageReady}
+        />
       )}
     </div>
   );

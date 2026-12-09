@@ -9,6 +9,7 @@ import { objectProp } from '../../report/load';
 import {
   displayUnitFromPbi, formatValue, formatWithUnits, type DisplayUnit, type Grouping as NumberGrouping,
 } from '../../format/format';
+import { useReportToExport } from '../exportState';
 import type { VisualProps } from './registry';
 
 /** Overrides the evaluator visuals use (tests); by default each project gets a SqlEvaluator on its engine. */
@@ -75,6 +76,7 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
     return () => { live = false; };
   }, [project, page, visual, state, evaluator, chart]);
 
+  useReportToExport(visual.name, data);
   return data;
 }
 
