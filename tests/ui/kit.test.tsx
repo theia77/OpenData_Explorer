@@ -116,6 +116,21 @@ test('dialogNotDismissibleIgnoresEscape', () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
+test('dialogBackdropMouseDownCannotMoveFocusOut', () => {
+  const onClose = vi.fn();
+  const { rerender } = render(<Dialog open title="Busy" onClose={onClose} dismissible={false}><p>x</p></Dialog>);
+  const dlg = screen.getByRole('dialog');
+  const backdrop = dlg.parentElement as HTMLElement;
+  // fireEvent returns false when the default action (moving focus) was prevented.
+  expect(fireEvent.mouseDown(backdrop)).toBe(false);
+  expect(onClose).not.toHaveBeenCalled();
+  // A press inside the dialog still behaves normally.
+  expect(fireEvent.mouseDown(dlg)).toBe(true);
+  rerender(<Dialog open title="Busy" onClose={onClose}><p>x</p></Dialog>);
+  expect(fireEvent.mouseDown(screen.getByRole('dialog').parentElement as HTMLElement)).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 test('confirmDialogResolvesTrueOnConfirmFalseOnCancel', async () => {
   let p = confirmDialog('Remove this file?', { confirmLabel: 'Remove' });
   fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));

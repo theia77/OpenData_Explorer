@@ -39,7 +39,11 @@ export function Dialog({ open, title, onClose, children, actions, dismissible = 
   };
 
   return (
-    <div className="odx-dialog-backdrop" onMouseDown={(e) => { if (dismissible && e.target === e.currentTarget) onClose(); }}>
+    <div className="odx-dialog-backdrop" onMouseDown={(e) => {
+      if (e.target !== e.currentTarget) return;
+      e.preventDefault(); // a press on the backdrop must not move focus out of the dialog
+      if (dismissible) onClose();
+    }}>
       <div ref={ref} className="odx-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
         <h2 id={titleId} className="odx-dialog__title">{title}</h2>
         <div className="odx-dialog__body">{children}</div>
