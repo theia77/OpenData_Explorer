@@ -6,7 +6,7 @@ Try it: https://theia77.github.io/OpenData_Explorer/ - click **Try the sample re
 
 The sample uses about 20,000 flights from December 2015. A few figures on the Delay Propagation page are fixed values from the full dataset.
 
-![The landing page with three cards: Try the sample report, Open a project folder and Open a .pbix file](docs/screenshots/landing.jpg)
+![The landing page with four cards: Try the sample report, Import Excel or CSV, Open a project folder and Open a .pbix file](docs/screenshots/landing.jpg)
 
 ![A report page in light mode, with page tabs at the bottom and the Filters pane on the right](docs/screenshots/report-light.jpg)
 
@@ -16,7 +16,19 @@ Dark mode, from the theme toggle in the header:
 
 ## Opening a report
 
-The landing page has three cards: **Try the sample report** (a built-in example), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below). In the report view, pages are tabs at the bottom, the Filters pane on the right collapses, and the header has a light, dark or system theme toggle.
+The landing page has four cards: **Try the sample report** (a built-in example), **Import Excel or CSV** (your own data, see below), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below). You can also drop `.xlsx` or `.csv` files anywhere on the landing page. In the report view, pages are tabs at the bottom, the Filters pane on the right collapses, and the header has a light, dark or system theme toggle.
+
+## Your own data
+
+Click **Import Excel or CSV**, or drop files on the page. A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is never uploaded. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
+
+Your tables open in the **Data view**: the tables list on the left, a grid of rows in the middle, and each column's name and type in its header. **Add data** imports more files into the same set of tables.
+
+![The Data view: the tables list, the grid of a sales table, and three applied steps on the right](docs/screenshots/data-view.jpg)
+
+Each column's menu lets you **Rename**, **Remove** or **Change type** (Whole number, Decimal number, Fixed decimal number, Text, True/False, Date/time). Every change is listed under **Applied steps** on the right, and deleting a step undoes it while the others stay. If some values can't be converted to a new type, the change is refused and the app tells you how many values are the problem. Nothing is converted silently. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) is flagged with a warning.
+
+Building report pages from your own data is not available yet. It is the next step, and for now imported data can be explored in the Data view. A `.pbip` project's tables can also be browsed from the Data view, read-only.
 
 ## Privacy
 
