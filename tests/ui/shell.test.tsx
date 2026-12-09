@@ -86,12 +86,15 @@ test('pageTabsArrowKeysChangePage', () => {
 test('filtersPaneToggles', () => {
   render(<ReportView project={makeProject().project} grouping="indian" />);
   expect(document.querySelector('.filter-pane')).not.toBeNull();
+  expect(document.activeElement).toBe(document.body); // no focus stolen on first mount
   fireEvent.click(screen.getByRole('button', { name: 'Collapse Filters' }));
   expect(document.querySelector('.filter-pane')).toBeNull();
   const expand = screen.getByRole('button', { name: 'Expand Filters' });
   expect(expand.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(expand);
   fireEvent.click(expand);
   expect(document.querySelector('.filter-pane')).not.toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Collapse Filters' }));
 });
 
 test('filtersPaneStartsCollapsedWhenNarrow', () => {
