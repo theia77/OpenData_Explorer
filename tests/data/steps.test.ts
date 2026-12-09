@@ -80,6 +80,7 @@ describe('planSteps', () => {
 describe('stepLabel', () => {
   it('labels', () => {
     expect(stepLabel({ kind: 'rename', column: 'a', to: 'Amount' })).toBe('Renamed a to Amount');
+    expect(stepLabel({ kind: 'rename', column: 'a', to: ' Amount ' })).toBe('Renamed a to Amount');
     expect(stepLabel({ kind: 'remove', column: 'b' })).toBe('Removed b');
     expect(stepLabel({ kind: 'changeType', column: 'c', to: 'int64' })).toBe('Changed type of c to Whole number');
   });
@@ -91,7 +92,8 @@ describe('duckToModelType', () => {
       expect(duckToModelType(t)).toBe('int64');
     expect(duckToModelType('DOUBLE')).toBe('double');
     expect(duckToModelType('FLOAT')).toBe('double');
-    expect(duckToModelType('DECIMAL(18,2)')).toBe('decimal');
+    for (const t of ['DECIMAL(19,4)', 'DECIMAL(15,0)']) expect(duckToModelType(t)).toBe('decimal');
+    for (const t of ['DECIMAL(18,2)', 'DECIMAL(18,0)', 'DECIMAL(19,2)']) expect(duckToModelType(t)).toBe('string');
     expect(duckToModelType('DECIMAL(38,10)')).toBe('string');
     expect(duckToModelType('BOOLEAN')).toBe('boolean');
     for (const t of ['DATE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE']) expect(duckToModelType(t)).toBe('dateTime');
