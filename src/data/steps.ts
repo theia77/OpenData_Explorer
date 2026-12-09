@@ -61,7 +61,7 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
 export function stepLabel(step: Step): string {
   switch (step.kind) {
     case 'rename':
-      return `Renamed ${step.column} to ${step.to}`;
+      return `Renamed ${step.column} to ${step.to.trim()}`;
     case 'remove':
       return `Removed ${step.column}`;
     case 'changeType':
@@ -77,7 +77,7 @@ export function duckToModelType(duckType: string): DataType {
   if (INT_TYPES.has(t)) return 'int64';
   if (t === 'DOUBLE' || t === 'FLOAT') return 'double';
   const dec = /^DECIMAL\((\d+),\s*(\d+)\)$/.exec(t);
-  if (dec) return Number(dec[1]) <= 19 && Number(dec[2]) <= 4 ? 'decimal' : 'string';
+  if (dec) return Number(dec[1]) - Number(dec[2]) <= 15 && Number(dec[2]) <= 4 ? 'decimal' : 'string';
   if (t === 'BOOLEAN') return 'boolean';
   if (t === 'DATE' || t === 'TIMESTAMP' || t === 'TIMESTAMP WITH TIME ZONE') return 'dateTime';
   return 'string';
