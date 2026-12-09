@@ -14,6 +14,7 @@ import { outspaceColor, strProp } from './theme';
 import { Banner, Button, Dialog, Menu, Spinner } from './kit';
 import { AppHeader } from './shell/AppHeader';
 import { PAGE_STAGE_ID, PageTabs, pageTabId } from './shell/PageTabs';
+import { isNarrow } from './shell/narrow';
 import { SidePane } from './shell/SidePane';
 import { StatusBar } from './shell/StatusBar';
 import { ViewRail } from './shell/ViewRail';
@@ -23,6 +24,8 @@ interface Props {
   grouping: Grouping;
   /** Leaves this project for the open screen ("Open another"). */
   onHome?: () => void;
+  /** Receives the project after the Data view shapes or extends an imported dataset (same engine). */
+  onProjectChange?: (next: LoadedProject) => void;
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -55,10 +58,6 @@ function ExportStage({ project, page, state, grouping, tracker, onReady }: {
 }
 const noop = () => {};
 
-/** Below this width the Filters pane starts collapsed. */
-const isNarrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-  && window.matchMedia('(max-width: 899px)').matches;
-
 const VIEWS = [
   { id: 'report', label: 'Report', icon: <ChartColumnBig size={20} aria-hidden="true" /> },
   { id: 'data', label: 'Data', icon: <Table2 size={20} aria-hidden="true" /> },
@@ -68,10 +67,10 @@ const VIEWS = [
  * The opened report in the app shell: header (export, theme, open another), view rail, the current page's canvas with
  * any load issues (shown, never blocking) above it and the page tabs below, the Filters pane, and the status bar.
  */
-export function ReportView({ project, grouping, onHome }: Props) {
+export function ReportView({ project, grouping, onHome, onProjectChange }: Props) {
   const [view, setView] = useState<'report' | 'data'>(project.dataset ? 'data' : 'report');
   const [dataStatus, setDataStatus] = useState<string>();
-  const focusTables = useRef(false);
+  const [handoff, setHandoff] = useState(false);
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [state, dispatch] = useReducer(reduceInteraction, project.report, emptyInteractionState);
@@ -100,15 +99,9 @@ export function ReportView({ project, grouping, onHome }: Props) {
   const [issuesDismissed, setIssuesDismissed] = useState(false);
   const page = pages[current];
   const onData = view === 'data';
-  // "Go to Data view" unmounts the button that had focus; hand it to the selected table.
-  useEffect(() => {
-    if (onData && focusTables.current) {
-      focusTables.current = false;
-      document.querySelector<HTMLElement>('.odx-tables__item[aria-current="true"]')?.focus();
-    }
-  }, [onData]);
-  const selectView = (id: string) => setView(id === 'data' ? 'data' : 'report');
-  const goToData = () => { focusTables.current = true; setView('data'); };
+  // "Go to Data view" unmounts the button that had focus; the Data view takes it (`handoff`) when it mounts.
+  const selectView = (id: string) => { setHandoff(false); setView(id === 'data' ? 'data' : 'report'); };
+  const goToData = () => { setHandoff(true); setView('data'); };
   const selectPage = (i: number) => {
     setCurrent(i);
     setSelected(undefined);
@@ -205,7 +198,7 @@ export function ReportView({ project, grouping, onHome }: Props) {
               </Banner>
             </div>
           )}
-          {onData ? <DataView project={project} onStatus={setDataStatus} /> : (
+          {onData ? <DataView project={project} onStatus={setDataStatus} onChange={onProjectChange} focusOnMount={handoff} /> : (
             <>
               <div id={PAGE_STAGE_ID} className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
                 {page

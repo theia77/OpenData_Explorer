@@ -430,3 +430,18 @@ body {
   .odx-tables { width: auto; max-height: 30%; border-right: 0; border-bottom: 1px solid var(--odx-border); }
   .odx-grid-wrap { padding: var(--odx-s-2); }
 }
+
+/* Shaping: column options, Add data, Applied steps, dialog forms */
+.odx-tables__add { flex: none; display: flex; flex-direction: column; gap: var(--odx-s-1); padding: var(--odx-s-2) var(--odx-s-3); border-bottom: 1px solid var(--odx-border); }
+.odx-tables__status { margin: 0; color: var(--odx-text-2); font-size: var(--odx-fs-xs); }
+.odx-grid__headcell { position: relative; overflow: visible; padding-right: 36px; }
+.odx-grid__headcell .odx-menu { position: absolute; top: 50%; right: var(--odx-s-1); transform: translateY(-50%); }
+.odx-colmenu { width: 24px; height: 24px; }
+.odx-steps { display: flex; flex-direction: column; gap: var(--odx-s-2); padding: var(--odx-s-3); }
+.odx-steps__source { margin: 0; color: var(--odx-text-2); font-size: var(--odx-fs-sm); overflow-wrap: anywhere; }
+.odx-steps__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--odx-s-1); }
+.odx-steps__item { display: flex; align-items: center; justify-content: space-between; gap: var(--odx-s-2); padding: var(--odx-s-1) var(--odx-s-1) var(--odx-s-1) var(--odx-s-2); border: 1px solid var(--odx-border); border-radius: var(--odx-r-sm); background: var(--odx-surface-2); font-size: var(--odx-fs-sm); }
+.odx-steps__label { min-width: 0; overflow-wrap: anywhere; }
+.odx-form { display: flex; flex-direction: column; gap: var(--odx-s-3); min-width: min(320px, 100%); }
+.odx-form__field { display: flex; flex-direction: column; gap: var(--odx-s-1); font-size: var(--odx-fs-sm); }
+.odx-form__field .odx-input { min-height: 32px; }

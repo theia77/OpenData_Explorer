@@ -8,9 +8,10 @@ import { findPbipProjects } from '../../src/project/pbip';
 import { loadProject } from '../../src/app/loadProject';
 import { createDataset, importCsv } from '../../src/data/dataset';
 import { datasetProject } from '../../src/data/workspace';
-import type { Engine } from '../../src/engine/engine';
+import type { Engine, Row } from '../../src/engine/engine';
 import { cellText } from '../../src/ui/data/cell';
-import { ROW_HEIGHT } from '../../src/ui/data/DataGrid';
+import { DataGrid, ROW_HEIGHT } from '../../src/ui/data/DataGrid';
+import { DataView } from '../../src/ui/data/DataView';
 
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
@@ -139,4 +140,93 @@ test('exportDisabledOnData', async () => {
   render(<ReportView project={datasetProject(ds, 'shop')} grouping="indian" />);
   expect(exportButton().disabled).toBe(true);
   expect(exportButton().title).toBe('Export is available in the Report view');
+});
+
+async function twoTables() {
+  const ds = await newDataset();
+  await importCsv(ds, 'a.csv', enc('x\n1\n2\n3\n'));
+  await importCsv(ds, 'b.csv', enc('y\n1\n'));
+  return ds;
+}
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+test('switchingTablesNeverShowsPreviousCount', async () => {
+  const ds = await twoTables();
+  const statuses: string[] = [];
+  render(<DataView project={datasetProject(ds, 'p')} onStatus={(t) => statuses.push(t)} />);
+  await waitFor(() => expect(statuses).toContain('a: 3 rows, 1 column'));
+  fireEvent.click(screen.getByRole('button', { name: 'b' }));
+  await waitFor(() => expect(statuses).toContain('b: 1 row, 1 column'));
+  const forB = statuses.filter((t) => t.startsWith('b'));
+  expect(forB.every((t) => t === 'b' || t === 'b: 1 row, 1 column')).toBe(true);
+});
+
+test('staleCountIsIgnoredAfterSwitching', async () => {
+  const ds = await twoTables();
+  const held = deferred<Row[]>();
+  const engine: Engine = {
+    ...ds.engine,
+    query: (sql) => (sql.includes('COUNT(*)') && sql.includes('"a"') ? held.promise : ds.engine.query(sql)),
+  };
+  const statuses: string[] = [];
+  render(<DataView project={{ ...datasetProject(ds, 'p'), engine }} onStatus={(t) => statuses.push(t)} />);
+  fireEvent.click(screen.getByRole('button', { name: 'b' }));
+  await waitFor(() => expect(statuses).toContain('b: 1 row, 1 column'));
+  await act(async () => { held.resolve([{ n: 99 }]); await held.promise; });
+  expect(statuses.some((t) => t.includes('99'))).toBe(false);
+  expect(statuses[statuses.length - 1]).toBe('b: 1 row, 1 column');
+});
+
+test('stalePageIsIgnoredAfterSwitching', async () => {
+  const ds = await twoTables();
+  const held = deferred<Row[]>();
+  const engine: Engine = {
+    ...ds.engine,
+    query: (sql) => (sql.includes('LIMIT') && sql.includes('"a"') ? held.promise : ds.engine.query(sql)),
+  };
+  render(<DataView project={{ ...datasetProject(ds, 'p'), engine }} />);
+  await waitFor(() => expect(screen.getByRole('region', { name: 'a data' })).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: 'b' }));
+  const region = await screen.findByRole('region', { name: 'b data' });
+  await waitFor(() => expect(within(region).getAllByText('1').length).toBe(2));
+  await act(async () => { held.resolve([{ x: 'STALE' }]); await held.promise; });
+  expect(screen.queryByText('STALE')).toBeNull();
+});
+
+test('gridRemeasuresWhenItsContainerResizes', async () => {
+  const ds = await newDataset();
+  await importCsv(ds, 'big.csv', enc('id\n' + Array.from({ length: 300 }, (_, i) => i + 1).join('\n') + '\n'));
+  let callback: () => void = () => {};
+  const observed: Element[] = [];
+  const disconnect = vi.fn();
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(cb: () => void) { callback = cb; }
+    observe(el: Element) { observed.push(el); }
+    disconnect() { disconnect(); }
+  });
+  let height = 56;
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height);
+  const view = render(<DataGrid engine={ds.engine} table="big" columns={[{ name: 'id', type: 'int64' }]} />);
+  const region = await screen.findByRole('region', { name: 'big data' });
+  expect(observed).toEqual([region]);
+  await waitFor(() => expect(region.querySelectorAll('.odx-grid__row').length).toBeGreaterThan(0));
+  const before = region.querySelectorAll('.odx-grid__row').length;
+  height = 2800;
+  await act(async () => { callback(); });
+  expect(region.querySelectorAll('.odx-grid__row').length).toBeGreaterThan(before + 50);
+  view.unmount();
+  expect(disconnect).toHaveBeenCalled();
+});
+
+test('goToDataViewFocusesTablesHeadingWhenThereAreNoTables', async () => {
+  const ds = await newDataset();
+  render(<ReportView project={datasetProject(ds, 'empty')} grouping="indian" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Data view' }));
+  expect(screen.getByText('This project has no tables.')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Tables' }));
 });
