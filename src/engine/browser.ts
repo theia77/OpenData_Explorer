@@ -38,5 +38,13 @@ export async function createBrowserEngine(): Promise<Engine> {
     async registerFile(name, bytes) {
       await db.registerFileBuffer(name, bytes);
     },
+    async close() {
+      try {
+        await conn.close();
+        await db.terminate();
+      } finally {
+        worker.terminate();
+      }
+    },
   };
 }

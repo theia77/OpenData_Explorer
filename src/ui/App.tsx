@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { LoadedProject } from '../app/loadProject';
 import { createBrowserEngine } from '../engine/browser';
 import { defaultGrouping } from '../format/format';
@@ -8,7 +8,15 @@ import { ReportView } from './ReportView';
 /** Open screen until a project has loaded, then the report. */
 export function App() {
   const [loaded, setLoaded] = useState<LoadedProject | null>(null);
+  const current = useRef<LoadedProject | null>(null);
   const grouping = defaultGrouping(navigator.language);
-  if (!loaded) return <OpenScreen createEngine={createBrowserEngine} onLoaded={setLoaded} />;
+  // A project replaced by another releases its engine (worker and database).
+  const onLoaded = (next: LoadedProject) => {
+    const prev = current.current;
+    current.current = next;
+    if (prev && prev.engine !== next.engine) void prev.engine.close().catch(() => {});
+    setLoaded(next);
+  };
+  if (!loaded) return <OpenScreen createEngine={createBrowserEngine} onLoaded={onLoaded} />;
   return <ReportView project={loaded} grouping={grouping} />;
 }

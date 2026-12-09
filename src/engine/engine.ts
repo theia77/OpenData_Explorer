@@ -4,6 +4,8 @@ export interface Engine {
   exec(sql: string): Promise<void>;
   query(sql: string): Promise<Row[]>;
   registerFile(name: string, bytes: Uint8Array): Promise<void>;
+  /** Releases the engine (its worker and database); it is not used afterwards. */
+  close(): Promise<void>;
 }
 
 export function sqlIdent(name: string): string {

@@ -86,9 +86,25 @@ const messageOf = (e: unknown) => (isOutOfMemory(e) ? OUT_OF_MEMORY_MESSAGE : e 
  * Loads a project into `engine`: model, report, one DuckDB table per M partition, then calculated tables/columns.
  * File lookup order is autoResolve, then `resolve`. One table failing (skipped file, unsupported M, SQL error)
  * leaves that table empty and is listed in model.unsupported (so its visuals are Unsupported) and in `issues`;
- * the rest still load.
+ * the rest still load. If loading fails as a whole it closes `engine` and rethrows.
  */
 export async function loadProject(
+  files: ProjectFiles,
+  project: PbipProject,
+  engine: Engine,
+  resolve: FileResolver,
+  onProgress: (msg: string) => void,
+  options: LoadOptions = {},
+): Promise<LoadedProject> {
+  try {
+    return await loadInto(files, project, engine, resolve, onProgress, options);
+  } catch (e) {
+    await engine.close().catch(() => {});
+    throw e;
+  }
+}
+
+async function loadInto(
   files: ProjectFiles,
   project: PbipProject,
   engine: Engine,
@@ -193,6 +209,7 @@ const inertEngine: Engine = {
   exec: async () => {},
   query: async () => [],
   registerFile: async () => {},
+  close: async () => {},
 };
 
 /** A `.pbix` opened by `openPbix`: its report, an empty model and no data. */

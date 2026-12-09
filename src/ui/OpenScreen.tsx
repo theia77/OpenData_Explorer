@@ -56,9 +56,12 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   };
 
   const open = async (project: PbipProject) => {
-    if (!files) return;
+    if (!files || busy) return;
     setError('');
+    // Busy before the engine starts, so a second click cannot open the project twice.
+    setStatus('Starting the engine');
     try {
+      // loadProject closes the engine when the open fails.
       const loaded = await loadProject(files, project, await createEngine(), rememberedResolver(), setStatus, {
         confirmLarge: async (bytes) =>
           window.confirm(`This data is ${formatGb(bytes)} GB and may exceed browser memory. Continue?`),
