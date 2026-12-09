@@ -22,7 +22,15 @@ export function Menu({ trigger, items, align = 'start' }: MenuProps) {
     if (!open) return;
     const first = itemRefs.current.find((el) => el && !el.disabled);
     first?.focus();
-    const onDown = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: MouseEvent) => {
+      if (rootRef.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      // After the browser has moved focus to whatever was clicked: if nothing took it, give it back to the trigger.
+      setTimeout(() => {
+        const a = document.activeElement;
+        if (!a || a === document.body) triggerRef.current?.focus();
+      }, 0);
+    };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);

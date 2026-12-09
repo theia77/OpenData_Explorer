@@ -35,7 +35,7 @@ test('iconButtonHasAccessibleName', () => {
   expect(screen.getByRole('button', { name: 'Close' }).getAttribute('aria-pressed')).toBe('true');
 });
 
-test('menuArrowKeysAndEscapeReturnFocus', () => {
+test('menuArrowKeysAndEscapeReturnFocus', async () => {
   const picked = vi.fn();
   render(
     <>
@@ -71,6 +71,7 @@ test('menuArrowKeysAndEscapeReturnFocus', () => {
   fireEvent.click(trigger);
   fireEvent.mouseDown(screen.getByRole('button', { name: 'outside' }));
   expect(screen.queryByRole('menu')).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
 test('dialogTrapsFocusAndEscapeCloses', () => {
