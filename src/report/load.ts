@@ -209,6 +209,56 @@ function parseVisual(v: Json): Visual {
   };
 }
 
+export const SAVED_SLICER_SELECTION = 'saved slicer selection';
+
+/**
+ * A slicer's saved selection (`objects.general[0].properties.filter.filter`): its `in` list, undefined when none is
+ * saved, or the reason it cannot be mapped (anything but one plain `in` list on the slicer's own field).
+ */
+function savedSelection(v: Visual): { values: Literal[] } | { reason: string } | undefined {
+  const q = (v.objects as Json)?.general?.[0]?.properties?.filter?.filter;
+  if (q === undefined) return undefined;
+  const ps = v.roles.Values ?? [];
+  if (ps.length !== 1 || ps[0].unsupported) return { reason: 'slicer field' };
+  try {
+    const aliases: Aliases = {};
+    for (const s of q?.From ?? []) if (s.Entity) aliases[s.Name] = s.Entity;
+    const where: Json[] = q?.Where ?? [];
+    if (where.length === 0) return undefined;
+    if (where.length !== 1) return { reason: 'several conditions' };
+    const c = parseCondition(where[0].Condition, ps[0].field, aliases, {});
+    return c.op === 'in' ? { values: c.values } : { reason: c.op };
+  } catch (e) {
+    if (!(e instanceof Unsupported)) throw e;
+    return { reason: e.message };
+  }
+}
+
+/**
+ * Applies saved slicer selections: a mappable one is kept on the slicer (the initial interaction state uses it); an
+ * unmappable one makes the slicer and every data visual on its page, and on the pages of its sync group,
+ * Unsupported, since their numbers depend on a selection we cannot apply.
+ */
+function applySavedSelections(pages: Page[]): void {
+  for (const page of pages) {
+    for (const v of page.visuals) {
+      if (v.type !== 'slicer') continue;
+      const r = savedSelection(v);
+      if (r === undefined) continue;
+      if ('values' in r) {
+        v.savedSelection = r.values;
+        continue;
+      }
+      v.unsupported ??= `${SAVED_SLICER_SELECTION}: ${r.reason}`;
+      const affected = pages.filter((p) => p === page
+        || (v.syncGroup !== undefined && p.visuals.some((x) => x.type === 'slicer' && x.syncGroup === v.syncGroup)));
+      for (const p of affected) {
+        for (const x of p.visuals) if (x.type !== 'textbox' && x.type !== 'visualGroup') x.unsupported ??= SAVED_SLICER_SELECTION;
+      }
+    }
+  }
+}
+
 async function readJson(files: ProjectFiles, path: string): Promise<Json> {
   return JSON.parse(await files.readText(path));
 }
@@ -277,5 +327,6 @@ export async function loadReport(files: ProjectFiles, reportDir: string): Promis
         : {}),
     });
   }
+  applySavedSelections(pages);
   return { pages, filters: parseFilters(report.filterConfig), theme: await loadTheme(files, reportDir, report) };
 }

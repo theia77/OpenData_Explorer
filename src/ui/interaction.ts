@@ -39,9 +39,16 @@ function syncPeers(report: Report): Map<string, string[]> {
   return peers;
 }
 
-/** The state of a freshly opened report; with the report, slicers in the same sync group share their selection. */
+/**
+ * The state of a freshly opened report; with the report, slicers start from their saved selections and slicers in
+ * the same sync group share their selection.
+ */
 export function emptyInteractionState(report?: Report): InteractionState {
-  return { slicers: new Map(), filterOverrides: new Map(), ...(report ? { syncPeers: syncPeers(report) } : {}) };
+  const slicers = new Map<string, Literal[]>();
+  for (const page of report?.pages ?? []) {
+    for (const v of page.visuals) if (v.type === 'slicer' && v.savedSelection) slicers.set(v.name, v.savedSelection);
+  }
+  return { slicers, filterOverrides: new Map(), ...(report ? { syncPeers: syncPeers(report) } : {}) };
 }
 
 function withoutHighlight(s: InteractionState): InteractionState {
