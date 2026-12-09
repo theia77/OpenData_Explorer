@@ -283,14 +283,59 @@ describe('DAX core', () => {
     const r = await new SqlEvaluator(engine, automatic).evaluate(all);
     expect(r).toMatchObject({ unsupported: true, reason: expect.stringContaining('valueFilterBehavior') });
     for (const dax of ['CALCULATE(COUNTROWS(f), REMOVEFILTERS(f[airline]))', 'CALCULATE(COUNTROWS(f), ALLEXCEPT(f, f[airport]))',
-      'CALCULATE(COUNTROWS(f), KEEPFILTERS(f[delayed]=1))', 'CALCULATE(COUNTROWS(f), f[delayed]=1)']) {
+      'CALCULATE(COUNTROWS(f), f[airline]="Y")']) {
       expect(compileQuery(automatic, { ...all, measures: [m('a', dax)] })).toMatchObject({ unsupported: true });
     }
+    // A filter on a column outside the context, and KEEPFILTERS, change no coalesced filter.
+    for (const dax of ['CALCULATE(COUNTROWS(f), KEEPFILTERS(f[delayed]=1))', 'CALCULATE(COUNTROWS(f), f[delayed]=1)']) {
+      expect('sql' in compileQuery(automatic, { ...all, measures: [m('a', dax)] })).toBe(true);
+    }
+    // A context-transition filter (airport = the current row's) is not part of a coalesced filter.
+    const perRow = { ...all, measures: [m('a', 'SUMX(VALUES(f[airport]), CALCULATE(COUNTROWS(f), ALL(f[airline])))')] };
+    expect(await new SqlEvaluator(engine, automatic).evaluate(perRow))
+      .toMatchObject({ rows: [{ g0: 'A', a: 3 }, { g0: 'B', a: 2 }] });
     // ALL over the whole table leaves no other column filter of it; a table without filters is unaffected.
     expect('sql' in compileQuery(automatic, { ...all, measures: [m('a', 'CALCULATE(COUNTROWS(f), ALL(f))')] })).toBe(true);
     expect('sql' in compileQuery(automatic, q({ measures: [m('a', 'CALCULATE(COUNTROWS(f), ALL(f[airport]))')] }))).toBe(true);
     // The same measure computes under Independent.
     expect((await run(all)).rows).toEqual([{ g0: 'A', a: 3 }, { g0: 'B', a: 3 }]);
+  });
+
+  test('rankxOverAllUnderAutomaticIsUnsupported', async () => {
+    const withCnt = (behavior: string): Model => ({
+      ...model,
+      valueFilterBehavior: behavior,
+      tables: model.tables.map((t) => (t.name === 'f'
+        ? { ...t, measures: [...t.measures, { table: 'f', name: 'Cnt', expression: 'COUNTROWS(f)' }] } : t)),
+    });
+    const rank = q({
+      filters: [inList('f', 'airline', ['X', 'Y']), inList('f', 'airport', ['A', 'B'])],
+      measures: [m('r', 'RANKX(ALL(f[airport]), [Cnt])')],
+    });
+    // Iterating ALL(f[airport]) sets airport values outside the slicer while the airline filter stays: under
+    // Automatic the coalesced (airline, airport) filter would not keep that airline filter as it is.
+    const r = await new SqlEvaluator(engine, withCnt('automatic')).evaluate(rank);
+    expect(r).toMatchObject({ unsupported: true, reason: expect.stringContaining('valueFilterBehavior') });
+    expect('sql' in compileQuery(withCnt('independent'), rank)).toBe(true);
+  });
+
+  test('calculateFilterOnColumnNotInContextCompilesUnderAutomatic', async () => {
+    const automatic = { ...model, valueFilterBehavior: 'automatic' };
+    const vq = q({
+      filters: [inList('f', 'airport', ['A', 'B'])], measures: [m('a', 'CALCULATE(COUNTROWS(f), f[delayed]=1)')],
+    });
+    const r = await new SqlEvaluator(engine, automatic).evaluate(vq);
+    expect(r).toMatchObject({ rows: [{ a: 3 }] });
+  });
+
+  test('keepfiltersCompilesUnderAutomatic', async () => {
+    const automatic = { ...model, valueFilterBehavior: 'automatic' };
+    const vq = q({
+      filters: [inList('f', 'airline', ['X', 'Y']), inList('f', 'airport', ['A', 'B'])],
+      measures: [m('a', 'CALCULATE(COUNTROWS(f), KEEPFILTERS(f[airline]="X"))')],
+    });
+    const r = await new SqlEvaluator(engine, automatic).evaluate(vq);
+    expect(r).toMatchObject({ rows: [{ a: 3 }] });
   });
 
   test('textSortsCaseInsensitively', async () => {
