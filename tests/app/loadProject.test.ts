@@ -93,6 +93,65 @@ test('outOfMemoryGivesFriendlyIssue', async () => {
   expect(loaded.issues.some((i) => i.reason === OUT_OF_MEMORY_MESSAGE)).toBe(true);
 });
 
+test('noBytesAreReadBeforeConfirmLargeAnswers', async () => {
+  const base = await withExtra({ 'data/FLIGHTS_DEC2015_CLEAN.csv': await sample() });
+  const reads: string[] = [];
+  let answered = false;
+  const files: ProjectFiles = {
+    ...base,
+    read: async (p) => {
+      if (p.endsWith('.csv')) {
+        reads.push(p);
+        expect(answered).toBe(true);
+      }
+      return base.read(p);
+    },
+  };
+  const [project] = await findPbipProjects(files);
+  const confirm = vi.fn(async () => {
+    expect(reads).toEqual([]);
+    answered = true;
+    return true;
+  });
+  await loadProject(files, project, await newEngine(), async () => null, noProgress, { confirmLarge: confirm, largeBytes: 10 });
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(reads.length).toBeGreaterThan(0);
+});
+
+test('declinedLargeNeverReadsResolverFiles', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const read = vi.fn(async () => {
+    throw new Error('must not be read');
+  });
+  const resolver = vi.fn<FileResolver>(async () => ({ size: 100, read }));
+  const loaded = await loadProject(files, project, await newEngine(), resolver, noProgress,
+    { confirmLarge: async () => false, largeBytes: 10 });
+  expect(read).not.toHaveBeenCalled();
+  expect(resolver).toHaveBeenCalledOnce();
+  expect(loaded.layoutOnly).toBe(true);
+});
+
+test('errorMentioningRoomKeepsItsOwnMessage', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const real = await newEngine();
+  const engine: Engine = {
+    ...real,
+    exec: async (sql) => {
+      if (sql.includes('flights_dec2015_clean') && sql.startsWith('CREATE OR REPLACE TABLE "__stage')) {
+        throw new Error('Binder Error: column "Room" not found; zoom level unknown');
+      }
+      return real.exec(sql);
+    },
+    query: (sql) => real.query(sql),
+    registerFile: (n, b) => real.registerFile(n, b),
+  };
+  const loaded = await loadProject(files, project, engine, async () => await sample(), noProgress);
+  expect(loaded.issues.some((i) => i.reason.includes('column "Room" not found'))).toBe(true);
+  expect(loaded.issues.some((i) => i.reason === OUT_OF_MEMORY_MESSAGE)).toBe(false);
+});
+
 test('autoResolveIsCaseInsensitiveAndNullWhenAbsent', async () => {
   const files = memoryProjectFiles({ 'a/B.CSV': 'x' });
   const need = { originalPath: 'C:\\x\\b.csv', fileName: 'b.csv', encoding: 65001 };

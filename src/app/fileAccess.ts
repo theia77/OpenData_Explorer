@@ -1,7 +1,7 @@
 import { get, set } from 'idb-keyval';
 import type { ProjectFiles } from '../project/files';
 import type { FileNeed } from '../m/toSql';
-import type { FileResolver } from './loadProject';
+import type { FileResolver, ResolvedFile } from './loadProject';
 
 // File System Access API is not in the TypeScript DOM lib; these are the minimal shapes used here.
 interface FsHandle { kind: 'file' | 'directory'; name: string }
@@ -16,16 +16,20 @@ type PickerWindow = Window & { showDirectoryPicker?: () => Promise<FsDirHandle> 
 const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
 const decoder = new TextDecoder('utf-8');
 
+interface LazyEntry { size(): Promise<number>; read(): Promise<Uint8Array> }
+
 /** ProjectFiles over lazily-read entries (path relative to the opened root, `/`-separated). */
-function lazyProjectFiles(entries: Map<string, () => Promise<Uint8Array>>): ProjectFiles {
-  const read = async (path: string) => {
-    const reader = entries.get(path);
-    if (!reader) throw new Error(`File not found: ${path}`);
-    return reader();
+function lazyProjectFiles(entries: Map<string, LazyEntry>): ProjectFiles {
+  const entry = (path: string) => {
+    const e = entries.get(path);
+    if (!e) throw new Error(`File not found: ${path}`);
+    return e;
   };
+  const read = async (path: string) => entry(path).read();
   return {
     list: () => [...entries.keys()],
     read,
+    size: async (path) => entry(path).size(),
     readText: async (path) => {
       const text = decoder.decode(await read(path));
       return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
@@ -33,21 +37,24 @@ function lazyProjectFiles(entries: Map<string, () => Promise<Uint8Array>>): Proj
   };
 }
 
-const readFile = (f: File) => async () => new Uint8Array(await f.arrayBuffer());
+const fileEntry = (getFile: () => Promise<File>): LazyEntry => ({
+  size: async () => (await getFile()).size,
+  read: async () => new Uint8Array(await (await getFile()).arrayBuffer()),
+});
 
-async function walk(dir: FsDirHandle, prefix: string, out: Map<string, () => Promise<Uint8Array>>): Promise<void> {
+async function walk(dir: FsDirHandle, prefix: string, out: Map<string, LazyEntry>): Promise<void> {
   for await (const [name, h] of dir.entries()) {
     const path = prefix ? `${prefix}/${name}` : name;
     if (h.kind === 'directory') {
       if (!SKIPPED_DIRS.has(name)) await walk(h as FsDirHandle, path, out);
-    } else out.set(path, async () => readFile(await (h as FsFileHandle).getFile())());
+    } else out.set(path, fileEntry(() => (h as FsFileHandle).getFile()));
   }
 }
 
 /** Chooses a project folder: showDirectoryPicker where available, otherwise an `<input webkitdirectory>`. */
 export async function openFolderWithPicker(): Promise<{ files: ProjectFiles; handle?: FileSystemDirectoryHandle }> {
   const w = window as PickerWindow;
-  const entries = new Map<string, () => Promise<Uint8Array>>();
+  const entries = new Map<string, LazyEntry>();
   if (typeof w.showDirectoryPicker === 'function') {
     const handle = await w.showDirectoryPicker();
     await walk(handle, '', entries);
@@ -64,7 +71,7 @@ export async function openFolderWithPicker(): Promise<{ files: ProjectFiles; han
   });
   for (const f of picked) {
     const rel = f.webkitRelativePath.split('/').slice(1).join('/'); // drop the chosen folder's own name
-    if (rel && !rel.split('/').some((s) => SKIPPED_DIRS.has(s))) entries.set(rel, readFile(f));
+    if (rel && !rel.split('/').some((s) => SKIPPED_DIRS.has(s))) entries.set(rel, fileEntry(async () => f));
   }
   return { files: lazyProjectFiles(entries) };
 }
@@ -92,12 +99,14 @@ async function rememberedFile(key: string): Promise<File | null> {
   }
 }
 
+const fromFile = (f: File): ResolvedFile => ({ size: f.size, read: async () => new Uint8Array(await f.arrayBuffer()) });
+
 /** Remembered file handle (IndexedDB) first, then the locate dialog. A file chosen in the dialog is remembered when it has a handle. */
 export function rememberedResolver(): FileResolver {
   return async (need, project) => {
     const key = keyFor(project, need);
     const file = await rememberedFile(key);
-    if (file) return new Uint8Array(await file.arrayBuffer());
+    if (file) return fromFile(file);
     if (!locateHandler) return null;
     const located = await locateHandler(need, project);
     if (!located) return null;
@@ -108,6 +117,6 @@ export function rememberedResolver(): FileResolver {
         /* remembering is best effort */
       }
     }
-    return new Uint8Array(await located.file.arrayBuffer());
+    return fromFile(located.file);
   };
 }

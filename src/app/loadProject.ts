@@ -8,8 +8,14 @@ import { loadReport } from '../report/load';
 import { decodeForDuckDb, emptyTableSql, planPartition, type FileNeed, type LoadPlan } from '../m/toSql';
 import { materializeCalculated } from '../dax/calculated';
 
-/** Resolves a data file the project needs. Resolves null when the user skipped it. */
-export type FileResolver = (need: FileNeed, project: string) => Promise<Uint8Array | null>;
+/** A located data file: its size is known without reading it. */
+export interface ResolvedFile { size: number; read(): Promise<Uint8Array> }
+
+/** Resolves a data file the project needs. Resolves null when the user skipped it. Bytes are accepted for convenience. */
+export type FileResolver = (need: FileNeed, project: string) => Promise<ResolvedFile | Uint8Array | null>;
+
+const asResolved = (r: ResolvedFile | Uint8Array | null): ResolvedFile | null =>
+  r instanceof Uint8Array ? { size: r.byteLength, read: async () => r } : r;
 
 export interface LoadedProject {
   project: PbipProject;
@@ -33,17 +39,21 @@ export const OUT_OF_MEMORY_MESSAGE = 'This dataset is too large for the browser'
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** Matches by file name (case-insensitive) anywhere in the opened folder. Null when nothing matches. */
-export async function autoResolve(files: ProjectFiles, need: FileNeed): Promise<Uint8Array | null> {
+export async function autoResolve(files: ProjectFiles, need: FileNeed): Promise<ResolvedFile | null> {
   const wanted = baseName(need.originalPath).toLowerCase();
   const hit = files.list().find((p) => baseName(p).toLowerCase() === wanted);
-  return hit === undefined ? null : files.read(hit);
+  return hit === undefined ? null : { size: await files.size(hit), read: () => files.read(hit) };
 }
 
 export function formatGb(bytes: number): string {
   return (bytes / 1024 ** 3).toFixed(1);
 }
 
-const isOutOfMemory = (e: unknown) => /out of memory|OOM|std::bad_alloc|memory limit/i.test(e instanceof Error ? e.message : String(e));
+const OOM_PATTERNS = [/out of memory|std::bad_alloc|memory limit/i, /\bOOM\b/]; // OOM is case-sensitive: "room" and "zoom" must not match
+const isOutOfMemory = (e: unknown) => {
+  const m = e instanceof Error ? e.message : String(e);
+  return OOM_PATTERNS.some((re) => re.test(m));
+};
 const messageOf = (e: unknown) => (isOutOfMemory(e) ? OUT_OF_MEMORY_MESSAGE : e instanceof Error ? e.message : String(e));
 
 /**
@@ -71,22 +81,21 @@ export async function loadProject(
     plans.set(t, planPartition(t));
   }
 
-  // Resolve every needed file once (several tables may share one), then check the total size.
-  const bytesByPath = new Map<string, Uint8Array | null>();
+  // Locate every needed file once (several tables may share one) and total their sizes before reading any bytes.
+  const found = new Map<string, ResolvedFile | null>();
   for (const plan of plans.values()) {
     if (!plan.ok) continue;
     for (const need of plan.needs) {
-      if (bytesByPath.has(need.originalPath)) continue;
+      if (found.has(need.originalPath)) continue;
       onProgress(`Locating ${baseName(need.originalPath)}`);
-      const bytes = (await autoResolve(files, need)) ?? (await resolve(need, project.name));
-      bytesByPath.set(need.originalPath, bytes);
+      found.set(need.originalPath, (await autoResolve(files, need)) ?? asResolved(await resolve(need, project.name)));
     }
   }
   let total = 0;
-  for (const b of bytesByPath.values()) total += b?.byteLength ?? 0;
+  for (const f of found.values()) total += f?.size ?? 0;
   const limit = options.largeBytes ?? LARGE_DATA_BYTES;
   if (total > limit && options.confirmLarge && !(await options.confirmLarge(total))) {
-    for (const k of bytesByPath.keys()) bytesByPath.set(k, null);
+    for (const k of found.keys()) found.set(k, null);
   }
 
   let tablesWithData = 0;
@@ -103,7 +112,7 @@ export async function loadProject(
       continue;
     }
     if (plan.needs.length > 0) tablesNeedingData++;
-    const missing = plan.needs.filter((n) => bytesByPath.get(n.originalPath) == null);
+    const missing = plan.needs.filter((n) => found.get(n.originalPath) == null);
     if (missing.length > 0) {
       await fail(`No data file provided for ${missing.map((n) => baseName(n.originalPath)).join(', ')}`);
       continue;
@@ -111,7 +120,8 @@ export async function loadProject(
     try {
       for (const need of plan.needs) {
         if (registeredNames.has(need.originalPath)) continue;
-        await engine.registerFile(need.fileName, decodeForDuckDb(bytesByPath.get(need.originalPath)!, need.encoding));
+        onProgress(`Reading ${baseName(need.originalPath)}`);
+        await engine.registerFile(need.fileName, decodeForDuckDb(await found.get(need.originalPath)!.read(), need.encoding));
         registeredNames.set(need.originalPath, need.fileName);
       }
       const registered = new Map(plan.needs.map((n) => [n.originalPath, registeredNames.get(n.originalPath)!]));
