@@ -9,6 +9,7 @@ export interface SheetData { columns: DataColumn[]; rows: Literal[][]; problems:
 export class WorkbookError extends Error {}
 
 const NOT_READABLE = "This file isn't a readable Excel workbook (.xlsx).";
+const PASSWORD = 'This workbook is password-protected. Remove the password in Excel and try again.';
 const OLD_XLS = "Old .xls workbooks aren't supported. Save it as .xlsx in Excel and try again.";
 
 /** One interpreted cell: text, number, date (already formatted), boolean, or a problem (Excel error / uninterpretable). */
@@ -87,14 +88,19 @@ function resolveTarget(target: string): string {
   return out.join('/');
 }
 
-function colIndex(ref: string): number {
-  let n = 0;
-  for (let i = 0; i < ref.length; i++) {
-    const c = ref.charCodeAt(i);
-    if (c < 65 || c > 90) break;
-    n = n * 26 + (c - 64);
-  }
-  return n;
+const MAX_COL = 16384;
+const MAX_ROW = 1_048_576;
+const MAX_GRID_CELLS = 50_000_000;
+
+/** Parses "B12" into 1-based column and row; anything malformed or beyond Excel's limits makes the file unreadable. */
+function parseRef(ref: string): { col: number; row: number } {
+  const m = /^([A-Z]{1,4})(\d{1,8})$/.exec(ref);
+  if (!m) throw new WorkbookError(NOT_READABLE);
+  let col = 0;
+  for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+  const row = Number(m[2]);
+  if (col < 1 || col > MAX_COL || row < 1 || row > MAX_ROW) throw new WorkbookError(NOT_READABLE);
+  return { col, row };
 }
 
 interface Context { shared: string[]; xfIsDate: boolean[]; date1904: boolean }
@@ -170,13 +176,15 @@ function buildSheet(doc: Document, ctx: Context): SheetData & { rowCount: number
   let lastRow = 0;
   if (sheetData) {
     for (const row of kids(sheetData, 'row')) {
-      const rAttr = Number(row.getAttribute('r'));
-      const r = rAttr > 0 ? rAttr : lastRow + 1;
+      const rText = row.getAttribute('r');
+      const r = rText === null ? lastRow + 1 : Number(rText);
+      if (!Number.isInteger(r) || r < 1 || r > MAX_ROW) throw new WorkbookError(NOT_READABLE);
       lastRow = r;
       let lastCol = 0;
       for (const c of kids(row, 'c')) {
         const ref = c.getAttribute('r');
-        const col = ref && colIndex(ref) > 0 ? colIndex(ref) : lastCol + 1;
+        const col = ref === null ? lastCol + 1 : parseRef(ref).col;
+        if (col > MAX_COL) throw new WorkbookError(NOT_READABLE);
         lastCol = col;
         const cell = readCell(c, ctx);
         if (cell) {
@@ -200,6 +208,7 @@ function buildSheet(doc: Document, ctx: Context): SheetData & { rowCount: number
     if (colIdx[i] > maxC) maxC = colIdx[i];
   }
   const width = maxC - minC + 1;
+  if ((maxR - minR + 1) * width > MAX_GRID_CELLS) throw new WorkbookError(NOT_READABLE);
   const grid: (Cell | null)[][] = Array.from({ length: maxR - minR + 1 }, () => new Array<Cell | null>(width).fill(null));
   for (let i = 0; i < cells.length; i++) grid[rowIdx[i] - minR][colIdx[i] - minC] = cells[i];
 
@@ -254,7 +263,7 @@ export async function readWorkbook(
   bytes: Uint8Array,
 ): Promise<Workbook & { sheet(name: string): SheetData }> {
   if (bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
-    throw new WorkbookError(OLD_XLS);
+    throw new WorkbookError(/\.xlsx$/i.test(fileName) ? PASSWORD : OLD_XLS);
   }
   let zip: JSZip;
   try {
@@ -264,7 +273,12 @@ export async function readWorkbook(
   }
   const text = async (path: string): Promise<string | null> => {
     const f = zip.file(path);
-    return f ? f.async('string') : null;
+    if (!f) return null;
+    try {
+      return await f.async('string');
+    } catch {
+      throw new WorkbookError(NOT_READABLE);
+    }
   };
   const wbXml = await text('xl/workbook.xml');
   if (wbXml === null) throw new WorkbookError(NOT_READABLE);
@@ -289,10 +303,11 @@ export async function readWorkbook(
   if (stXml !== null) {
     const st = parseXml(stXml);
     const custom = new Map<number, string>();
-    for (const nf of Array.from(st.getElementsByTagNameNS('*', 'numFmt'))) {
+    const numFmts = st.documentElement ? kid(st.documentElement, 'numFmts') : undefined;
+    for (const nf of numFmts ? kids(numFmts, 'numFmt') : []) {
       custom.set(Number(nf.getAttribute('numFmtId')), nf.getAttribute('formatCode') ?? '');
     }
-    const cellXfs = st.getElementsByTagNameNS('*', 'cellXfs')[0];
+    const cellXfs = st.documentElement ? kid(st.documentElement, 'cellXfs') : undefined;
     if (cellXfs) {
       for (const xf of kids(cellXfs, 'xf')) {
         const id = Number(xf.getAttribute('numFmtId') ?? 0);
