@@ -245,3 +245,36 @@ test('failedLoadClosesTheEngine', async () => {
   await expect(loadProject(files, project, engine, async () => null, noProgress)).rejects.toThrow(/No TMDL files/);
   expect(close).toHaveBeenCalledOnce();
 });
+
+/** A table whose single int column `v` is read from the CSV at `path`. */
+const csvTable = (name: string, path: string) => `table ${name}
+
+	column v
+		dataType: int64
+		sourceColumn: v
+
+	partition ${name} = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents("${path}"),[Delimiter=",", Columns=1, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				    H = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				    C = Table.TransformColumnTypes(H,{{"v", Int64.Type}})
+				in
+				    C
+`;
+
+test('sameNamedFilesInDifferentFoldersStayApart', async () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const base = await withEdited(`${MODEL_DEF}/model.tmdl`, (t) => `${t}\nref table A\nref table B\nref table C\n`, {
+    [`${MODEL_DEF}/tables/A.tmdl`]: enc(csvTable('A', 'C:\\d\\2015\\x.csv')),
+    [`${MODEL_DEF}/tables/B.tmdl`]: enc(csvTable('B', 'C:\\d\\2016\\x.csv')),
+    [`${MODEL_DEF}/tables/C.tmdl`]: enc(csvTable('C', 'C:\\d\\2015\\x.csv')),
+    'data/2015/x.csv': enc('v\n1\n'),
+    'data/2016/x.csv': enc('v\n2\n'),
+  });
+  const [project] = await findPbipProjects(base);
+  const loaded = await loadProject(base, project, await newEngine(), async () => null, noProgress);
+  const sum = async (t: string) => Number((await loaded.engine.query(`SELECT SUM(v) AS s FROM "${t}"`))[0].s);
+  expect([await sum('A'), await sum('B'), await sum('C')]).toEqual([1, 2, 1]);
+});
