@@ -3,7 +3,7 @@ import { sqlIdent, sqlString } from '../engine/engine';
 import { MODEL_TYPE_MAP } from '../m/toSql';
 import type { Model, Table } from '../model/types';
 import type { Literal } from '../report/types';
-import { messageOf } from '../app/loadProject';
+import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
 import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { toUtf8 } from './text';
 
@@ -55,18 +55,54 @@ async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: Dat
   return plan;
 }
 
-/** Registers the raw table's model-typed columns, casting every column to the type the model holds exactly. */
-async function normaliseRaw(engine: Engine, rawTable: string): Promise<DataColumn[]> {
+const CSV_OPTIONS = 'header=true, auto_detect=true, sample_size=-1';
+
+/**
+ * Casts every raw column to the type the model holds exactly. Zone-aware timestamps become UTC wall-clock via
+ * epoch microseconds (core functions only, independent of the session zone). A sniffed DOUBLE column holding a
+ * value with more than 15 significant digits is re-read as text so no digits are lost.
+ */
+async function normaliseRaw(engine: Engine, rawTable: string, file?: string, n = 0): Promise<DataColumn[]> {
   const described = await engine.query(`DESCRIBE ${sqlIdent(rawTable)}`);
   const cols = described.map((r) => {
-    const duck = String(r.column_type);
-    const type = duckToModelType(duck);
-    return { name: String(r.column_name), type, duck, target: MODEL_TYPE_MAP[type] };
+    const duck = String(r.column_type).toUpperCase();
+    return { name: String(r.column_name), duck, type: duckToModelType(duck), asText: false };
   });
-  if (cols.some((c) => c.duck.toUpperCase() !== c.target)) {
-    const select = cols.map((c) => `CAST(${sqlIdent(c.name)} AS ${c.target}) AS ${sqlIdent(c.name)}`).join(', ');
-    await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT ${select} FROM ${sqlIdent(rawTable)} ORDER BY rowid`);
+  const txt = `__txt_${n}`;
+  const doubles = cols.filter((c) => c.duck === 'DOUBLE');
+  if (file && doubles.length > 0) {
+    await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(txt)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS}, all_varchar=true)`);
+    try {
+      for (const c of doubles) {
+        const v = sqlIdent(c.name);
+        const rows = await engine.query(
+          `SELECT COUNT(*) AS n FROM ${sqlIdent(txt)} WHERE regexp_matches(${v}, '^[+-]?[0-9]*[.]?[0-9]*$') AND length(ltrim(regexp_replace(${v}, '[^0-9]', '', 'g'), '0')) > 15`,
+        );
+        if (Number(rows[0].n) > 0) {
+          c.asText = true;
+          c.type = 'string';
+        }
+      }
+    } catch (e) {
+      await dropQuietly(engine, txt);
+      throw e;
+    }
   }
+  const usesText = cols.some((c) => c.asText);
+  const exprs = cols.map((c) => {
+    const id = sqlIdent(c.name);
+    if (c.asText) return `t.${id} AS ${id}`;
+    if (c.duck === 'TIMESTAMP WITH TIME ZONE') return `make_timestamp(epoch_us(r.${id})) AS ${id}`;
+    return `CAST(r.${id} AS ${MODEL_TYPE_MAP[c.type]}) AS ${id}`;
+  });
+  const changed = usesText || cols.some((c) => c.duck !== MODEL_TYPE_MAP[c.type] || c.duck === 'TIMESTAMP WITH TIME ZONE');
+  if (changed) {
+    const from = usesText
+      ? `${sqlIdent(rawTable)} r JOIN ${sqlIdent(txt)} t ON r.rowid = t.rowid`
+      : `${sqlIdent(rawTable)} r`;
+    await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT ${exprs.join(', ')} FROM ${from} ORDER BY r.rowid`);
+  }
+  await dropQuietly(engine, txt);
   return cols.map((c) => ({ name: c.name, type: c.type }));
 }
 
@@ -83,7 +119,19 @@ async function dropQuietly(engine: Engine, ...tables: string[]) {
   for (const t of tables) await engine.exec(`DROP TABLE IF EXISTS ${sqlIdent(t)}`).catch(() => {});
 }
 
-export async function importCsv(ds: Dataset, fileName: string, bytes: Uint8Array): Promise<ImportedTable> {
+const queues = new WeakMap<Dataset, Promise<unknown>>();
+/** Runs imports of one dataset one after another, so names and raw tables never collide. */
+function serialised<T>(ds: Dataset, job: () => Promise<T>): Promise<T> {
+  const run = (queues.get(ds) ?? Promise.resolve()).catch(() => {}).then(job);
+  queues.set(ds, run);
+  return run;
+}
+
+export function importCsv(ds: Dataset, fileName: string, bytes: Uint8Array): Promise<ImportedTable> {
+  return serialised(ds, () => importCsvNow(ds, fileName, bytes));
+}
+
+async function importCsvNow(ds: Dataset, fileName: string, bytes: Uint8Array): Promise<ImportedTable> {
   const n = nextId(ds);
   const rawTable = `__raw_${n}`;
   const base = fileName.replace(/\.[^.]*$/, '') || fileName;
@@ -91,12 +139,10 @@ export async function importCsv(ds: Dataset, fileName: string, bytes: Uint8Array
   try {
     const file = `import_${n}_${fileName.replace(/[\\/]/g, '_')}`;
     await ds.engine.registerFile(file, toUtf8(bytes));
-    // Values of a TIMESTAMP WITH TIME ZONE column are normalised in UTC, so they do not shift with the machine's zone.
-    await ds.engine.exec(`SET TimeZone='UTC'`);
     await ds.engine.exec(
-      `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, header=true, auto_detect=true, sample_size=-1)`,
+      `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS})`,
     );
-    const raw = await normaliseRaw(ds.engine, rawTable);
+    const raw = await normaliseRaw(ds.engine, rawTable, file, n);
     return await register(ds, base, fileName, rawTable, raw, []);
   } catch (e) {
     await dropQuietly(ds.engine, rawTable, name);
@@ -111,7 +157,18 @@ const csvCell = (v: Literal): string => {
 };
 
 /** Imports typed rows (e.g. read from a workbook). A null stays NULL and an empty string stays ''. */
-export async function importRows(
+export function importRows(
+  ds: Dataset,
+  base: string,
+  source: string,
+  columns: DataColumn[],
+  rows: Literal[][],
+  problems: ColumnProblem[],
+): Promise<ImportedTable> {
+  return serialised(ds, () => importRowsNow(ds, base, source, columns, rows, problems));
+}
+
+async function importRowsNow(
   ds: Dataset,
   base: string,
   source: string,
@@ -149,7 +206,7 @@ function findTable(ds: Dataset, name: string): ImportedTable {
 }
 
 /** Rebuilds the shaped table for `steps`; commits steps and columns to `t` only when that works. */
-async function commit(ds: Dataset, t: ImportedTable, steps: Step[]): Promise<StepResult> {
+async function commit(ds: Dataset, t: ImportedTable, steps: Step[], engineErrorPrefix = ''): Promise<StepResult> {
   try {
     const plan = await buildShaped(ds, t.name, t.rawTable, t.raw, steps);
     if (!plan.ok) return { ok: false, reason: plan.reason };
@@ -157,7 +214,7 @@ async function commit(ds: Dataset, t: ImportedTable, steps: Step[]): Promise<Ste
     t.columns = plan.columns;
     return { ok: true };
   } catch (e) {
-    return { ok: false, reason: messageOf(e) };
+    return { ok: false, reason: engineErrorPrefix + messageOf(e) };
   }
 }
 
@@ -180,7 +237,9 @@ export async function applyStep(ds: Dataset, table: string, step: Step): Promise
         };
       }
     } catch (e) {
-      return { ok: false, reason: messageOf(e) };
+      const msg = messageOf(e);
+      if (msg === OUT_OF_MEMORY_MESSAGE) return { ok: false, reason: msg };
+      return { ok: false, reason: `Column ${step.column} can't be converted to ${TYPE_LABELS[step.to]}. The type was not changed.` };
     }
   }
   return commit(ds, t, steps);
@@ -188,7 +247,7 @@ export async function applyStep(ds: Dataset, table: string, step: Step): Promise
 
 export async function removeStep(ds: Dataset, table: string, index: number): Promise<StepResult> {
   const t = findTable(ds, table);
-  return commit(ds, t, t.steps.filter((_, i) => i !== index));
+  return commit(ds, t, t.steps.filter((_, i) => i !== index), 'Removing this step would break a later step: ');
 }
 
 /** Names of the raw columns that still feed a shaped column after `steps`. */
