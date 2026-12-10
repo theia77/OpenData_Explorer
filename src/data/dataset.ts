@@ -1,8 +1,9 @@
 import type { Engine, Row } from '../engine/engine';
 import { sqlIdent, sqlString } from '../engine/engine';
 import { MODEL_TYPE_MAP } from '../m/toSql';
-import type { Model, Table } from '../model/types';
-import type { Literal } from '../report/types';
+import type { Measure, Model, Table } from '../model/types';
+import type { Literal, Report } from '../report/types';
+import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
 import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { toUtf8 } from './text';
@@ -18,11 +19,16 @@ export interface ImportedTable {
   problems: ColumnProblem[]; // keyed by RAW column name
   notes: string[]; // non-blocking import notes, e.g. why a column loaded as Text
 }
-export interface Dataset { engine: Engine; tables: ImportedTable[] }
+/**
+ * An imported dataset: its tables, the measures added to it (validated by src/data/measures.ts) and the report built
+ * on it. Like `tables`, `report` and `measures` are replaced in place as the user edits (the report itself is
+ * immutable: see src/builder/report.ts); shaping keeps the report in step with renamed columns.
+ */
+export interface Dataset { engine: Engine; tables: ImportedTable[]; measures: Measure[]; report: Report }
 export type StepResult = { ok: true } | { ok: false; reason: string };
 
 export function createDataset(engine: Engine): Dataset {
-  return { engine, tables: [] };
+  return { engine, tables: [], measures: [], report: newBuiltReport() };
 }
 
 const counters = new WeakMap<Dataset, number>();
@@ -257,13 +263,34 @@ function findTable(ds: Dataset, name: string): ImportedTable {
   return t;
 }
 
-/** Rebuilds the shaped table for `steps`; commits steps and columns to `t` only when that works. */
+/** Raw column name → its name after the steps, for the raw columns the steps keep. */
+function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
+  let cols = raw.map((c) => ({ name: c.name, raw: c.name }));
+  for (const s of steps) {
+    if (s.kind === 'remove') cols = cols.filter((c) => c.name !== s.column);
+    else if (s.kind === 'rename') cols = cols.map((c) => (c.name === s.column ? { ...c, name: s.to.trim() } : c));
+  }
+  return new Map(cols.map((c) => [c.raw, c.name]));
+}
+
+/**
+ * Rebuilds the shaped table for `steps`; commits steps and columns to `t` only when that works. Columns whose name
+ * changes (a rename added, or removed) are renamed in the dataset's report too.
+ */
 async function commit(ds: Dataset, t: ImportedTable, steps: Step[], engineErrorPrefix = ''): Promise<StepResult> {
   try {
     const plan = await buildShaped(ds, t.name, t.rawTable, t.raw, steps);
     if (!plan.ok) return { ok: false, reason: plan.reason };
+    const before = shapedNames(t.raw, t.steps);
+    const after = shapedNames(t.raw, steps);
+    const renames = new Map<string, string>();
+    for (const [raw, name] of before) {
+      const next = after.get(raw);
+      if (next !== undefined && next !== name) renames.set(name, next);
+    }
     t.steps = steps;
     t.columns = plan.columns;
+    ds.report = renameColumns(ds.report, t.name, renames);
     return { ok: true };
   } catch (e) {
     return { ok: false, reason: engineErrorPrefix + messageOf(e) };
@@ -313,12 +340,7 @@ export async function removeStep(ds: Dataset, table: string, index: number): Pro
 
 /** Names of the raw columns that still feed a shaped column after `steps`. */
 function liveRawColumns(t: ImportedTable): Set<string> {
-  let cols = t.raw.map((c) => ({ name: c.name, raw: c.name }));
-  for (const s of t.steps) {
-    if (s.kind === 'remove') cols = cols.filter((c) => c.name !== s.column);
-    else if (s.kind === 'rename') cols = cols.map((c) => (c.name === s.column ? { ...c, name: s.to.trim() } : c));
-  }
-  return new Set(cols.map((c) => c.raw));
+  return new Set(shapedNames(t.raw, t.steps).keys());
 }
 
 export function datasetModel(ds: Dataset): Model {
@@ -332,7 +354,7 @@ export function datasetModel(ds: Dataset): Model {
       summarizeBy: c.type === 'int64' || c.type === 'double' || c.type === 'decimal' ? 'sum' : 'none',
       isHidden: false,
     })),
-    measures: [],
+    measures: ds.measures.filter((m) => m.table.toLowerCase() === t.name.toLowerCase()),
     partitions: [{ kind: 'other', raw: 'imported' }],
   }));
   const unsupported = ds.tables.flatMap((t) => {
