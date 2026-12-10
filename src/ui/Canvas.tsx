@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import {
+  useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent,
+  type ReactNode, type Ref,
+} from 'react';
+import type { Rect } from '../builder/report';
+import { EXPORT_IGNORE_ATTR } from '../export/export';
+import { draggedField, endFieldDrag, type FieldDrag } from './builder/fieldDrag';
+import { dragRect, HANDLES, nudgeRect, type Handle } from './builder/geometry';
+import type { MenuItem } from './kit';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
 import type { InteractionState } from '../query/visualQuery';
@@ -25,7 +33,37 @@ interface Props {
   canvasRef?: Ref<HTMLDivElement>;
   /** Collects the visuals' loading state and CSV data; a canvas without one makes its own. */
   tracker?: ExportTracker;
+  /** Makes the page editable (a built report): visuals move, resize, take keys and dropped fields. */
+  editing?: CanvasEditing;
+  /** Shown in place of a visual that has nothing to show yet (a built visual without its fields), if anything. */
+  renderEmpty?: (visual: Visual) => ReactNode | undefined;
 }
+
+/** What an editable canvas asks of its owner. Rectangles are in page pixels. */
+export interface CanvasEditing {
+  onRect: (visual: string, rect: Rect) => void;
+  onRemove: (visual: string) => void;
+  onDuplicate: (visual: string) => void;
+  /** A field dropped on a visual (`visual`) or on empty page space (`at`, the drop point). */
+  onDropField: (drag: FieldDrag, target: { visual: string } | { at: { x: number; y: number } }) => void;
+  /** The accessible name of a visual on the canvas. */
+  describe: (visual: Visual) => string;
+  /** Extra items of a visual's header menu (Duplicate, Delete). */
+  menuItems?: (visual: Visual) => MenuItem[];
+}
+
+/**
+ * The click that ends a drag (on the visual, or on the page if the pointer left it) neither selects nor reaches a
+ * chart; one that never comes mustn't swallow a later click.
+ */
+function swallowNextClick() {
+  const stop = (e: MouseEvent) => { e.stopPropagation(); e.preventDefault(); };
+  window.addEventListener('click', stop, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0);
+}
+
+/** Elements inside a visual that keep the pointer to themselves (no move starts there). */
+const INTERACTIVE = 'input, select, textarea, button, a, label, [role="menu"], .odx-visualmenu, .odx-handle';
 
 /** '#RRGGBB' with a Power BI transparency percentage as an rgba() colour. */
 function withTransparency(color: string, transparency: number | undefined): string {
@@ -36,14 +74,18 @@ function withTransparency(color: string, transparency: number | undefined): stri
 }
 
 /** The visual container: position, background, border, padding, title and subtitle (`visualContainerObjects`). */
-function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
-  page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string) => void; menu: boolean; children: ReactNode;
+function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale }: {
+  page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string | undefined) => void; menu: boolean; children: ReactNode;
+  editing?: CanvasEditing; scale: number;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [live, setLive] = useState<Rect>();
+  const [dropping, setDropping] = useState(false);
   const vc = visual.vcObjects;
+  const rect = live ?? visual;
   const style: CSSProperties = {
-    position: 'absolute', left: visual.x, top: visual.y, width: visual.width, height: visual.height, zIndex: visual.z,
+    position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: visual.z,
     boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
     overflow: visual.type === 'slicer' || menuOpen ? 'visible' : 'hidden',
     paddingTop: numProp(vc, 'padding', 'top'), paddingBottom: numProp(vc, 'padding', 'bottom'),
@@ -57,7 +99,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
     style.border = `${numProp(vc, 'border', 'width') ?? 1}px solid ${strProp(vc, 'border', 'color') ?? DEFAULT_VISUAL_BORDER}`;
     style.borderRadius = numProp(vc, 'border', 'radius');
   }
-  if (selected) style.outline = '1px dashed var(--odx-text-2)';
+  if (selected && !editing) style.outline = '1px dashed var(--odx-text-2)';
   const heading = (obj: 'title' | 'subTitle') => {
     if (!boolProp(vc, obj, 'show')) return null;
     const text = strProp(vc, obj, 'text');
@@ -74,18 +116,129 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children }: {
       </div>
     );
   };
+  /** Follows the pointer from a press on the visual (move) or a handle; commits on release. Esc cancels. */
+  const startDrag = (e: ReactPointerEvent, mode: Handle | 'move') => {
+    if (!editing || e.button !== 0) return;
+    const start = { x: visual.x, y: visual.y, width: visual.width, height: visual.height };
+    const from = { x: e.clientX, y: e.clientY };
+    let moved = mode !== 'move';
+    let last: Rect | undefined;
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - from.x;
+      const dy = ev.clientY - from.y;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true;
+      last = dragRect(start, mode, dx / scale, dy / scale, page);
+      setLive(last);
+    };
+    const finish = (commit: boolean) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKey, true);
+      document.documentElement.classList.remove('odx-dragging-visual');
+      if (moved) swallowNextClick();
+      if (commit && last) editing.onRect(visual.name, last);
+      setLive(undefined);
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onKey = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      finish(false);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey, true);
+    if (mode !== 'move') document.documentElement.classList.add('odx-dragging-visual');
+    onSelect?.(visual.name);
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!editing || e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest(INTERACTIVE)) return;
+    // A press on a scrollbar (a table's or slicer's) scrolls; it doesn't move the visual.
+    const ox = e.nativeEvent.offsetX;
+    const oy = e.nativeEvent.offsetY;
+    if (t.clientWidth > 0 && typeof ox === 'number' && (ox > t.clientWidth || oy > t.clientHeight)) return;
+    startDrag(e, 'move');
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!editing || e.target !== e.currentTarget) return;
+    const step = e.shiftKey ? 10 : 1;
+    const nudged = nudgeRect(visual, e.key, step, page);
+    if (nudged) {
+      e.preventDefault();
+      editing.onRect(visual.name, nudged);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      editing.onRemove(visual.name);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      editing.onDuplicate(visual.name);
+    } else if (e.key === 'Escape' && selected) {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelect?.(undefined);
+    }
+  };
+
+  const acceptsDrop = (e: DragEvent) => editing && draggedField(e) !== undefined;
+  const cls = ['visual', selected && 'visual--selected', editing && 'visual--editable', live && 'visual--dragging', dropping && 'visual--drop']
+    .filter(Boolean).join(' ');
   return (
     <div
       ref={frame}
-      className={selected ? 'visual visual--selected' : 'visual'}
+      className={cls}
       data-visual={visual.name}
       style={style}
+      tabIndex={editing ? 0 : undefined}
+      role={editing ? 'group' : undefined}
+      aria-roledescription={editing ? 'visual' : undefined}
+      aria-label={editing ? editing.describe(visual) : undefined}
+      onFocus={editing ? (e) => { if (e.target === e.currentTarget && !selected) onSelect?.(visual.name); } : undefined}
+      onKeyDown={editing ? onKeyDown : undefined}
+      onPointerDown={editing ? onPointerDown : undefined}
       onClick={(e) => { e.stopPropagation(); onSelect?.(visual.name); }}
+      onDragOver={editing ? (e) => {
+        if (!acceptsDrop(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'copy';
+        setDropping(true);
+      } : undefined}
+      onDragLeave={editing ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); } : undefined}
+      onDrop={editing ? (e) => {
+        const drag = draggedField(e);
+        setDropping(false);
+        if (!drag) return;
+        e.preventDefault();
+        e.stopPropagation();
+        endFieldDrag();
+        editing.onDropField(drag, { visual: visual.name });
+      } : undefined}
     >
       {heading('title')}
       {heading('subTitle')}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{children}</div>
-      {menu && <VisualMenu frame={frame} page={page} visual={visual} onOpenChange={setMenuOpen} />}
+      {menu && (
+        <VisualMenu
+          frame={frame} page={page} visual={visual} onOpenChange={setMenuOpen}
+          extraItems={editing?.menuItems?.(visual)}
+        />
+      )}
+      {editing && selected && HANDLES.map((h) => (
+        <div
+          key={h} {...{ [EXPORT_IGNORE_ATTR]: '' }} aria-hidden="true"
+          className={`odx-handle odx-handle--${h}`} data-handle={h}
+          onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); startDrag(e, h); }}
+        />
+      ))}
     </div>
   );
 }
@@ -104,9 +257,10 @@ function isHidden(v: Visual, page: Page): boolean {
 }
 
 /** The page at its own size, scaled to fit the available space (FitToPage), visuals in z order. */
-export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect, menus = false, canvasRef, tracker }: Props) {
+export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect, menus = false, canvasRef, tracker, editing, renderEmpty }: Props) {
   const ownTracker = useMemo(createExportTracker, []);
   const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
@@ -128,23 +282,46 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
     <ExportTrackerContext.Provider value={tracker ?? ownTracker}>
     <div ref={outer} className="canvas-outer" style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
       <div
-        ref={canvasRef}
-        className="canvas"
+        ref={(el) => {
+          inner.current = el;
+          if (typeof canvasRef === 'function') canvasRef(el);
+          else if (canvasRef) (canvasRef as { current: HTMLDivElement | null }).current = el;
+        }}
+        className={editing ? 'canvas canvas--editing' : 'canvas'}
         style={{
           position: 'absolute', left: '50%', top: '50%', width: page.width, height: page.height,
           transform: `translate(-50%, -50%) scale(${scale})`,
           background: pageBackground(project.report.theme), color: project.report.theme.foreground,
           fontFamily: '"Segoe UI", sans-serif',
+          ['--odx-canvas-scale' as string]: scale,
         }}
         onClick={() => onSelect?.(undefined)}
+        onDragOver={editing ? (e) => {
+          if (!draggedField(e)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        } : undefined}
+        onDrop={editing ? (e) => {
+          const drag = draggedField(e);
+          if (!drag) return;
+          e.preventDefault();
+          endFieldDrag();
+          const box = inner.current?.getBoundingClientRect();
+          const at = { x: Math.round((e.clientX - (box?.left ?? 0)) / scale), y: Math.round((e.clientY - (box?.top ?? 0)) / scale) };
+          editing.onDropField(drag, { at });
+        } : undefined}
       >
         {visuals.map((v) => {
           const Visual = visualRegistry[v.type];
+          const empty = renderEmpty?.(v);
           return (
-            <VisualFrame key={v.name} page={page} visual={v} menu={menus} selected={v.name === selected} onSelect={onSelect}>
-              {!Visual ? <Placeholder reason={`visual type ${v.type || '(none)'}`} />
+            <VisualFrame
+              key={v.name} page={page} visual={v} menu={menus} selected={v.name === selected} onSelect={onSelect}
+              editing={editing} scale={scale}
+            >
+              {empty ?? (!Visual ? <Placeholder reason={`visual type ${v.type || '(none)'}`} />
                 : v.unsupported ? <Placeholder reason={v.unsupported} />
-                  : <Visual project={project} page={page} visual={v} state={state} dispatch={dispatch} grouping={grouping} />}
+                  : <Visual project={project} page={page} visual={v} state={state} dispatch={dispatch} grouping={grouping} />)}
             </VisualFrame>
           );
         })}

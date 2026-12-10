@@ -9,13 +9,15 @@ import { loadReport } from '../../src/report/load';
 import type { LoadedProject } from '../../src/app/loadProject';
 import type { Engine } from '../../src/engine/engine';
 import { outspaceColor, pageBackground } from '../../src/ui/theme';
+import { createDataset } from '../../src/data/dataset';
+import { datasetProject } from '../../src/data/workspace';
 
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
   init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), on: vi.fn() })),
 }));
-vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {} }));
-vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {} }));
+vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
 // App's open screen, reduced to a button that "opens" the fixture project.
@@ -122,16 +124,104 @@ test('statusBarShowsPageNofM', () => {
   expect(bar.textContent).toContain(`Page 3 of ${n}`);
 });
 
-test('openAnotherReturnsToOpenScreen', async () => {
+test('homeButtonLeavesAPbipProjectWithoutAsking', async () => {
   const { project, close } = makeProject();
   h.project = project;
   render(<App />);
   fireEvent.click(screen.getByText('Open fixture'));
   expect(document.querySelector('.report-view')).not.toBeNull();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /open another/i })); });
+  expect(screen.queryByRole('button', { name: /open another/i })).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Home' })); });
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.querySelector('.open-screen')).not.toBeNull();
   expect(document.querySelector('.report-view')).toBeNull();
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+});
+
+test('brandMarkAndNameAreAHomeButton', async () => {
+  const { project, close } = makeProject();
+  h.project = project;
+  render(<App />);
+  fireEvent.click(screen.getByText('Open fixture'));
+  const brand = screen.getByRole('button', { name: /OpenData Explorer home/i });
+  expect(brand.textContent).toContain('OpenData Explorer');
+  await act(async () => { fireEvent.click(brand); });
+  expect(document.querySelector('.open-screen')).not.toBeNull();
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+});
+
+/** An imported dataset with no tables on a pending engine: enough for the shell, never queried. */
+const makeDatasetProject = () => {
+  const { project } = makeProject();
+  const ds = createDataset(project.engine);
+  return { project: datasetProject(ds, 'shop'), close: project.engine.close as ReturnType<typeof vi.fn> };
+};
+
+test('refreshingOrClosingTheTabAsksWhileImportedDataIsOpen', () => {
+  const leave = () => {
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  // A .pbip project is only read from disk: nothing to lose.
+  render(<ReportView project={makeProject().project} grouping="indian" />);
+  expect(leave()).toBe(false);
+  cleanup();
+  render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
+  expect(leave()).toBe(true);
+  // Once the project is closed (Home, or the view unmounts), leaving is free again.
+  cleanup();
+  expect(leave()).toBe(false);
+});
+
+test('leavingAnImportedDatasetAsksFirst', async () => {
+  const { project, close } = makeDatasetProject();
+  h.project = project;
+  render(<App />);
+  fireEvent.click(screen.getByText('Open fixture'));
+  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Leave this project?' });
+  expect(dialog.textContent).toMatch(/not saved/);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.querySelector('.report-view')).not.toBeNull();
+  expect(close).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: /OpenData Explorer home/i }));
+  const again = await screen.findByRole('dialog', { name: 'Leave this project?' });
+  await act(async () => { fireEvent.click(within(again).getByRole('button', { name: 'Leave' })); });
+  await waitFor(() => expect(document.querySelector('.open-screen')).not.toBeNull());
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+});
+
+test('ribbonOnlyForImportedDatasets', () => {
+  render(<ReportView project={makeProject().project} grouping="indian" />);
+  expect(screen.queryByRole('tablist', { name: 'Ribbon' })).toBeNull();
+  cleanup();
+  render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
+  const ribbon = screen.getByRole('tablist', { name: 'Ribbon' });
+  expect(within(ribbon).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Home', 'Insert', 'Modeling', 'View']);
+  const panel = screen.getByRole('tabpanel', { name: 'Home' });
+  expect(within(panel).getByRole('button', { name: 'Add data' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'Export' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'Start page' })).toBeTruthy();
+  fireEvent.click(within(ribbon).getByRole('tab', { name: 'View' }));
+  const theme = within(screen.getByRole('tabpanel', { name: 'View' })).getByRole('group', { name: 'Theme' });
+  expect(within(theme).getAllByRole('button').map((b) => b.textContent)).toEqual(['Light', 'Dark', 'System']);
+  fireEvent.click(within(theme).getByRole('button', { name: 'Dark' }));
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(within(theme).getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true');
+  // The header's toggle follows the ribbon's choice.
+  expect(screen.getByRole('button', { name: /^Theme: dark/ })).toBeTruthy();
+});
+
+test('ribbonStartPageAsksBeforeLeavingADataset', async () => {
+  const onHome = vi.fn();
+  render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={onHome} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Start page' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Leave this project?' });
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' })); });
+  expect(onHome).toHaveBeenCalledTimes(1);
 });
 
 test('canvasKeepsReportBackgroundInDarkMode', () => {
@@ -183,6 +273,16 @@ test('canvasKeepsReportStylingInDarkMode', () => {
   expect(declarationsFor(/\.canvas\s+\*/)).toMatch(/box-sizing:\s*content-box/);
   // Descendants are matched by the global `*` scrollbar rule directly, so that rule must skip the canvas.
   expect(declarationsFor(/^\*:not\(.*\.canvas/)).toMatch(/scrollbar-width:\s*thin/);
+});
+
+test('appChromeUsesTokensOnly', () => {
+  const css = readFileSync('src/ui/styles/app.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  expect(css).not.toMatch(/\b(?:rgba?|hsla?)\(/);
+  const tokens = readFileSync('src/ui/styles/tokens.css', 'utf8');
+  // One accent: indigo, in light and dark.
+  expect(tokens).toMatch(/--odx-accent:\s*#4F46E5/i);
+  expect(tokens).toMatch(/--odx-accent:\s*#8B85FF/i);
 });
 
 test('pageTabsScrollSidewaysOnWheelWhenOverflowing', () => {

@@ -1,5 +1,5 @@
-import { useEffect, useId, useState } from 'react';
-import { ChevronDown, ChevronRight, Eraser } from 'lucide-react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Eraser, X } from 'lucide-react';
 import type { LoadedProject } from '../app/loadProject';
 import { formatValue, type Grouping } from '../format/format';
 import { findColumn } from '../model/load';
@@ -7,6 +7,7 @@ import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, FilterDef, Literal, Page, Visual } from '../report/types';
 import { sameLiteral as sameLit, type InteractionAction } from './interaction';
 import { IconButton } from './kit';
+import { draggedField, endFieldDrag, type FieldDrag } from './builder/fieldDrag';
 import { fieldFormat, useEvaluator } from './visuals/useVisualData';
 
 interface Props {
@@ -17,6 +18,13 @@ interface Props {
   state: InteractionState;
   dispatch: (a: InteractionAction) => void;
   grouping: Grouping;
+  /** A built report's filters: each section takes dropped fields, and each filter can be removed. */
+  editing?: FilterEditing;
+}
+
+export interface FilterEditing {
+  onRemove: (name: string) => void;
+  onDrop: (drag: FieldDrag, scope: 'visual' | 'page' | 'report') => void;
 }
 
 type Cmp = Extract<Condition, { op: 'cmp' }>['cmp'];
@@ -160,6 +168,7 @@ function CmpEditor({ filter, current, valueType, dispatch }: {
 }
 
 function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { filter: FilterDef }) {
+  const { editing } = props;
   const { state } = props;
   const current = state.filterOverrides.has(filter.name) ? state.filterOverrides.get(filter.name)! : filter.condition;
   const editor = editorFor(filter);
@@ -179,6 +188,12 @@ function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { fil
           label="Clear filter" icon={<Eraser size={16} aria-hidden="true" />}
           onClick={() => props.dispatch({ type: 'filter', name: filter.name, condition: null })}
         />
+        {editing && (
+          <IconButton
+            label={`Remove filter on ${fieldName(filter.field)}`} icon={<X size={16} aria-hidden="true" />}
+            onClick={() => editing.onRemove(filter.name)}
+          />
+        )}
       </div>
       <div id={bodyId} className="odx-filter__body" hidden={collapsed}>
         <div data-role="condition" className="odx-filter__condition">
@@ -197,23 +212,52 @@ function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { fil
 
 /** The filter pane: the selected visual's filters, then the page's, then the report's, each with its current condition. */
 export function FilterPane({ page, visual, ...props }: Props) {
-  const sections: [string, FilterDef[]][] = [
-    ...(visual ? [['Filters on this visual', visual.filters] as [string, FilterDef[]]] : []),
-    ['Filters on this page', page.filters],
-    ['Filters on all pages', props.project.report.filters],
+  const sections: [string, FilterDef[], 'visual' | 'page' | 'report'][] = [
+    ...(visual ? [['Filters on this visual', visual.filters, 'visual'] as [string, FilterDef[], 'visual']] : []),
+    ['Filters on this page', page.filters, 'page'],
+    ['Filters on all pages', props.project.report.filters, 'report'],
   ];
   return (
     <div className="filter-pane">
-      {sections.map(([title, filters]) => (
-        <div key={title} className="odx-filter-section">
-          <h3 className="odx-filter-section__title">{title}</h3>
-          {filters.length === 0 ? <div className="odx-muted">None</div> : (
+      {sections.map(([title, filters, scope]) => (
+        <FilterSection key={title} title={title} scope={scope} editing={props.editing}>
+          {filters.length === 0 ? (!props.editing && <div className="odx-muted">None</div>) : (
             <ul className="odx-filter-list">
               {filters.map((f) => <FilterCard key={f.name} filter={f} {...props} />)}
             </ul>
           )}
-        </div>
+        </FilterSection>
       ))}
+    </div>
+  );
+}
+
+function FilterSection({ title, scope, editing, children }: {
+  title: string; scope: 'visual' | 'page' | 'report'; editing?: FilterEditing; children: ReactNode;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      className={over ? 'odx-filter-section odx-filter-section--over' : 'odx-filter-section'}
+      onDragOver={editing ? (e) => {
+        if (!draggedField(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setOver(true);
+      } : undefined}
+      onDragLeave={editing ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); } : undefined}
+      onDrop={editing ? (e) => {
+        const drag = draggedField(e);
+        setOver(false);
+        if (!drag) return;
+        e.preventDefault();
+        endFieldDrag();
+        editing.onDrop(drag, scope);
+      } : undefined}
+    >
+      <h3 className="odx-filter-section__title">{title}</h3>
+      {children}
+      {editing && <div className="odx-well__drop odx-filter-section__drop">Add data fields here</div>}
     </div>
   );
 }

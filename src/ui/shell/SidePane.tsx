@@ -9,10 +9,13 @@ interface Props {
   children: ReactNode;
   /** The title element, focusable programmatically (tabIndex -1). */
   titleRef?: Ref<HTMLHeadingElement>;
+  /** Extra class names (e.g. a width modifier). */
+  className?: string;
 }
 
 /** A collapsible pane on the right. Collapsed, it is a 32px strip with its title written vertically. */
-export function SidePane({ title, open, onToggle, children, titleRef }: Props) {
+export function SidePane({ title, open, onToggle, children, titleRef, className }: Props) {
+  const extra = className ? ` ${className}` : '';
   const bodyId = useId();
   const collapseRef = useRef<HTMLButtonElement>(null);
   const expandRef = useRef<HTMLButtonElement>(null);
@@ -24,7 +27,7 @@ export function SidePane({ title, open, onToggle, children, titleRef }: Props) {
   }, [open]);
   if (!open) {
     return (
-      <aside className="odx-sidepane odx-sidepane--collapsed" aria-label={title}>
+      <aside className={`odx-sidepane odx-sidepane--collapsed${extra}`} aria-label={title}>
         <button
           ref={expandRef} type="button" className="odx-sidepane__strip" onClick={onToggle}
           aria-label={`Expand ${title}`} title={`Expand ${title}`} aria-expanded={false}
@@ -36,7 +39,7 @@ export function SidePane({ title, open, onToggle, children, titleRef }: Props) {
     );
   }
   return (
-    <aside className="odx-sidepane odx-sidepane--open" aria-label={title}>
+    <aside className={`odx-sidepane odx-sidepane--open${extra}`} aria-label={title}>
       <div className="odx-sidepane__header">
         <h2 ref={titleRef} tabIndex={-1} className="odx-sidepane__title">{title}</h2>
         <IconButton

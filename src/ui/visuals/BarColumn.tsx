@@ -1,19 +1,19 @@
 import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts/core';
-import { BarChart, LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
+import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import { formatValue, formatWithUnits } from '../../format/format';
 import type { Literal } from '../../report/types';
 import type { VisualSpec } from '../../query/visualQuery';
-import type { QueryResult } from '../../dax/evaluator';
+import { pivotLookup, pivotSeries } from '../../query/series';
 import { literalKey, sameLiteral } from '../interaction';
 import { boolProp, numProp, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
-import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat } from './useVisualData';
+import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
 
-echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, SVGRenderer]);
+echarts.use([BarChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
 
 /** Points (Power BI font sizes) to CSS pixels, as ECharts takes them. */
 export const px = (ptSize: number | undefined) => (ptSize === undefined ? undefined : (ptSize * 4) / 3);
@@ -45,7 +45,7 @@ export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption;
   return <div ref={box} style={{ width: '100%', height: '100%' }} />;
 }
 
-/** What bar, column and line charts share: categories, one series per measure, labels and colours. */
+/** What bar, column, line and area charts share: categories, one series per measure (or legend value), labels and colours. */
 export interface ChartModel {
   categories: Literal[];
   categoryText: string[];
@@ -57,45 +57,74 @@ export interface ChartModel {
   /** Per category: whether it is selected in this chart (the highlight's source). */
   selected?: boolean[];
   valueAxisLabel: (v: number) => string;
+  /** Set for a chart with a legend: its series are the legend field's values, named in a legend. */
+  legend?: { title: string };
 }
 
 /** Opacity of a chart's base series under another visual's highlight, as Power BI draws it. */
 export const DIMMED = 0.4;
 
+/** "(Blank)" for BLANK, else the value in the field's format. */
+export const valueText = (v: Literal, fs: string | undefined, grouping: VisualProps['grouping']) =>
+  (v === null ? '(Blank)' : formatValue(v, fs, grouping));
+
 /** Builds the chart model from the query result(s), or the reason the chart cannot be drawn exactly. */
-export function chartModel(
-  props: VisualProps, spec: VisualSpec, result: QueryResult, highlighted?: QueryResult, selected?: Literal[],
-): ChartModel | { unsupported: string } {
+export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { unsupported: string } {
   const { project, visual, grouping } = props;
+  const { spec, result, highlighted, selected } = data;
   const objs = visual.objects;
-  if (roleItems(spec, 'Series').length) return { unsupported: 'charts with a legend (Series) field' };
   const [cat] = roleItems(spec, 'Category');
   const ys = roleItems(spec, 'Y');
+  const [ser] = roleItems(spec, 'Series');
   if (!cat || ys.length === 0) return { unsupported: 'chart without a category and a value' };
   const fmt: LabelFormat | { unsupported: string } = labelFormat(objs, 'labels', grouping);
   if ('unsupported' in fmt) return fmt;
-
   const catFs = fieldFormat(project.model, cat.field);
-  const categories = result.rows.map((r) => r[cat.key] ?? null);
-  const fill = strProp(objs, 'dataPoint', 'fill');
-  // Highlighted rows by category; a category the highlight leaves out has no highlighted value. Text categories match
-  // ignoring case: each query labels a group with its own MIN, so one group can be "DELTA" in one and "Delta" in the other.
-  const hRows = highlighted && new Map(highlighted.rows.map((r) => [literalKey(r[cat.key] ?? null), r]));
-  const series = ys.map((y, i) => {
-    const values = result.rows.map((r) => r[y.key] ?? null);
-    const fs = fieldFormat(project.model, y.field);
-    const scaleMax = scaleMaxOf(values);
-    return {
-      name: y.displayName,
-      values,
-      color: (ys.length === 1 ? fill : undefined) ?? themeColor(project.report.theme, i),
+  const theme = project.report.theme;
+
+  let categories: Literal[];
+  let series: ChartModel['series'];
+  if (ser) {
+    if (!data.categories) return { unsupported: 'legend without category totals' };
+    const p = pivotSeries(spec, result, data.categories);
+    if ('unsupported' in p) return p;
+    const hl = highlighted && pivotLookup(spec, p, highlighted);
+    const fs = fieldFormat(project.model, ys[0].field);
+    const serFs = fieldFormat(project.model, ser.field);
+    // One measure: one display unit for all its series.
+    const scaleMax = scaleMaxOf(p.series.flatMap((x) => x.values));
+    categories = p.categories;
+    series = p.series.map((x, i) => ({
+      name: valueText(x.value, serFs, grouping),
+      values: x.values,
+      color: themeColor(theme, i),
       formatString: fs,
       label: (v: Literal) => fmt(v, fs, scaleMax),
-      ...(hRows ? { highlighted: categories.map((c) => hRows.get(literalKey(c))?.[y.key] ?? null) } : {}),
-    };
-  });
-  const axisMax = Math.max(...series.map((s) => scaleMaxOf(s.values)));
-  const axisFs = series[0].formatString;
+      ...(hl ? { highlighted: hl[i] } : {}),
+    }));
+    if (new Set(series.map((x) => x.name)).size !== series.length) return { unsupported: 'two legend values that show as the same text' };
+  } else {
+    categories = result.rows.map((r) => r[cat.key] ?? null);
+    const fill = strProp(objs, 'dataPoint', 'fill');
+    // Highlighted rows by category; a category the highlight leaves out has no highlighted value. Text categories match
+    // ignoring case: each query labels a group with its own MIN, so one group can be "DELTA" in one and "Delta" in the other.
+    const hRows = highlighted && new Map(highlighted.rows.map((r) => [literalKey(r[cat.key] ?? null), r]));
+    series = ys.map((y, i) => {
+      const values = result.rows.map((r) => r[y.key] ?? null);
+      const fs = fieldFormat(project.model, y.field);
+      const scaleMax = scaleMaxOf(values);
+      return {
+        name: y.displayName,
+        values,
+        color: (ys.length === 1 ? fill : undefined) ?? themeColor(theme, i),
+        formatString: fs,
+        label: (v: Literal) => fmt(v, fs, scaleMax),
+        ...(hRows ? { highlighted: categories.map((c) => hRows.get(literalKey(c))?.[y.key] ?? null) } : {}),
+      };
+    });
+  }
+  const axisMax = Math.max(0, ...series.map((s) => scaleMaxOf(s.values)));
+  const axisFs = series[0]?.formatString ?? fieldFormat(project.model, ys[0].field);
   // Labels are formatted later, inside the chart: a format that cannot be honoured (it depends on the series'
   // display unit, not on the value) fails the whole chart now.
   try {
@@ -106,12 +135,30 @@ export function chartModel(
   }
   return {
     categories,
-    categoryText: categories.map((c) => (c === null ? '(Blank)' : formatValue(c, catFs, grouping))),
+    categoryText: categories.map((c) => valueText(c, catFs, grouping)),
     series,
     ...(selected ? { selected: categories.map((c) => selected.some((v) => sameLiteral(v, c))) } : {}),
     valueAxisLabel: (v) => formatWithUnits(v, axisFs, 'auto', undefined, grouping, axisMax),
+    ...(ser ? { legend: { title: ser.displayName } } : {}),
   };
 }
+
+/** The ECharts legend of a chart with a legend (series named by the legend field's values), or undefined. */
+export function legendOption(props: VisualProps, names: string[]) {
+  if (!(boolProp(props.visual.objects, 'legend', 'show') ?? true)) return undefined;
+  const label = props.project.report.theme.textClasses.label ?? {};
+  return {
+    show: true, type: 'scroll', top: 0, left: 0, data: names, selectedMode: false,
+    textStyle: { color: label.color, fontSize: px(label.fontSize) },
+  };
+}
+
+/** Text for an ECharts tooltip formatter, which renders HTML. */
+export const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Space above the plot for the legend. */
+export const LEGEND_SPACE = 28;
 
 /** Axis, label and grid options read from the visual's objects. */
 export function axisStyle(props: VisualProps) {
@@ -146,7 +193,7 @@ export function BarColumn(props: VisualProps) {
   const data = useVisualData(props, { chart: 'split' });
   if (data.status === 'loading') return <Spinner />;
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
-  const m = chartModel(props, data.spec, data.result, data.highlighted, data.selected);
+  const m = chartModel(props, data);
   if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
 
   const horizontal = props.visual.type === 'clusteredBarChart';
@@ -186,13 +233,17 @@ export function BarColumn(props: VisualProps) {
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
     ...onAxis(1),
   }));
+  const legend = m.legend && legendOption(props, m.series.map((s) => s.name));
+  const top = horizontal ? 4 : 20;
   const option = {
     animation: false,
-    grid: { left: 4, right: horizontal ? 48 : 8, top: horizontal ? 4 : 20, bottom: 4, containLabel: true },
+    grid: { left: 4, right: horizontal ? 48 : 8, top: legend ? top + LEGEND_SPACE : top, bottom: 4, containLabel: true },
     tooltip: { trigger: 'item' },
+    ...(legend ? { legend } : {}),
     xAxis: horizontal ? valueAxis : categoryAxes,
     yAxis: horizontal ? categoryAxes : valueAxis,
     series: [...base, ...highlights],
   };
-  return <EChart option={option} onClick={highlightOnClick(props, data.spec, m.categories)} />;
+  // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
+  return <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />;
 }

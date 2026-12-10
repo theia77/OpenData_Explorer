@@ -1,36 +1,65 @@
 # OpenData Explorer
 
-OpenData Explorer opens a Power BI project folder (`.pbip`) in your browser and draws its report pages. The numbers and text are meant to match what Power BI shows. It is read-only: it never writes to your files. It also opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
+OpenData Explorer turns your own CSV and Excel files into interactive reports, in your browser: import tables, shape them, relate them, write measures, query them with SQL and build report pages of charts, cards, tables and slicers. It also opens a Power BI project folder (`.pbip`) and draws its report pages, with numbers and text meant to match what Power BI shows; that is read-only and never writes to your files. It opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
 
-Try it: https://theia77.github.io/OpenData_Explorer/ - click **Try the sample report**.
+Nothing you build is saved yet: imported data and the report built on it last until you leave the project or close the tab.
 
-The sample uses about 20,000 flights from December 2015. A few figures on the Delay Propagation page are fixed values from the full dataset.
+Try it: https://theia77.github.io/OpenData_Explorer/
 
-![The landing page with four cards: Try the sample report, Import Excel or CSV, Open a project folder and Open a .pbix file](docs/screenshots/landing.jpg)
+## Getting started
 
-![A report page in light mode, with page tabs at the bottom and the Filters pane on the right](docs/screenshots/report-light.jpg)
+The start page leads with a large drop zone, **Import a CSV or Excel file**: drop `.csv` or `.xlsx` files on it (or anywhere on the page), or click it to choose files. Below it are **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below).
 
-Dark mode, from the theme toggle in the header:
+Inside a project, the brand name at the top left and the **Home** button at the top right both go back to the start page. The view rail on the left switches between the **Report**, **Data** and **Model** views, and, for imported data, the **SQL** view. The header has a light, dark or system theme toggle. Pages are tabs at the bottom of the Report view.
 
-![The same report page in dark mode](docs/screenshots/report-dark.jpg)
-
-## Opening a report
-
-The landing page has four cards: **Try the sample report** (a built-in example), **Import Excel or CSV** (your own data, see below), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below). You can also drop `.xlsx` or `.csv` files anywhere on the landing page. In the report view, pages are tabs at the bottom, the Filters pane on the right collapses, and the header has a light, dark or system theme toggle.
+Imported data is not saved, so leaving it asks first: the Home button, the ribbon's **Start page**, and also a refresh, the browser's Back button or closing the tab. A `.pbip` project closes without asking.
 
 ## Your own data
 
-Click **Import Excel or CSV**, or drop files on the page. A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is never uploaded. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
+A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is never uploaded. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
 
-Your tables open in the **Data view**: the tables list on the left, a grid of rows in the middle, and each column's name and type in its header. **Add data** imports more files into the same set of tables.
+Imported data opens in the Report view, ready to build on. It gets a ribbon under the header with four tabs:
 
-![The Data view: the tables list, the grid of a sales table, and three applied steps on the right](docs/screenshots/data-view.jpg)
+- **Home**: **Add data** (imports more files into the same set of tables), **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure**; **Undo** and **Redo**; **Export**; and **Start page**.
+- **Insert**: each visual type, and **New page**.
+- **Modeling**: **New relationship** and **New measure**.
+- **View**: the theme, and the **Filters**, **Visualizations** and **Data** panes.
 
-Each column's menu lets you **Rename**, **Remove** or **Change type** (Whole number, Decimal number, Fixed decimal number, Text, True/False, Date/time). Every change is listed under **Applied steps** on the right, and deleting a step undoes it while the others stay. If some values can't be converted to a new type, the change is refused and the app tells you how many values are the problem. Changing to Whole number or Fixed decimal number rounds values, as Power BI does.
+### Shaping tables in the Data view
 
-A column loads as Text, with a note saying why, when its numbers have more digits than a number column can hold or when its dates could be read as either day/month or month/day. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) or formulas with no saved result is flagged with a warning.
+The Data view has the tables list on the left, a grid of rows in the middle, and each column's name and type in its header. Each column's menu lets you **Rename**, **Remove** or **Change type** (Whole number, Decimal number, Fixed decimal number, Text, True/False, Date/time). Every change is listed under **Applied steps** on the right, and deleting a step undoes it while the others stay. If some values can't be converted to a new type, the change is refused and the app tells you how many values are the problem. Changing to Whole number or Fixed decimal number rounds values, as Power BI does.
 
-Building report pages from your own data is not available yet. It is the next step, and for now imported data can be explored in the Data view. A `.pbip` project's tables can also be browsed from the Data view, read-only.
+Renaming a column renames it in the report's visuals and filters and in measure formulas too. A visual or measure that uses a removed column shows why instead of a number, and another column can't take that name while a measure still refers to it: the app names the measure and asks you to edit or delete it first.
+
+A CSV column loads as Text, with a note saying why, when its numbers have more digits than a number column can hold, when its dates could be read as either day/month or month/day, when it has two-digit years, or when its times have fractions of a second. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) or formulas with no saved result is flagged with a warning.
+
+A `.pbip` project's tables can also be browsed from the Data view, read-only.
+
+### Building a report
+
+An empty page offers **Build your first visual** with a few quick starts. The Report view has three panes:
+
+- **Visualizations**: the 11 visual types (column, bar, line, area, pie, donut and scatter charts, card, table, slicer and text box) and the selected visual's wells, such as **X axis**, **Y axis** and **Legend** for a chart. A number in a well can be summarised as Sum, Average, Min, Max, Count or Count (Distinct). The pane also sets the title, data labels, colour and sort.
+- **Data**: every table's columns and measures. Tick a field to add it to the selected visual (or to a new one), drag it onto a well, the canvas or the Filters pane, or use its menu: **Add to visual filters**, **Add to page filters**, **Add to report filters**, and **Edit measure** or **Delete measure** for a measure.
+- **Filters**: filters on this visual, on this page and on all pages, each with its values to tick.
+
+On the canvas you move and resize visuals; a visual's menu has **Duplicate** and **Delete**. Pages can be added with **New page** and renamed or deleted from the page options (**Rename page**, **Delete page**). Report edits can be undone with **Undo** (Ctrl+Z) and redone with **Redo** (Ctrl+Y). Clicking a bar or column in a chart highlights it in the page's other visuals (Ctrl-click adds to the highlight), and slicers filter the page.
+
+### Measures
+
+**New measure** opens a dialog for a DAX formula on a home table (the DAX the app supports is listed below). A measure is checked by running it once before it is saved, and appears in the Data pane under its table. Renaming a measure renames it in the report; a measure that another measure uses can't be renamed or deleted out from under it. Deleting a measure can't be undone.
+
+### Merge, Append and SQL
+
+- **Merge queries** joins two tables on matching key columns into a new table: Left outer, Right outer, Full outer, Inner, Left anti or Right anti. Text keys match only with the same case.
+- **Append queries** stacks the rows of two or more tables into a new table.
+- The SQL view runs one SELECT query (DuckDB SQL) over your tables. **Run** (Ctrl+Enter) shows the first 1,000 rows of the result, and **Save as table** keeps the whole result as a new table. Statements that change data or settings are refused, and queries can't read files or the network.
+
+A table made by Merge, Append or SQL is a copy of the result when it was made: it does not change when the tables it came from change.
+
+### Relationships in the Model view
+
+The Model view shows each table with its columns, and its relationships as lines from the many side (*) to the one side (1). Drag a column onto the matching column of another table, or use **New relationship**, to relate them. A relationship is many-to-one and filters one way; the one side's values must be unique and not blank, both columns must have the same type, and two tables can be related along one path only. The **Relationships** pane lists them, each with a delete button that asks first and names the measures that may change. A `.pbip` model is shown read-only.
 
 ## Privacy
 
@@ -43,11 +72,11 @@ The one thing the app stores is, in your browser's IndexedDB on your computer, a
 - Chrome and Edge: full functionality. The folder is opened with the File System Access API.
 - Firefox and Safari: the folder is opened through a folder-upload input (`<input webkitdirectory>`). Reports still render, but the browser cannot remember file locations between visits.
 
-## What release 1 supports
+## What the app supports
 
-This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts`, `src/m/toSql.ts`).
+This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts`, `src/m/toSql.ts`). It applies to imported data and to `.pbip` projects alike.
 
-**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `lineChart`, `tableEx` (table), `textbox`.
+**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `lineChart`, `areaChart`, `pieChart`, `donutChart`, `scatterChart`, `tableEx` (table), `textbox`.
 
 **DAX:**
 - Aggregates: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTROWS`, `DISTINCTCOUNT`.
@@ -58,13 +87,13 @@ This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts
 - Operators: `+ - * /`, `&`, `&&`, `||`, and the comparisons `= == <> < <= > >=`.
 - Measures that call other measures, and calculated columns, as long as they use only the above.
 
-**Power Query (M):** `File.Contents`, `Csv.Document` (with `Delimiter`, `Columns`, `Encoding`, `QuoteStyle`), `Table.PromoteHeaders`, `Table.TransformColumnTypes` and `#table`. Column types: `Int64.Type`, `number`, `Number.Type`, `Currency.Type`, `decimal`, `text`, `logical`, `date`, `datetime`. A value that does not fit its declared type becomes blank, as in Power BI.
+**Power Query (M), in a `.pbip` project:** `File.Contents`, `Csv.Document` (with `Delimiter`, `Columns`, `Encoding`, `QuoteStyle`), `Table.PromoteHeaders`, `Table.TransformColumnTypes` and `#table`. Column types: `Int64.Type`, `number`, `Number.Type`, `Currency.Type`, `decimal`, `text`, `logical`, `date`, `datetime`. A value that does not fit its declared type becomes blank, as in Power BI.
 
 **Not supported yet:** a visual that uses anything else (another visual type, a DAX function or operator not listed, a different M step, an unsupported filter) shows the text "Not supported yet: <reason>" in place of the visual. The whole visual is replaced. The app never draws a partial chart or a number it cannot stand behind.
 
 ## The `.pbix` limitation
 
-A `.pbix` file can be opened for its report layout only. The data model inside a `.pbix` is a compressed binary format that release 1 does not read, so the visuals show no data and a banner says so. Older `.pbix` files that only have `Report/Layout` (before the PBIR format) show a message explaining that they cannot be shown. To see real numbers, save the report from Power BI Desktop as a project (`.pbip`) and open that folder.
+A `.pbix` file can be opened for its report layout only. The data model inside a `.pbix` is a compressed binary format that the app does not read, so the visuals show no data and a banner says so. Older `.pbix` files that only have `Report/Layout` (before the PBIR format) show a message explaining that they cannot be shown. To see real numbers, save the report from Power BI Desktop as a project (`.pbip`) and open that folder.
 
 ## Run it locally
 

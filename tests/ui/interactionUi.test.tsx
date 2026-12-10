@@ -23,8 +23,8 @@ vi.mock('echarts/core', () => ({
   use: vi.fn(),
   init: vi.fn(),
 }));
-vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {} }));
-vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {} }));
+vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
 const files = await fixtureFiles('tests/fixtures/flight');

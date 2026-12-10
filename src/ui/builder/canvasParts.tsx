@@ -1,0 +1,106 @@
+import { useEffect } from 'react';
+import { CircleAlert, CircleCheck, LayoutDashboard, MousePointerClick, X } from 'lucide-react';
+import { isBuilderType, ROLE_SPEC, textboxText, VISUAL_TYPES, type BuilderVisualType } from '../../builder/report';
+import type { Visual } from '../../report/types';
+import { IconButton } from '../kit';
+import { VISUAL_ICONS } from './icons';
+
+/** The wells a visual needs before it can show anything (the query refuses a chart without both). */
+const REQUIRED: Partial<Record<BuilderVisualType, string[]>> = {
+  clusteredBarChart: ['Category', 'Y'],
+  clusteredColumnChart: ['Category', 'Y'],
+  lineChart: ['Category', 'Y'],
+  areaChart: ['Category', 'Y'],
+  pieChart: ['Category', 'Y'],
+  donutChart: ['Category', 'Y'],
+  scatterChart: ['X', 'Y'],
+  card: ['Values'],
+  tableEx: ['Values'],
+  slicer: ['Values'],
+};
+const joinLabels = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/** The labels of the wells a built visual still needs, when it can't show anything yet; undefined when it can. */
+export function missingWells(v: Visual): string[] | undefined {
+  if (!isBuilderType(v.type)) return undefined;
+  const empty = (role: string) => (v.roles[role]?.length ?? 0) === 0;
+  if (!(REQUIRED[v.type] ?? []).some(empty)) return undefined;
+  const label = (role: string) => ROLE_SPEC[v.type as BuilderVisualType].find((s) => s.role === role)?.label ?? role;
+  return (REQUIRED[v.type] ?? []).filter(empty).map(label);
+}
+
+/**
+ * What an unfinished built visual shows: its type's picture, faint, and what to add. A text box without text shows
+ * a hint only while editing.
+ */
+export function VisualGhost({ visual, editing }: { visual: Visual; editing: boolean }) {
+  if (!isBuilderType(visual.type)) return null;
+  const Icon = VISUAL_ICONS[visual.type];
+  const label = VISUAL_TYPES.find((t) => t.type === visual.type)?.label ?? visual.type;
+  const missing = missingWells(visual);
+  const text = visual.type === 'textbox' ? 'Write its text under Format'
+    : missing && missing.length > 0 ? `Add fields to ${joinLabels(missing)}` : 'Add data fields';
+  return (
+    <div className="odx-ghost" data-ghost="">
+      <Icon className="odx-ghost__icon" aria-hidden="true" strokeWidth={1.25} />
+      <div className="odx-ghost__title">{label}</div>
+      {editing && <div className="odx-ghost__text">{text}</div>}
+    </div>
+  );
+}
+
+/** Whether the visual shows its ghost instead of itself. */
+export function showsGhost(v: Visual, editing: boolean): boolean {
+  if (v.type === 'textbox') return editing && textboxText(v).trim() === '';
+  return missingWells(v) !== undefined;
+}
+
+/** The guidance over an empty page: how to start, and quick-start buttons. */
+export function EmptyCanvas({ onAdd }: { onAdd: (type: BuilderVisualType) => void }) {
+  const quick: { type: BuilderVisualType; label: string; hint: string }[] = [
+    { type: 'card', label: 'Card', hint: 'One big number' },
+    { type: 'clusteredColumnChart', label: 'Column chart', hint: 'Compare categories' },
+    { type: 'tableEx', label: 'Table', hint: 'Rows and columns' },
+  ];
+  return (
+    <section className="odx-getstarted" role="region" aria-label="Get started">
+      <div className="odx-getstarted__card">
+        <span className="odx-getstarted__badge"><LayoutDashboard size={22} aria-hidden="true" /></span>
+        <h2 className="odx-getstarted__title">Build your first visual</h2>
+        <p className="odx-getstarted__text">
+          Pick a visual type in the Visualizations pane, or check fields in the Data pane. You can also drag a field
+          onto the page.
+        </p>
+        <div className="odx-getstarted__quick">
+          {quick.map(({ type, label, hint }) => {
+            const Icon = VISUAL_ICONS[type];
+            return (
+              <button key={type} type="button" className="odx-quick" onClick={() => onAdd(type)} aria-label={label} title={`Add a ${label.toLowerCase()}`}>
+                <Icon size={22} aria-hidden="true" className="odx-quick__icon" />
+                <span className="odx-quick__label">{label}</span>
+                <span className="odx-quick__hint" aria-hidden="true">{hint}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="odx-getstarted__tip"><MousePointerClick size={14} aria-hidden="true" /> Drag to move, pull the handles to resize, Delete removes, Ctrl+Z undoes.</p>
+      </div>
+    </section>
+  );
+}
+
+/** A short message over the bottom of the canvas: an error (until dismissed) or a confirmation (a few seconds). */
+export function Toast({ tone, message, onDismiss }: { tone: 'error' | 'success'; message: string; onDismiss: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDismiss, tone === 'error' ? 9000 : 4000);
+    return () => clearTimeout(t);
+  }, [tone, message, onDismiss]);
+  const Icon = tone === 'error' ? CircleAlert : CircleCheck;
+  return (
+    <div className={`odx-toast odx-toast--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+      <Icon size={16} aria-hidden="true" className="odx-toast__icon" />
+      <span className="odx-toast__text">{message}</span>
+      <IconButton label="Dismiss" icon={<X size={14} aria-hidden="true" />} onClick={onDismiss} />
+    </div>
+  );
+}

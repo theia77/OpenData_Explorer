@@ -12,7 +12,7 @@ type Tok =
   | { t: 'str'; v: string; pos: number }
   | { t: 'word'; v: string; pos: number }
   | { t: 'quoted'; v: string; pos: number }
-  | { t: 'bracket'; v: string; pos: number }
+  | { t: 'bracket'; v: string; pos: number; end: number }
   | { t: 'op'; v: string; pos: number }
   | { t: 'eof'; pos: number };
 
@@ -56,7 +56,8 @@ function tokenize(s: string): Tok[] {
         }
         v += s[i++];
       }
-      out.push({ t: c === '"' ? 'str' : c === "'" ? 'quoted' : 'bracket', v, pos });
+      if (c === '[') out.push({ t: 'bracket', v, pos, end: i });
+      else out.push({ t: c === '"' ? 'str' : 'quoted', v, pos });
       continue;
     }
     if (isDigit(c) || (c === '.' && isDigit(s[i + 1] ?? ''))) {
@@ -89,8 +90,16 @@ function tokenize(s: string): Tok[] {
 
 const COMPARE = new Set(['=', '==', '<>', '<', '<=', '>', '>=']);
 
+/** A `table[column]` reference in a formula; `start`/`end` span its `[column]` part in the text. */
+export interface DaxColumnRef { table: string; column: string; start: number; end: number }
+
 class Parser {
   private i = 0;
+  /** Every `table[column]` reference parsed, in order. */
+  readonly columns: DaxColumnRef[] = [];
+  /** Every table named on its own (`FILTER(sales, ...)`) and every `[name]` (a measure). */
+  readonly tables: string[] = [];
+  readonly measures: string[] = [];
   constructor(private toks: Tok[]) {}
 
   private get cur(): Tok { return this.toks[this.i]; }
@@ -184,7 +193,7 @@ class Parser {
     switch (c.t) {
       case 'num': this.i++; return { k: 'num', v: c.v };
       case 'str': this.i++; return { k: 'str', v: c.v };
-      case 'bracket': this.i++; return { k: 'bracket', name: c.v };
+      case 'bracket': this.i++; this.measures.push(c.v); return { k: 'bracket', name: c.v };
       case 'quoted': this.i++; return this.afterTableName(c.v);
       case 'word': return this.word(c);
       case 'op':
@@ -203,7 +212,12 @@ class Parser {
 
   private afterTableName(name: string): DaxExpr {
     const n = this.cur;
-    if (n.t === 'bracket') { this.i++; return { k: 'col', table: name, name: n.v }; }
+    if (n.t === 'bracket') {
+      this.i++;
+      this.columns.push({ table: name, column: n.v, start: n.pos, end: n.end });
+      return { k: 'col', table: name, name: n.v };
+    }
+    this.tables.push(name);
     return { k: 'tableRef', name };
   }
 
@@ -224,6 +238,7 @@ class Parser {
     if (up === 'TRUE') return { k: 'bool', v: true };
     if (up === 'FALSE') return { k: 'bool', v: false };
     if (KEYWORDS.has(up)) return { k: 'kw', v: up };
+    this.tables.push(c.v);
     return { k: 'tableRef', name: c.v };
   }
 
@@ -262,3 +277,15 @@ class Parser {
 export function parseDax(text: string): DaxExpr {
   return new Parser(tokenize(text)).parseAll();
 }
+
+/**
+ * What a formula refers to, read by the parser itself (so text in strings and comments is never taken for a
+ * reference): its `table[column]` references with their positions, the tables it names on their own, and the
+ * `[name]`s it uses (measures). Throws DaxSyntaxError when the formula doesn't parse.
+ */
+export function daxReferences(text: string): { columns: DaxColumnRef[]; tables: string[]; measures: string[] } {
+  const p = new Parser(tokenize(text));
+  p.parseAll();
+  return { columns: p.columns, tables: p.tables, measures: p.measures };
+}
+

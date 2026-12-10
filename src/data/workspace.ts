@@ -1,20 +1,13 @@
 import type { LoadedProject } from '../app/loadProject';
-import type { Report } from '../report/types';
 import { datasetModel, type Dataset } from './dataset';
 
-export const EMPTY_REPORT: Report = {
-  pages: [],
-  filters: [],
-  theme: { dataColors: [], background: '#FFFFFF', foreground: '#000000', textClasses: {}, raw: {} },
-};
-
-/** A LoadedProject for an imported dataset: model from datasetModel, EMPTY_REPORT, the dataset's engine, issues = model.unsupported. */
+/** A LoadedProject for an imported dataset: model from datasetModel, the dataset's built report and engine, issues = model.unsupported. */
 export function datasetProject(ds: Dataset, name: string): LoadedProject {
   const model = datasetModel(ds);
   return {
     project: { name, pbipPath: '', reportDir: '', modelDir: '' },
     model,
-    report: EMPTY_REPORT,
+    report: ds.report,
     engine: ds.engine,
     issues: model.unsupported,
     layoutOnly: false,
