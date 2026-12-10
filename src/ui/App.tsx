@@ -18,5 +18,5 @@ export function App() {
     setLoaded(next);
   };
   if (!loaded) return <OpenScreen createEngine={createBrowserEngine} onLoaded={replace} />;
-  return <ReportView project={loaded} grouping={grouping} onHome={() => replace(null)} />;
+  return <ReportView project={loaded} grouping={grouping} onHome={() => replace(null)} onProjectChange={replace} />;
 }
