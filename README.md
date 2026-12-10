@@ -1,28 +1,20 @@
 # OpenData Explorer
 
-OpenData Explorer opens a Power BI project folder (`.pbip`) in your browser and draws its report pages. The numbers and text are meant to match what Power BI shows. It is read-only: it never writes to your files. It also opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
+OpenData Explorer turns your own CSV and Excel files into tables you can explore and shape, in your browser. It also opens a Power BI project folder (`.pbip`) and draws its report pages, with numbers and text meant to match what Power BI shows; that is read-only and never writes to your files. It opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
 
-Try it: https://theia77.github.io/OpenData_Explorer/ - click **Try the sample report**.
+Try it: https://theia77.github.io/OpenData_Explorer/
 
-The sample uses about 20,000 flights from December 2015. A few figures on the Delay Propagation page are fixed values from the full dataset.
+## Getting started
 
-![The landing page with four cards: Try the sample report, Import Excel or CSV, Open a project folder and Open a .pbix file](docs/screenshots/landing.jpg)
+The start page leads with a large drop zone: drop `.csv` or `.xlsx` files on it (or anywhere on the page), or click it to choose files. Below it are **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below).
 
-![A report page in light mode, with page tabs at the bottom and the Filters pane on the right](docs/screenshots/report-light.jpg)
-
-Dark mode, from the theme toggle in the header:
-
-![The same report page in dark mode](docs/screenshots/report-dark.jpg)
-
-## Opening a report
-
-The landing page has four cards: **Try the sample report** (a built-in example), **Import Excel or CSV** (your own data, see below), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below). You can also drop `.xlsx` or `.csv` files anywhere on the landing page. In the report view, pages are tabs at the bottom, the Filters pane on the right collapses, and the header has a light, dark or system theme toggle.
+Inside a project, the brand name at the top left and the **Home** button at the top right both go back to the start page. Imported data is not saved, so leaving an imported dataset asks first; a `.pbip` project closes without asking. The header also has a light, dark or system theme toggle. In a report, pages are tabs at the bottom and the Filters pane on the right collapses.
 
 ## Your own data
 
 Click **Import Excel or CSV**, or drop files on the page. A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is never uploaded. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
 
-Your tables open in the **Data view**: the tables list on the left, a grid of rows in the middle, and each column's name and type in its header. **Add data** imports more files into the same set of tables.
+Your tables open in the **Data view**: the tables list on the left, a grid of rows in the middle, and each column's name and type in its header. Imported data gets a ribbon under the header: **Home** has **Add data** (imports more files into the same set of tables), **Export** and **Start page**; **View** has the theme.
 
 ![The Data view: the tables list, the grid of a sales table, and three applied steps on the right](docs/screenshots/data-view.jpg)
 
@@ -30,7 +22,7 @@ Each column's menu lets you **Rename**, **Remove** or **Change type** (Whole num
 
 A column loads as Text, with a note saying why, when its numbers have more digits than a number column can hold or when its dates could be read as either day/month or month/day. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) or formulas with no saved result is flagged with a warning.
 
-Building report pages from your own data is not available yet. It is the next step, and for now imported data can be explored in the Data view. A `.pbip` project's tables can also be browsed from the Data view, read-only.
+A `.pbip` project's tables can also be browsed from the Data view, read-only.
 
 ## Privacy
 

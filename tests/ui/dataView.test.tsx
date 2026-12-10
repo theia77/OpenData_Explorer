@@ -130,7 +130,8 @@ test('emptyReportState', async () => {
   render(<ReportView project={datasetProject(ds, 'shop')} grouping="indian" />);
   fireEvent.click(screen.getByRole('button', { name: 'Report' }));
   expect(screen.getByText('No report yet')).toBeTruthy();
-  expect(screen.getByText('Your data is loaded. Building reports from it arrives in the next update; for now, explore it in the Data view.')).toBeTruthy();
+  expect(screen.getByText('Your data is loaded. Explore its tables and columns in the Data view.')).toBeTruthy();
+  expect(screen.queryByText(/next update|coming soon/i)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Go to Data view' }));
   expect(screen.getByRole('navigation', { name: 'Tables' })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'shop' }));

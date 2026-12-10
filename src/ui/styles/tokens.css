@@ -1,26 +1,63 @@
+/*
+ * Design tokens for the app chrome. Every colour the chrome uses lives here (app.css uses tokens only).
+ * Quiet professional: a neutral canvas, white structural surfaces (header, ribbon, rail, panes), one indigo accent.
+ * Report canvases do not use these: they keep the report's own theme.
+ */
 :root {
   color-scheme: light;
-  --odx-bg: #F5F5F5;
+
+  /* Surfaces: canvas (60%), structure (30%), fills for hover and pressed states */
+  --odx-bg: #F3F4F6;
   --odx-surface: #FFFFFF;
-  --odx-surface-2: #FAFAFA;
-  --odx-border: #E0E0E0;
-  --odx-text: #242424;
-  --odx-text-2: #616161;
-  --odx-accent: #0F6CBD;
-  --odx-accent-hover: #115EA3;
+  --odx-surface-2: #F6F7F9;
+  --odx-surface-3: #EDEFF2;
+  --odx-border: #E3E5E9;
+  --odx-border-strong: #CDD1D7;
+
+  /* Text */
+  --odx-text: #1F2328;
+  --odx-text-2: #59616D;
+  --odx-text-3: #7C8490;
+
+  /* Accent (10%): indigo */
+  --odx-accent: #4F46E5;
+  --odx-accent-hover: #4338CA;
+  --odx-accent-active: #3730A3;
+  --odx-accent-soft: #EEF0FF;
+  --odx-accent-soft-2: #E0E3FF;
+  --odx-accent-border: #C7CBFB;
   --odx-on-accent: #FFFFFF;
-  --odx-brand: #F2C811;
-  --odx-on-brand: #242424;
-  --odx-danger: #C50F1F;
-  --odx-danger-bg: #FDE7E9;
-  --odx-warn-bg: #FFF4CE;
-  --odx-success: #107C10;
+
+  /* Brand mark: a chart glyph on an indigo gradient square */
+  --odx-brand-from: #6D66F6;
+  --odx-brand-to: #4338CA;
+  --odx-on-brand: #FFFFFF;
+
+  /* Status */
+  --odx-danger: #C42B1C;
+  --odx-danger-hover: #A52416;
+  --odx-danger-bg: #FDEDEB;
+  --odx-danger-border: #F2B8B0;
+  --odx-warn: #8A5A00;
+  --odx-warn-bg: #FFF7E0;
+  --odx-warn-border: #F0D38A;
+  --odx-success: #1A7F37;
+  --odx-success-bg: #EAF7EE;
+  --odx-info-bg: var(--odx-accent-soft);
+  --odx-info-border: var(--odx-accent-border);
+
   --odx-focus: var(--odx-accent);
+  --odx-backdrop: rgba(17, 20, 28, .44);
+  --odx-overlay: rgba(243, 244, 246, .92);
+  --odx-hero-glow: rgba(79, 70, 229, .08);
 
+  /* Shape */
   --odx-r-sm: 4px;
-  --odx-r-md: 8px;
-  --odx-r-lg: 12px;
+  --odx-r-md: 6px;
+  --odx-r-lg: 10px;
+  --odx-r-xl: 14px;
 
+  /* Space */
   --odx-s-1: 4px;
   --odx-s-2: 8px;
   --odx-s-3: 12px;
@@ -29,51 +66,106 @@
   --odx-s-6: 24px;
   --odx-s-7: 32px;
   --odx-s-8: 40px;
+  --odx-s-9: 56px;
 
-  --odx-shadow-1: 0 1px 2px rgba(0,0,0,.08), 0 0 1px rgba(0,0,0,.12);
-  --odx-shadow-2: 0 4px 16px rgba(0,0,0,.14);
+  /* Elevation: borders first; shadows stay light */
+  --odx-shadow-1: 0 1px 2px rgba(16, 24, 40, .05);
+  --odx-shadow-2: 0 6px 20px rgba(16, 24, 40, .08), 0 1px 3px rgba(16, 24, 40, .05);
+  --odx-shadow-accent: 0 1px 2px rgba(67, 56, 202, .25);
 
-  --odx-font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* Type: system fonts only (no web fonts). Compact desktop-tool density. */
+  --odx-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --odx-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --odx-fs-2xs: 11px;
   --odx-fs-xs: 12px;
-  --odx-fs-sm: 13px;
-  --odx-fs-md: 14px;
-  --odx-fs-lg: 16px;
-  --odx-fs-xl: 20px;
-  --odx-fs-2xl: 28px;
+  --odx-fs-sm: 12px;
+  --odx-fs-md: 13px;
+  --odx-fs-lg: 15px;
+  --odx-fs-xl: 18px;
+  --odx-fs-2xl: 24px;
+  --odx-fs-3xl: 38px;
+
+  /* Control heights */
+  --odx-h-sm: 28px;
+  --odx-h-md: 32px;
+
+  --odx-ease: cubic-bezier(.2, 0, 0, 1);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --odx-bg: #1B1B1B;
-  --odx-surface: #262626;
-  --odx-surface-2: #2E2E2E;
-  --odx-border: #3D3D3D;
-  --odx-text: #F5F5F5;
-  --odx-text-2: #ADADAD;
-  --odx-accent: #479EF5;
-  --odx-accent-hover: #62ABF5;
-  --odx-on-accent: #0B0B0B;
-  --odx-danger: #F1707B;
-  --odx-danger-bg: #3F1011;
-  --odx-warn-bg: #3D3000;
-  --odx-success: #54B054;
+  --odx-bg: #0F1115;
+  --odx-surface: #181B21;
+  --odx-surface-2: #20242B;
+  --odx-surface-3: #282D35;
+  --odx-border: #2A2F37;
+  --odx-border-strong: #3A404A;
+  --odx-text: #E8EAEE;
+  --odx-text-2: #A2A9B4;
+  --odx-text-3: #7F8793;
+  --odx-accent: #8B85FF;
+  --odx-accent-hover: #A19CFF;
+  --odx-accent-active: #B6B2FF;
+  --odx-accent-soft: #23223F;
+  --odx-accent-soft-2: #2D2B55;
+  --odx-accent-border: #48448A;
+  --odx-on-accent: #11102A;
+  --odx-brand-from: #8B85FF;
+  --odx-brand-to: #5B52E8;
+  --odx-on-brand: #FFFFFF;
+  --odx-danger: #FF8A7E;
+  --odx-danger-hover: #FFA79E;
+  --odx-danger-bg: #3A1714;
+  --odx-danger-border: #6E2C24;
+  --odx-warn: #F2C55C;
+  --odx-warn-bg: #33270C;
+  --odx-warn-border: #5E4914;
+  --odx-success: #5BC27A;
+  --odx-success-bg: #132A1B;
+  --odx-backdrop: rgba(0, 0, 0, .6);
+  --odx-overlay: rgba(15, 17, 21, .92);
+  --odx-hero-glow: rgba(139, 133, 255, .10);
+  --odx-shadow-1: 0 1px 2px rgba(0, 0, 0, .08);
+  --odx-shadow-2: 0 6px 20px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .08);
+  --odx-shadow-accent: none;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --odx-bg: #1B1B1B;
-    --odx-surface: #262626;
-    --odx-surface-2: #2E2E2E;
-    --odx-border: #3D3D3D;
-    --odx-text: #F5F5F5;
-    --odx-text-2: #ADADAD;
-    --odx-accent: #479EF5;
-    --odx-accent-hover: #62ABF5;
-    --odx-on-accent: #0B0B0B;
-    --odx-danger: #F1707B;
-    --odx-danger-bg: #3F1011;
-    --odx-warn-bg: #3D3000;
-    --odx-success: #54B054;
+    --odx-bg: #0F1115;
+    --odx-surface: #181B21;
+    --odx-surface-2: #20242B;
+    --odx-surface-3: #282D35;
+    --odx-border: #2A2F37;
+    --odx-border-strong: #3A404A;
+    --odx-text: #E8EAEE;
+    --odx-text-2: #A2A9B4;
+    --odx-text-3: #7F8793;
+    --odx-accent: #8B85FF;
+    --odx-accent-hover: #A19CFF;
+    --odx-accent-active: #B6B2FF;
+    --odx-accent-soft: #23223F;
+    --odx-accent-soft-2: #2D2B55;
+    --odx-accent-border: #48448A;
+    --odx-on-accent: #11102A;
+    --odx-brand-from: #8B85FF;
+    --odx-brand-to: #5B52E8;
+    --odx-on-brand: #FFFFFF;
+    --odx-danger: #FF8A7E;
+    --odx-danger-hover: #FFA79E;
+    --odx-danger-bg: #3A1714;
+    --odx-danger-border: #6E2C24;
+    --odx-warn: #F2C55C;
+    --odx-warn-bg: #33270C;
+    --odx-warn-border: #5E4914;
+    --odx-success: #5BC27A;
+    --odx-success-bg: #132A1B;
+    --odx-backdrop: rgba(0, 0, 0, .6);
+    --odx-overlay: rgba(15, 17, 21, .92);
+    --odx-hero-glow: rgba(139, 133, 255, .10);
+    --odx-shadow-1: 0 1px 2px rgba(0, 0, 0, .08);
+    --odx-shadow-2: 0 6px 20px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .08);
+    --odx-shadow-accent: none;
   }
 }

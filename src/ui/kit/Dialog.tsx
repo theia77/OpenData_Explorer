@@ -54,7 +54,10 @@ export function Dialog({ open, title, onClose, children, actions, dismissible = 
 }
 
 /** Imperative replacement for window.confirm. Resolves true on confirm, false on cancel, Esc or backdrop click. */
-export function confirmDialog(message: string, opts: { title?: string; confirmLabel?: string } = {}): Promise<boolean> {
+export function confirmDialog(
+  message: string,
+  opts: { title?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean } = {},
+): Promise<boolean> {
   return new Promise((resolve) => {
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -71,12 +74,12 @@ export function confirmDialog(message: string, opts: { title?: string; confirmLa
         onClose={() => finish(false)}
         actions={
           <>
-            <Button onClick={() => finish(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => finish(true)}>{opts.confirmLabel ?? 'Confirm'}</Button>
+            <Button onClick={() => finish(false)}>{opts.cancelLabel ?? 'Cancel'}</Button>
+            <Button variant={opts.danger ? 'danger' : 'primary'} onClick={() => finish(true)}>{opts.confirmLabel ?? 'Confirm'}</Button>
           </>
         }
       >
-        <p style={{ margin: 0 }}>{message}</p>
+        <p className="odx-dialog__text">{message}</p>
       </Dialog>,
     );
   });

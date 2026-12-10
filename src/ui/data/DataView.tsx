@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import type { LoadedProject } from '../../app/loadProject';
 import { applyStep, removeStep, type StepResult } from '../../data/dataset';
 import type { Step } from '../../data/steps';
-import { datasetProject, IMPORT_EXTENSIONS } from '../../data/workspace';
+import { datasetProject } from '../../data/workspace';
 import type { DataType } from '../../model/types';
-import { Banner, Button } from '../kit';
+import { Banner } from '../kit';
 import { isNarrow } from '../shell/narrow';
 import { SidePane } from '../shell/SidePane';
 import { AppliedSteps } from './AppliedSteps';
 import { ChangeTypeDialog, ColumnMenu, RenameDialog } from './ColumnMenu';
 import { DataGrid } from './DataGrid';
-import { useImport } from './ImportFlow';
 
 interface Props {
   project: LoadedProject;
@@ -21,21 +20,20 @@ interface Props {
   onStatus?: (text: string) => void;
   /** Moves focus into the view once, when it mounts: the selected table, else the Tables heading. */
   focusOnMount?: boolean;
+  /** Selects and focuses this table (after Add data); a new `seq` asks again. */
+  reveal?: { table: string; seq: number };
 }
-
-/** A dataset always exists when Add data runs, so the engine factory is never used. */
-const noEngine = () => Promise.reject(new Error('There is no dataset to add to.'));
 
 const BUSY = 'Another change is still running. Try again in a moment.';
 
 type Dialog = { kind: 'rename' | 'type'; column: string };
-type Focus = { column: string } | { columnIndex: number } | { step: number } | { tables: true };
+type Focus = { column: string } | { columnIndex: number } | { step: number } | { table: string };
 
 /** The Data view: the model's tables on the left and the selected table's grid; an imported dataset can also be shaped. */
-export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
+export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: Props) {
   const { tables, unsupported } = project.model;
   const ds = project.dataset;
-  const [selected, setSelected] = useState(tables[0]?.name);
+  const [selected, setSelected] = useState(reveal?.table ?? tables[0]?.name);
   const table = tables.find((t) => t.name === selected) ?? tables[0];
   const imported = ds?.tables.find((t) => t.name === table?.name);
   const [count, setCount] = useState<{ table: string; total: number | undefined }>();
@@ -46,7 +44,6 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
   const [notice, setNotice] = useState('');
   const [stepError, setStepError] = useState('');
   const [stepsOpen, setStepsOpen] = useState(() => !isNarrow());
-  const imp = useImport(noEngine);
 
   const columnCount = table?.columns.length ?? 0;
   const tableName = table?.name;
@@ -71,13 +68,22 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
   useEffect(() => {
     if (focusOnMount) (activeTable.current ?? tablesTitle.current)?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const addArea = useRef<HTMLDivElement>(null);
+  // Add data (in the ribbon) asks for its new table: select it, then focus it once it is drawn.
+  const revealSeq = reveal?.seq;
+  useEffect(() => {
+    if (!reveal) return;
+    setSelected(reveal.table);
+    setNotice('');
+    setStepError('');
+    pendingFocus.current = { table: reveal.table };
+  }, [revealSeq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const want = pendingFocus.current;
-    if (!want || rebuilding || imp.status !== '') return; // wait until the work that owns this focus has finished
+    if (!want || rebuilding) return; // wait until the work that owns this focus has finished
+    if ('table' in want && table?.name !== want.table) return; // not drawn yet
     pendingFocus.current = null;
-    if ('tables' in want) {
-      (activeTable.current ?? addArea.current?.querySelector('button'))?.focus();
+    if ('table' in want) {
+      (activeTable.current ?? tablesTitle.current)?.focus();
       return;
     }
     if ('step' in want) {
@@ -143,20 +149,6 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
     });
     if (!result.ok && result.reason !== BUSY) setStepError(result.reason);
   };
-  const addData = async (files: File[]) => {
-    const result = await imp.run(files, ds!);
-    if (!result) {
-      pendingFocus.current = { tables: true };
-      setVersion((v) => v + 1); // a render, so the focus effect runs
-      return;
-    }
-    setSelected(result.added[0].name);
-    setNotice('');
-    setStepError('');
-    pendingFocus.current = { tables: true };
-    changed();
-  };
-  const picker = useRef<HTMLInputElement>(null);
 
   const headerExtra = ds && table
     ? (column: string) => (
@@ -175,25 +167,6 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
     <div className="odx-dataview">
       <nav className="odx-tables" aria-label="Tables">
         <h2 ref={tablesTitle} tabIndex={-1} className="odx-tables__title">Tables</h2>
-        {ds && (
-          <div ref={addArea} className="odx-tables__add">
-            <Button
-              variant="secondary" size="sm" icon={<Plus size={14} aria-hidden="true" />}
-              disabled={imp.status !== ''} onClick={() => picker.current?.click()}
-            >
-              Add data
-            </Button>
-            <input
-              ref={picker} type="file" hidden multiple accept={IMPORT_EXTENSIONS.join(',')}
-              onChange={(e) => {
-                const picked = Array.from(e.target.files ?? []);
-                e.target.value = '';
-                void addData(picked);
-              }}
-            />
-            {imp.status && <p className="odx-tables__status" role="status">{imp.status}</p>}
-          </div>
-        )}
         <ul className="odx-tables__list">
           {tables.map((t) => {
             const flagged = unsupported.some((u) => u.where === `table ${t.name}`);
@@ -217,11 +190,6 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
       </nav>
       <section className="odx-dataview__main">
         {!table && <p className="odx-shell__empty">This project has no tables.</p>}
-        {imp.error && (
-          <div className="odx-dataview__banner">
-            <Banner tone="error" title="Could not add data" onDismiss={imp.clearError}>{imp.error}</Banner>
-          </div>
-        )}
         {notice && (
           <div className="odx-dataview__banner">
             <Banner tone="error" onDismiss={() => setNotice('')}>{notice}</Banner>
@@ -276,7 +244,6 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
           }}
         />
       )}
-      {imp.dialog}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
-import { ChartColumnBig, ChevronDown, Download, FileText, Image, Table2 } from 'lucide-react';
+import { ChartColumnBig, ChevronDown, Download, FilePlus2, FileText, House, Image, Table2 } from 'lucide-react';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
 import { exportNodePng, exportReportPdf } from '../export/export';
@@ -11,8 +11,11 @@ import { emptyInteractionState, reduceInteraction } from './interaction';
 import type { InteractionState } from '../query/visualQuery';
 import type { Page } from '../report/types';
 import { outspaceColor, strProp } from './theme';
-import { Banner, Button, Dialog, Menu, Spinner } from './kit';
+import { Banner, Button, confirmDialog, Dialog, Menu, Spinner, THEME_ICONS, useThemeMode, type MenuItem, type ThemeMode } from './kit';
 import { AppHeader } from './shell/AppHeader';
+import { Ribbon, type RibbonTab } from './shell/Ribbon';
+import { useImport } from './data/ImportFlow';
+import { datasetProject, IMPORT_EXTENSIONS } from '../data/workspace';
 import { PAGE_STAGE_ID, PageTabs, pageTabId } from './shell/PageTabs';
 import { isNarrow } from './shell/narrow';
 import { SidePane } from './shell/SidePane';
@@ -22,11 +25,17 @@ import { ViewRail } from './shell/ViewRail';
 interface Props {
   project: LoadedProject;
   grouping: Grouping;
-  /** Leaves this project for the open screen ("Open another"). */
+  /** Leaves this project for the start page (after confirming, for an imported dataset). */
   onHome?: () => void;
   /** Receives the project after the Data view shapes or extends an imported dataset (same engine). */
   onProjectChange?: (next: LoadedProject) => void;
 }
+
+/** Add data always extends the open dataset, so the engine factory is never used. */
+const noEngine = () => Promise.reject(new Error('There is no dataset to add to.'));
+const THEMES: { mode: ThemeMode; label: string }[] = [
+  { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'System' },
+];
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const fileSafe = (s: string) => s.replace(/[\/:*?"<>|]+/g, '_').trim() || 'report';
@@ -64,8 +73,9 @@ const VIEWS = [
 ];
 
 /**
- * The opened report in the app shell: header (export, theme, open another), view rail, the current page's canvas with
- * any load issues (shown, never blocking) above it and the page tabs below, the Filters pane, and the status bar.
+ * The opened project in the app shell: header (Home, theme; export for a .pbip), the ribbon for an imported dataset,
+ * view rail, the current page's canvas with any load issues (shown, never blocking) above it and the page tabs below,
+ * the Filters pane, and the status bar.
  */
 export function ReportView({ project, grouping, onHome, onProjectChange }: Props) {
   const [view, setView] = useState<'report' | 'data'>(project.dataset ? 'data' : 'report');
@@ -97,11 +107,37 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [exportError, setExportError] = useState<string>();
   const [filtersOpen, setFiltersOpen] = useState(() => !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
+  const [themeMode, setThemeMode] = useThemeMode();
+  const ds = project.dataset;
+  // Add data (ribbon): the new table opens in the Data view, selected and focused.
+  const imp = useImport(noEngine);
+  const addPicker = useRef<HTMLInputElement>(null);
+  const [reveal, setReveal] = useState<{ table: string; seq: number }>();
+  const addData = async (files: File[]) => {
+    if (!ds || files.length === 0) return;
+    const result = await imp.run(files, ds);
+    if (!result) return;
+    onProjectChange?.(datasetProject(ds, project.project.name));
+    setHandoff(false);
+    setView('data');
+    setReveal((r) => ({ table: result.added[0].name, seq: (r?.seq ?? 0) + 1 }));
+  };
+  const goHome = async () => {
+    if (!onHome) return;
+    if (ds) {
+      const leave = await confirmDialog(
+        'Your imported data and the changes you made to it are not saved. If you leave, they are gone.',
+        { title: 'Leave this project?', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true },
+      );
+      if (!leave) return;
+    }
+    onHome();
+  };
   const page = pages[current];
   const onData = view === 'data';
   // "Go to Data view" unmounts the button that had focus; the Data view takes it (`handoff`) when it mounts.
-  const selectView = (id: string) => { setHandoff(false); setView(id === 'data' ? 'data' : 'report'); };
-  const goToData = () => { setHandoff(true); setView('data'); };
+  const selectView = (id: string) => { setHandoff(false); setReveal(undefined); setView(id === 'data' ? 'data' : 'report'); };
+  const goToData = () => { setHandoff(true); setReveal(undefined); setView('data'); };
   const selectPage = (i: number) => {
     setCurrent(i);
     setSelected(undefined);
@@ -143,19 +179,21 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const visualTitle = visual && strProp(visual.vcObjects, 'title', 'text');
   const outspace = outspaceColor(project.report.theme);
   const busy = exporting !== undefined;
+  const exportItems: MenuItem[] = [
+    { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
+    { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
+  ];
+  const exportTitle = onData ? 'Export is available in the Report view' : !page ? 'Export needs a report page' : 'Export';
   const exportMenu = (
     <Menu
       align="end"
-      items={[
-        { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
-        { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
-      ]}
+      items={exportItems}
       trigger={({ open, toggle, ref }) => (
         <button
           ref={(el) => { exportTrigger.current = el; if (typeof ref === 'function') ref(el); else if (ref) (ref as MutableRefObject<HTMLButtonElement | null>).current = el; }}
           type="button" className="odx-btn odx-btn--subtle" onClick={toggle}
           aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page || onData}
-          aria-label={busy ? 'Exporting' : 'Export'} title={onData ? 'Export is available in the Report view' : 'Export'}
+          aria-label={busy ? 'Exporting' : 'Export'} title={exportTitle}
         >
           {busy ? <Spinner size={14} label="Exporting" /> : <Download size={16} aria-hidden="true" />}
           <span className="odx-hide-narrow">{busy ? 'Exporting\u2026' : 'Export'}</span>
@@ -164,15 +202,76 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       )}
     />
   );
+  const ribbon: RibbonTab[] = [
+    {
+      id: 'home', label: 'Home', groups: [
+        {
+          id: 'data', label: 'Data', commands: [{
+            id: 'add-data', label: 'Add data', icon: <FilePlus2 size={20} aria-hidden="true" />,
+            title: 'Add tables from Excel or CSV files', busy: imp.status !== '', busyLabel: 'Adding data',
+            onSelect: () => addPicker.current?.click(),
+          }],
+        },
+        {
+          id: 'export', label: 'Export', commands: [{
+            id: 'export', label: 'Export', icon: <Download size={20} aria-hidden="true" />, title: exportTitle, menu: exportItems,
+            disabled: !page || onData, busy, busyLabel: 'Exporting', buttonRef: (el) => { exportTrigger.current = el; },
+          }],
+        },
+        {
+          id: 'project', label: 'Project', commands: [{
+            id: 'start-page', label: 'Start page', icon: <House size={20} aria-hidden="true" />,
+            title: 'Close this project and go back to the start page', onSelect: () => void goHome(),
+          }],
+        },
+      ],
+    },
+    // Insert and Modeling are filled by the report builder; a tab with no commands is not shown.
+    { id: 'insert', label: 'Insert', groups: [] },
+    { id: 'modeling', label: 'Modeling', groups: [] },
+    {
+      id: 'view', label: 'View', groups: [{
+        id: 'theme', label: 'Theme', commands: THEMES.map(({ mode, label }) => {
+          const Icon = THEME_ICONS[mode];
+          return {
+            id: `theme-${mode}`, label, size: 'small' as const, icon: <Icon size={16} aria-hidden="true" />,
+            title: mode === 'system' ? 'Follow the system theme' : `${label} theme`,
+            pressed: themeMode === mode, onSelect: () => setThemeMode(mode),
+          };
+        }),
+      }],
+    },
+  ];
   const issueCount = `${project.issues.length} issue${project.issues.length === 1 ? '' : 's'} while loading`;
 
   return (
     <div className="report-view odx-shell">
-      <AppHeader title="OpenData Explorer" subtitle={project.project.name} actions={exportMenu} onHome={onHome} />
+      <AppHeader
+        title="OpenData Explorer" subtitle={project.project.name} badge={ds ? 'Not saved' : 'Read-only'}
+        actions={ds ? undefined : exportMenu} onHome={onHome ? () => void goHome() : undefined}
+      />
+      {ds && (
+        <>
+          <Ribbon tabs={ribbon} />
+          <input
+            ref={addPicker} type="file" hidden multiple accept={IMPORT_EXTENSIONS.join(',')}
+            onChange={(e) => {
+              const picked = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void addData(picked);
+            }}
+          />
+        </>
+      )}
       <div className="odx-shell__body">
         <ViewRail views={VIEWS} current={view} onSelect={selectView} />
         {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
         <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
+          {imp.error && (
+            <div className="odx-shell__banner">
+              <Banner tone="error" title="Could not add data" onDismiss={imp.clearError}>{imp.error}</Banner>
+            </div>
+          )}
           {exportError && (
             <div className="odx-shell__banner">
               <Banner tone="error" title="Export failed" onDismiss={() => setExportError(undefined)}>{exportError}</Banner>
@@ -198,7 +297,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
               </Banner>
             </div>
           )}
-          {onData ? <DataView project={project} onStatus={setDataStatus} onChange={onProjectChange} focusOnMount={handoff} /> : (
+          {onData ? <DataView project={project} onStatus={setDataStatus} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
             <>
               <div id={PAGE_STAGE_ID} className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
                 {page
@@ -212,7 +311,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
                 ? (
                   <div className="odx-empty">
                     <h2 className="odx-empty__title">No report yet</h2>
-                    <p className="odx-empty__text">Your data is loaded. Building reports from it arrives in the next update; for now, explore it in the Data view.</p>
+                    <p className="odx-empty__text">Your data is loaded. Explore its tables and columns in the Data view.</p>
                     <Button variant="primary" onClick={goToData}>Go to Data view</Button>
                   </div>
                 )
@@ -229,9 +328,10 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         )}
       </div>
       <StatusBar
-        left={onData ? (dataStatus ?? '') : page ? `Page ${current + 1} of ${pages.length}` : 'No pages'}
+        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : page ? `Page ${current + 1} of ${pages.length}` : 'No pages'}
         right={onData ? undefined : visualTitle}
       />
+      {imp.dialog}
       <Dialog
         open={exporting === 'pdf'} title="Exporting PDF" onClose={noop} dismissible={false}
         actions={<Button onClick={() => abort.current?.abort()}>Cancel</Button>}
