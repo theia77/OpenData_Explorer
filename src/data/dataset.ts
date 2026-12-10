@@ -1,5 +1,6 @@
 import type { Engine, Row } from '../engine/engine';
 import { sqlIdent, sqlString } from '../engine/engine';
+import { registerEngineFile } from '../engine/sandbox';
 import { MODEL_TYPE_MAP } from '../m/toSql';
 import type { Measure, Model, Table } from '../model/types';
 import type { Literal, Report } from '../report/types';
@@ -7,6 +8,7 @@ import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
 import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { toUtf8 } from './text';
+import { normaliseQueryTable } from './queryTypes';
 
 export interface ColumnProblem { column: string; reason: string }
 export interface ImportedTable {
@@ -195,8 +197,7 @@ async function importCsvNow(ds: Dataset, fileName: string, bytes: Uint8Array): P
   const base = fileName.replace(/\.[^.]*$/, '') || fileName;
   const name = uniqueTableName(ds, base);
   try {
-    const file = `import_${n}_${fileName.replace(/[\\/]/g, '_')}`;
-    await ds.engine.registerFile(file, toUtf8(bytes));
+    const file = await registerEngineFile(ds.engine, `import_${n}_${fileName.replace(/[\\/]/g, '_')}`, toUtf8(bytes));
     await ds.engine.exec(
       `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS})`,
     );
@@ -242,9 +243,8 @@ async function importRowsNow(
       const defs = columns.map((c) => `${sqlIdent(c.name)} ${MODEL_TYPE_MAP[c.type]}`).join(', ');
       await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} (${defs})`);
     } else {
-      const file = `import_${n}_rows.csv`;
       const text = [columns.map((c) => csvCell(c.name)).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))].join('\r\n') + '\r\n';
-      await ds.engine.registerFile(file, new TextEncoder().encode(text));
+      const file = await registerEngineFile(ds.engine, `import_${n}_rows.csv`, new TextEncoder().encode(text));
       const types = columns.map((c) => `${sqlString(c.name)}: ${sqlString(MODEL_TYPE_MAP[c.type])}`).join(', ');
       await ds.engine.exec(
         `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, columns={${types}}, header=true, allow_quoted_nulls=false, delim=',', quote='"', escape='"')`,
@@ -255,6 +255,53 @@ async function importRowsNow(
     await dropQuietly(ds.engine, rawTable, name);
     return fail(e);
   }
+}
+
+export type TableResult = { ok: true; table: ImportedTable } | { ok: false; reason: string };
+
+/** Why `name` can't name a new table of the dataset, or undefined when it can. */
+export function checkNewTableName(ds: Dataset, name: string): string | undefined {
+  const n = name.trim();
+  if (n === '') return 'The table needs a name.';
+  if (n.startsWith('__')) return 'A table name can\'t start with "__": those names are kept for the app\'s own tables.';
+  if (ds.tables.some((t) => t.name.toLowerCase() === n.toLowerCase())) return `A table named ${n} already exists.`;
+  return undefined;
+}
+
+export const SNAPSHOT_NOTE =
+  'This table is a copy of the result when it was made: it does not change when the tables it was made from change.';
+
+/**
+ * Adds a table made by a SELECT over the dataset's own tables. `select` is SQL the app built (Merge, Append) or a
+ * user query already checked by src/data/sql.ts. With `columns`, the SELECT already yields those model types;
+ * without, its result is normalised like any query result (src/data/queryTypes.ts). Nothing is left behind when it
+ * fails; the failure's reason is DuckDB's message (or `describeError`'s version of it).
+ */
+export function addDerivedTable(
+  ds: Dataset,
+  name: string,
+  source: string,
+  select: string,
+  opts: { columns?: DataColumn[]; notes?: string[]; describeError?: (e: unknown) => string } = {},
+): Promise<TableResult> {
+  return serialised(ds, async (): Promise<TableResult> => {
+    const bad = checkNewTableName(ds, name);
+    if (bad) return { ok: false, reason: bad };
+    const n = nextId(ds);
+    const rawTable = `__raw_${n}`;
+    const title = name.trim();
+    try {
+      await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS ${select}`);
+      const shaped = opts.columns
+        ? { columns: opts.columns, notes: [] as string[] }
+        : await normaliseQueryTable(ds.engine, rawTable);
+      const notes = [...(opts.notes ?? []), ...shaped.notes, SNAPSHOT_NOTE];
+      return { ok: true, table: await register(ds, title, source, rawTable, shaped.columns, [], notes) };
+    } catch (e) {
+      await dropQuietly(ds.engine, rawTable, title);
+      return { ok: false, reason: opts.describeError ? opts.describeError(e) : messageOf(e) };
+    }
+  });
 }
 
 function findTable(ds: Dataset, name: string): ImportedTable {

@@ -4,6 +4,11 @@ export interface Engine {
   exec(sql: string): Promise<void>;
   query(sql: string): Promise<Row[]>;
   registerFile(name: string, bytes: Uint8Array): Promise<void>;
+  /**
+   * The path SQL must use to read a file registered as `name` (the name itself when absent). Use
+   * `registerEngineFile` (src/engine/sandbox.ts), which registers and returns this path.
+   */
+  filePath?(name: string): string;
   /** Releases the engine (its worker and database); it is not used afterwards. */
   close(): Promise<void>;
 }
