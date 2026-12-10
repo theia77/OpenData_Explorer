@@ -4,7 +4,7 @@ import { downloadBlob, exportNodePng, exportNodeSvg, EXPORT_IGNORE_ATTR, toCsv }
 import type { Page, Visual } from '../report/types';
 import { strProp } from './theme';
 import { useExportEntry } from './exportState';
-import { IconButton, Menu } from './kit';
+import { IconButton, Menu, type MenuItem } from './kit';
 
 interface Props {
   frame: RefObject<HTMLElement>;
@@ -12,6 +12,8 @@ interface Props {
   visual: Visual;
   /** Called when the menu opens or closes, so the visual's frame can stop clipping it. */
   onOpenChange: (open: boolean) => void;
+  /** Items after the export ones (editing commands on a built report). */
+  extraItems?: MenuItem[];
 }
 
 const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'visual';
@@ -30,7 +32,7 @@ function Trigger({ open, toggle, buttonRef, onOpenChange, label }: {
 }
 
 /** The visual header menu: Export PNG, Export SVG, Export data (CSV). Never part of a picture. */
-export function VisualMenu({ frame, page, visual, onOpenChange }: Props) {
+export function VisualMenu({ frame, page, visual, onOpenChange, extraItems = [] }: Props) {
   const entry = useExportEntry(visual.name);
   const [error, setError] = useState<string>();
   const [, refresh] = useState(0);
@@ -70,6 +72,7 @@ export function VisualMenu({ frame, page, visual, onOpenChange }: Props) {
               if (csv) downloadBlob(new Blob([toCsv(csv.columns, csv.rows)], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
             }),
           },
+          ...extraItems,
         ]}
       />
       {error && <div role="alert" className="odx-visualmenu__error">Export failed: {error}</div>}

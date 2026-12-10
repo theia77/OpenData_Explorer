@@ -4,8 +4,8 @@ import type { FieldRef, Report, Visual } from '../../src/report/types';
 import type { Model } from '../../src/model/types';
 import { VISUAL_ROLES } from '../../src/query/visualQuery';
 import {
-  addField, addPage, addVisual, aggregationsFor, BuilderError, BUILT_THEME, changeType, colorOf, dataLabelsOn,
-  deletePage, duplicateVisual, findVisual, moveResize, newBuiltReport, removeField, removeFieldRefs, removeVisual,
+  addField, addFilter, addPage, addVisual, aggregationsFor, BuilderError, BUILT_THEME, changeType, colorOf, dataLabelsOn,
+  deletePage, duplicateVisual, findVisual, moveResize, newBuiltReport, removeField, removeFieldRefs, removeFilter, removeVisual,
   renameColumns, renameMeasureRefs, renamePage, ROLE_SPEC, setAggregation, setColor, setDataLabels, setRoleFields,
   setSort, setTextboxText, setTitle, suggestRole, textboxText, titleState, VISUAL_TYPES, visualTypeForField,
 } from '../../src/builder/report';
@@ -439,5 +439,32 @@ describe('field references across the report', () => {
     expect(fieldsOf(z, v, 'Values')).toEqual([column('region'), sum('amount')]);
     const w = removeFieldRefs(x, (f) => f.kind === 'aggregation' && f.name === 'amount');
     expect(only(w, v).sort).toEqual([]);
+  });
+});
+
+describe('filters', () => {
+  test('addAndRemoveFiltersAtEachLevel', () => {
+    const { r, v } = withVisual('card');
+    const a = addFilter(r, { page: 'page1' }, column('region'), model);
+    expect(a.report.pages[0].filters).toEqual([{ name: 'f1', field: column('region'), condition: null }]);
+    expect(r.pages[0].filters).toEqual([]); // immutable
+    // An aggregation from a well filters on its column; names stay unique across the report.
+    const b = addFilter(a.report, { visual: v }, sum('amount'), model);
+    expect(b.name).toBe('f2');
+    expect(only(b.report, v).filters).toEqual([{ name: 'f2', field: column('amount'), condition: null }]);
+    const c = addFilter(b.report, 'report', { kind: 'column', table: 'SHOP', name: 'PRODUCT' }, model);
+    expect(c.report.filters).toEqual([{ name: 'f3', field: column('product'), condition: null }]);
+    expect(removeFilter(c.report, 'f2').pages[0].visuals[0].filters).toEqual([]);
+    expect(removeFilter(c.report, 'f3').filters).toEqual([]);
+    expect(removeFilter(c.report, 'f1').pages[0].filters).toEqual([]);
+  });
+
+  test('refusals', () => {
+    const { r } = withVisual('card');
+    expect(() => addFilter(r, { page: 'page1' }, measure('Revenue'), model)).toThrow(BuilderError);
+    expect(() => addFilter(r, { page: 'page1' }, column('nope'), model)).toThrow('There is no column nope');
+    const a = addFilter(r, { page: 'page1' }, column('region'), model);
+    expect(() => addFilter(a.report, { page: 'page1' }, column('region'), model)).toThrow('already filters on region');
+    expect(() => removeFilter(r, 'f9')).toThrow(BuilderError);
   });
 });

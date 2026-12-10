@@ -90,6 +90,21 @@
   --odx-h-md: 32px;
 
   --odx-ease: cubic-bezier(.2, 0, 0, 1);
+
+  /*
+   * Editing chrome drawn on a report canvas. The canvas keeps the report's own (light) theme in both app themes, so
+   * these do not change in dark mode.
+   */
+  --odx-canvas-select: #4F46E5;
+  --odx-canvas-select-soft: rgba(79, 70, 229, .08);
+  --odx-canvas-hover: #A5A9F6;
+  --odx-canvas-handle: #FFFFFF;
+  --odx-canvas-ghost: #B4BAC4;
+  --odx-canvas-ghost-text: #5F6773;
+  --odx-canvas-ghost-bg: #FAFBFC;
+  --odx-canvas-text: #1F2328;
+  --odx-canvas-line: #E1E4E8;
+  --odx-canvas-lift: 0 12px 28px rgba(16, 24, 40, .08);
 }
 
 :root[data-theme="dark"] {
