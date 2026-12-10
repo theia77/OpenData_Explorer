@@ -1,5 +1,24 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
-import { ChartColumnBig, ChevronDown, Download, FilePlus2, FileText, House, Image, Table2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
+import {
+  ChartColumnBig, ChevronDown, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
+  Database, Filter, Table2, Trash2, Type, Undo2,
+} from 'lucide-react';
+import {
+  addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
+  isBuilderType, moveResize, removeField, removeFilter, removeVisual, renamePage, suggestRole, titleState, VISUAL_TYPES,
+  visualTypeForField, type BuilderVisualType, type Rect,
+} from '../builder/report';
+import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
+import type { Measure } from '../model/types';
+import type { FieldRef, Report, Visual } from '../report/types';
+import { EmptyCanvas, showsGhost, Toast, VisualGhost } from './builder/canvasParts';
+import { DataPane, type FilterTarget } from './builder/DataPane';
+import type { FieldDrag } from './builder/fieldDrag';
+import { VISUAL_ICONS } from './builder/icons';
+import { MeasureDialog } from './builder/MeasureDialog';
+import { useReportEditor } from './builder/useReportEditor';
+import { VisualizationsPane } from './builder/VisualizationsPane';
+import type { CanvasEditing } from './Canvas';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
 import { exportNodePng, exportReportPdf } from '../export/export';
@@ -31,13 +50,32 @@ interface Props {
   onProjectChange?: (next: LoadedProject) => void;
 }
 
-const NO_PAGES: Page[] = [];
-
 /** Add data always extends the open dataset, so the engine factory is never used. */
 const noEngine = () => Promise.reject(new Error('There is no dataset to add to.'));
 const THEMES: { mode: ThemeMode; label: string }[] = [
   { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'System' },
 ];
+
+const typeLabel = (t: string) => VISUAL_TYPES.find((x) => x.type === t)?.label ?? t;
+const sameField = (a: FieldRef, b: FieldRef) => a.table.toLowerCase() === b.table.toLowerCase()
+  && a.name.toLowerCase() === b.name.toLowerCase() && (a.kind === 'measure') === (b.kind === 'measure');
+
+/** The report without any use of the field in the visual (unchecking it in the Data pane). */
+function withoutField(r: Report, visual: Visual, f: FieldRef): Report {
+  let out = r;
+  for (const [role, ps] of Object.entries(visual.roles)) {
+    for (let i = ps.length - 1; i >= 0; i--) if (sameField(ps[i].field, f)) out = removeField(out, visual.name, role, i);
+  }
+  return out;
+}
+
+/** Whether a key press belongs to a text field (so app shortcuts leave it alone). */
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA'
+  || t.tagName === 'SELECT' || (t instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'range', 'color'].includes(t.type)));
+
+/** Below this width the Filters pane of a built report starts collapsed, leaving room for the canvas. */
+const roomForFilters = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+  || !window.matchMedia('(max-width: 1599px)').matches;
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const fileSafe = (s: string) => s.replace(/[\/:*?"<>|]+/g, '_').trim() || 'report';
@@ -63,7 +101,10 @@ function ExportStage({ project, page, state, grouping, tracker, onReady }: {
   }, [tracker, page, onReady]);
   return (
     <div aria-hidden="true" className="odx-export-stage" style={{ width: page.width, height: page.height }}>
-      <Canvas project={project} page={page} state={state} dispatch={noop} grouping={grouping} tracker={tracker} canvasRef={canvas} />
+      <Canvas
+        project={project} page={page} state={state} dispatch={noop} grouping={grouping} tracker={tracker} canvasRef={canvas}
+        renderEmpty={project.dataset ? (v) => (showsGhost(v, false) ? <VisualGhost visual={v} editing={false} /> : undefined) : undefined}
+      />
     </div>
   );
 }
@@ -80,14 +121,13 @@ const VIEWS = [
  * the Filters pane, and the status bar.
  */
 export function ReportView({ project, grouping, onHome, onProjectChange }: Props) {
-  const [view, setView] = useState<'report' | 'data'>(project.dataset ? 'data' : 'report');
+  const [view, setView] = useState<'report' | 'data'>('report');
   const [dataStatus, setDataStatus] = useState<string>();
   const [handoff, setHandoff] = useState(false);
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [state, dispatch] = useReducer(reduceInteraction, project.report, emptyInteractionState);
-  // An imported dataset's built report with no visuals yet shows the "No report yet" state, not an empty canvas.
-  const pages = project.dataset && project.report.pages.every((p) => p.visuals.length === 0) ? NO_PAGES : project.report.pages;
+  const pages = project.report.pages;
   const liveCanvas = useRef<HTMLDivElement>(null);
   const stageTracker = useMemo(createExportTracker, []);
   const [stagePage, setStagePage] = useState<Page>();
@@ -108,7 +148,9 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [stageState, setStageState] = useState<InteractionState>();
   const abort = useRef<AbortController>();
   const [exportError, setExportError] = useState<string>();
-  const [filtersOpen, setFiltersOpen] = useState(() => !isNarrow());
+  const [filtersOpen, setFiltersOpen] = useState(() => !isNarrow() && (!project.dataset || roomForFilters()));
+  const [vizOpen, setVizOpen] = useState(() => !isNarrow());
+  const [dataOpen, setDataOpen] = useState(() => !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
   const [themeMode, setThemeMode] = useThemeMode();
   const ds = project.dataset;
@@ -136,15 +178,15 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     }
     onHome();
   };
-  const page = pages[current];
+  const pageIndex = Math.max(0, Math.min(current, pages.length - 1));
+  const page = pages[pageIndex];
   const onData = view === 'data';
   // "Go to Data view" unmounts the button that had focus; the Data view takes it (`handoff`) when it mounts.
   const selectView = (id: string) => { setHandoff(false); setReveal(undefined); setView(id === 'data' ? 'data' : 'report'); };
-  const goToData = () => { setHandoff(true); setReveal(undefined); setView('data'); };
-  const selectPage = (i: number) => {
+  const selectPage = (i: number, list: Page[] = pages) => {
     setCurrent(i);
     setSelected(undefined);
-    dispatch({ type: 'page', name: pages[i].name });
+    if (list[i]) dispatch({ type: 'page', name: list[i].name });
   };
 
   const onStageReady = useRef((el: HTMLElement) => stageResolve.current?.(el)).current;
@@ -182,6 +224,202 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const visualTitle = visual && strProp(visual.vcObjects, 'title', 'text');
   const outspace = outspaceColor(project.report.theme);
   const busy = exporting !== undefined;
+
+  // ------------------------------------------------------------------------------------------------------------
+  // The report builder (imported datasets)
+  const editor = useReportEditor(project, onProjectChange, state, dispatch);
+  const { run, edit } = editor;
+  const model = project.model;
+  const editable = ds !== undefined && !onData && page !== undefined;
+  const [notice, setNotice] = useState<{ tone: 'error' | 'success'; message: string }>();
+  const say = useCallback((tone: 'error' | 'success', message: string) => { editor.clearError(); setNotice({ tone, message }); }, [editor]);
+  const dismissNotice = useCallback(() => { setNotice(undefined); editor.clearError(); }, [editor]);
+  const toast = editor.error !== undefined ? { tone: 'error' as const, message: editor.error } : notice;
+  useEffect(() => { if (editor.error !== undefined) setNotice(undefined); }, [editor.error]);
+  /** A visual to focus once it is on the canvas (after adding or duplicating it). */
+  const focusNext = useRef<string>();
+  useEffect(() => {
+    const name = focusNext.current;
+    if (!name) return;
+    focusNext.current = undefined;
+    Array.from(document.querySelectorAll<HTMLElement>('.odx-shell__stage [data-visual]')).find((el) => el.dataset.visual === name)?.focus();
+  });
+
+  const selectVisual = (name: string | undefined, focus = false) => {
+    setSelected(name);
+    if (name && focus) focusNext.current = name;
+  };
+  /** Adds an empty visual of the type (at a point, if given) and selects it. */
+  const addOfType = (type: BuilderVisualType, at?: Partial<Rect>) => {
+    if (!page) return undefined;
+    const name = run((r) => {
+      const out = addVisual(r, page.name, type, at);
+      return { report: out.report, value: out.visual };
+    });
+    if (name) selectVisual(name, true);
+    return name;
+  };
+  const builderVisual = visual && isBuilderType(visual.type) ? visual : undefined;
+  const pickType = (type: BuilderVisualType) => {
+    if (builderVisual) edit((r) => changeType(r, builderVisual.name, type));
+    else addOfType(type);
+  };
+  /** Adds a field to a visual's sensible well, or says why it can't go there. */
+  const addToVisual = (r: Report, v: string, f: FieldRef): Report => {
+    const target = findVisual(r, v)?.visual;
+    if (!target) return r;
+    const role = suggestRole(target, f, model);
+    if (!role) throw new BuilderError(`A ${typeLabel(target.type).toLowerCase()} has no well that takes ${f.name}`);
+    return addField(r, v, role, f, model);
+  };
+  /** A new visual for the field (a column chart for numbers, else a table), at a point if given. */
+  const newVisualWith = (f: FieldRef, at?: { x: number; y: number }) => {
+    if (!page) return;
+    const type = visualTypeForField(model, f);
+    const size = DEFAULT_SIZE[type];
+    const name = run((r) => {
+      const out = addVisual(r, page.name, type, at ? { x: at.x - size.width / 2, y: at.y - size.height / 2 } : undefined);
+      return { report: addToVisual(out.report, out.visual, f), value: out.visual };
+    });
+    if (name) selectVisual(name);
+  };
+  const toggleField = (f: FieldRef, checked: boolean) => {
+    if (!checked) {
+      if (builderVisual) edit((r) => withoutField(r, builderVisual, f));
+      return;
+    }
+    if (builderVisual) edit((r) => addToVisual(r, builderVisual.name, f));
+    else newVisualWith(f);
+  };
+  const addToRole = (f: FieldRef, role: string) => {
+    if (builderVisual) edit((r) => addField(r, builderVisual.name, role, f, model));
+  };
+  const dropOnWell = (drag: FieldDrag, role: string) => {
+    if (!builderVisual) return;
+    const v = builderVisual.name;
+    const from = drag.from;
+    if (from && from.visual === v) {
+      if (from.role === role) return;
+      edit((r) => addField(removeField(r, v, from.role, from.index), v, role, drag.field, model));
+    } else edit((r) => addField(r, v, role, drag.field, model));
+  };
+  const addFilterOn = (f: FieldRef, target: FilterTarget) => {
+    if (!page) return;
+    const scope = target === 'report' ? 'report' as const : target === 'page' ? { page: page.name } : builderVisual ? { visual: builderVisual.name } : undefined;
+    if (!scope) return;
+    if (run((r) => {
+      const out = addFilter(r, scope, f, model);
+      return { report: out.report, value: true };
+    })) setFiltersOpen(true);
+  };
+  const describe = (v: Visual) => {
+    const title = titleState(v).text || autoTitle(v);
+    return title ? `${typeLabel(v.type)}: ${title}` : typeLabel(v.type);
+  };
+  const removeVisualNamed = (name: string) => {
+    if (edit((r) => removeVisual(r, name))) {
+      setSelected(undefined);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.odx-shell__stage .canvas-outer')?.focus());
+    }
+  };
+  const duplicateVisualNamed = (name: string) => {
+    const copy = run((r) => {
+      const out = duplicateVisual(r, name);
+      return { report: out.report, value: out.visual };
+    });
+    if (copy) selectVisual(copy, true);
+  };
+  const canvasEditing: CanvasEditing | undefined = editable ? {
+    onRect: (name, rect) => edit((r) => moveResize(r, name, rect)),
+    onRemove: removeVisualNamed,
+    onDuplicate: duplicateVisualNamed,
+    onDropField: (drag, target) => {
+      if ('visual' in target) {
+        if (drag.from?.visual === target.visual) return;
+        selectVisual(target.visual);
+        edit((r) => addToVisual(r, target.visual, drag.field));
+      } else newVisualWith(drag.field, target.at);
+    },
+    describe,
+    menuItems: (v) => [
+      { label: 'Duplicate', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => duplicateVisualNamed(v.name), divider: true },
+      { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
+    ],
+  } : undefined;
+  const renderEmpty = ds ? (v: Visual) => (showsGhost(v, editable) ? <VisualGhost visual={v} editing={editable} /> : undefined) : undefined;
+
+  // Pages
+  const addNewPage = () => {
+    if (!ds) return;
+    const name = run((r) => {
+      const out = addPage(r);
+      return { report: out.report, value: out.page };
+    });
+    const list = ds.report.pages;
+    const i = list.findIndex((p) => p.name === name);
+    if (i >= 0) selectPage(i, list);
+  };
+  const pageEditing = editable ? {
+    onAdd: addNewPage,
+    onRename: (i: number, name: string) => edit((r) => renamePage(r, pages[i].name, name)),
+    onDelete: async (i: number) => {
+      const p = pages[i];
+      if (!p || pages.length < 2) return;
+      if (p.visuals.length > 0) {
+        const n = p.visuals.length;
+        const ok = await confirmDialog(
+          `${p.displayName} and its ${n} visual${n === 1 ? '' : 's'} will be deleted. You can undo this with Ctrl+Z.`,
+          { title: 'Delete this page?', confirmLabel: 'Delete', danger: true },
+        );
+        if (!ok) return;
+      }
+      if (edit((r) => deletePage(r, p.name))) selectPage(Math.min(i, ds!.report.pages.length - 1), ds!.report.pages);
+    },
+  } : undefined;
+
+  // Measures
+  const [measureDialog, setMeasureDialog] = useState<{ measure?: Measure; table?: string }>();
+  const submitMeasure = async (m: Measure): Promise<string | undefined> => {
+    if (!ds) return 'There is no dataset';
+    const old = measureDialog?.measure;
+    const r = old ? await updateMeasure(ds, old.table, old.name, m) : await addMeasure(ds, m);
+    if (!r.ok) return r.reason;
+    onProjectChange?.(datasetProject(ds, project.project.name));
+    setMeasureDialog(undefined);
+    say('success', old ? `Measure ${m.name.trim()} saved` : `Measure ${m.name.trim()} created. Find it in the Data pane under ${m.table}.`);
+    return undefined;
+  };
+  const deleteMeasure = async (m: Measure) => {
+    if (!ds) return;
+    const ok = await confirmDialog(`Visuals that use ${m.name} lose it. You can't undo deleting a measure.`, {
+      title: `Delete measure ${m.name}?`, confirmLabel: 'Delete', danger: true,
+    });
+    if (!ok) return;
+    const r = await removeMeasure(ds, m.table, m.name);
+    if (!r.ok) { say('error', r.reason); return; }
+    onProjectChange?.(datasetProject(ds, project.project.name));
+    say('success', `Measure ${m.name} deleted`);
+  };
+  const newMeasure = (table?: string) => setMeasureDialog({ table: table ?? (builderVisual && Object.values(builderVisual.roles).flat()[0]?.field.table) });
+
+  // Undo and redo from the keyboard, anywhere but in a text field or a dialog.
+  // Escape anywhere outside a text field, menu or dialog lets go of the selected visual.
+  const undoRedo = useRef({ undo: editor.undo, redo: editor.redo, on: false, deselect: () => {} });
+  undoRedo.current = { undo: editor.undo, redo: editor.redo, on: ds !== undefined && !onData, deselect: () => setSelected(undefined) };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const u = undoRedo.current;
+      if (!u.on || typing(e.target) || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      if (e.key === 'Escape' && !e.defaultPrevented) { u.deselect(); return; }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); u.undo(); }
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); u.redo(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
   const exportItems: MenuItem[] = [
     { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
     { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
@@ -205,6 +443,22 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       )}
     />
   );
+  /** Insert from the ribbon: works from the Data view too, which then gives way to the report. */
+  const insert = (type: BuilderVisualType) => { setView('report'); addOfType(type); };
+  const icon = (type: BuilderVisualType, size: number) => {
+    const Icon = VISUAL_ICONS[type];
+    return <Icon size={size} aria-hidden="true" />;
+  };
+  const visualCommand = (type: BuilderVisualType, size: 'large' | 'small') => ({
+    id: `insert-${type}`, label: typeLabel(type), size, icon: icon(type, size === 'large' ? 20 : 16),
+    title: `Add a ${typeLabel(type).toLowerCase()} to the page`, onSelect: () => insert(type),
+  });
+  const newVisualMenu: MenuItem[] = VISUAL_TYPES.filter((t) => t.type !== 'textbox')
+    .map(({ type, label }) => ({ label, icon: icon(type, 16), onSelect: () => insert(type) }));
+  const measureCommand = {
+    id: 'new-measure', label: 'New measure', icon: <SquareFunction size={20} aria-hidden="true" />,
+    title: 'Write a DAX formula that computes a value, such as a total or a ratio', onSelect: () => newMeasure(),
+  };
   const ribbon: RibbonTab[] = [
     {
       id: 'home', label: 'Home', groups: [
@@ -214,6 +468,19 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
             title: 'Add tables from Excel or CSV files', busy: imp.status !== '', busyLabel: 'Adding data',
             onSelect: () => addPicker.current?.click(),
           }],
+        },
+        {
+          id: 'insert', label: 'Insert', commands: [
+            { id: 'new-visual', label: 'New visual', icon: <LayoutGrid size={20} aria-hidden="true" />, title: 'Add a visual to the page', menu: newVisualMenu },
+            { id: 'text-box', label: 'Text box', icon: <Type size={20} aria-hidden="true" />, title: 'Add a text box to the page', onSelect: () => insert('textbox') },
+          ],
+        },
+        { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
+        {
+          id: 'edit', label: 'Edit', commands: [
+            { id: 'undo', label: 'Undo', size: 'small', icon: <Undo2 size={16} aria-hidden="true" />, title: 'Undo (Ctrl+Z)', disabled: !editor.canUndo || onData, onSelect: editor.undo },
+            { id: 'redo', label: 'Redo', size: 'small', icon: <Redo2 size={16} aria-hidden="true" />, title: 'Redo (Ctrl+Y)', disabled: !editor.canRedo || onData, onSelect: editor.redo },
+          ],
         },
         {
           id: 'export', label: 'Export', commands: [{
@@ -229,9 +496,26 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         },
       ],
     },
-    // Insert and Modeling are filled by the report builder; a tab with no commands is not shown.
-    { id: 'insert', label: 'Insert', groups: [] },
-    { id: 'modeling', label: 'Modeling', groups: [] },
+    {
+      id: 'insert', label: 'Insert', groups: [
+        {
+          id: 'charts', label: 'Charts', commands: [
+            visualCommand('clusteredColumnChart', 'large'), visualCommand('clusteredBarChart', 'large'), visualCommand('lineChart', 'large'),
+            visualCommand('areaChart', 'small'), visualCommand('pieChart', 'small'), visualCommand('donutChart', 'small'),
+            visualCommand('scatterChart', 'small'),
+          ],
+        },
+        { id: 'figures', label: 'Data', commands: [visualCommand('card', 'large'), visualCommand('tableEx', 'large'), visualCommand('slicer', 'large')] },
+        { id: 'elements', label: 'Elements', commands: [visualCommand('textbox', 'large')] },
+        {
+          id: 'pages', label: 'Pages', commands: [{
+            id: 'new-page', label: 'New page', icon: <Plus size={20} aria-hidden="true" />, title: 'Add a page to the report',
+            onSelect: () => { setView('report'); addNewPage(); },
+          }],
+        },
+      ],
+    },
+    { id: 'modeling', label: 'Modeling', groups: [{ id: 'calculations', label: 'Calculations', commands: [measureCommand] }] },
     {
       id: 'view', label: 'View', groups: [{
         id: 'theme', label: 'Theme', commands: THEMES.map(({ mode, label }) => {
@@ -242,6 +526,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
             pressed: themeMode === mode, onSelect: () => setThemeMode(mode),
           };
         }),
+      }, {
+        id: 'panes', label: 'Panes', commands: [
+          { id: 'pane-filters', label: 'Filters', size: 'small' as const, icon: <Filter size={16} aria-hidden="true" />, pressed: filtersOpen, onSelect: () => setFiltersOpen((o) => !o), disabled: onData },
+          { id: 'pane-viz', label: 'Visualizations', size: 'small' as const, icon: <LayoutGrid size={16} aria-hidden="true" />, pressed: vizOpen, onSelect: () => setVizOpen((o) => !o), disabled: onData },
+          { id: 'pane-data', label: 'Data', size: 'small' as const, icon: <Database size={16} aria-hidden="true" />, pressed: dataOpen, onSelect: () => setDataOpen((o) => !o), disabled: onData },
+        ],
       }],
     },
   ];
@@ -302,39 +592,66 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
           )}
           {onData ? <DataView project={project} onStatus={setDataStatus} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
             <>
-              <div id={PAGE_STAGE_ID} className="odx-shell__stage" role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(current) : undefined}>
+              <div
+                id={PAGE_STAGE_ID} className={ds ? 'odx-shell__stage odx-shell__stage--build' : 'odx-shell__stage'}
+                role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(pageIndex) : undefined}
+              >
                 {page
                   ? (
                     <Canvas
                       key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
-                      selected={selected} onSelect={setSelected} menus canvasRef={liveCanvas}
+                      selected={selected} onSelect={(n) => selectVisual(n)} menus canvasRef={liveCanvas}
+                      editing={canvasEditing} renderEmpty={renderEmpty}
                     />
                   )
-                  : pages.length === 0 && project.dataset
-                ? (
-                  <div className="odx-empty">
-                    <h2 className="odx-empty__title">No report yet</h2>
-                    <p className="odx-empty__text">Your data is loaded. Explore its tables and columns in the Data view.</p>
-                    <Button variant="primary" onClick={goToData}>Go to Data view</Button>
-                  </div>
-                )
-                : <p className="odx-shell__empty">This report has no pages.</p>}
+                  : <p className="odx-shell__empty">This report has no pages.</p>}
+                {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} />}
+                {toast && <Toast tone={toast.tone} message={toast.message} onDismiss={dismissNotice} />}
               </div>
-              {pages.length > 0 && <PageTabs pages={pages} current={current} onSelect={selectPage} />}
+              {pages.length > 0 && <PageTabs pages={pages} current={pageIndex} onSelect={selectPage} editing={pageEditing} />}
             </>
           )}
         </main>
         {page && !onData && (
-          <SidePane title="Filters" open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)}>
-            <FilterPane project={project} page={page} visual={visual} state={state} dispatch={dispatch} grouping={grouping} />
+          <SidePane title="Filters" open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)} className={ds ? 'odx-sidepane--build' : undefined}>
+            <FilterPane
+              project={project} page={page} visual={visual} state={state} dispatch={dispatch} grouping={grouping}
+              editing={editable ? {
+                onRemove: (name) => { dispatch({ type: 'filter', name, condition: null }); edit((r) => removeFilter(r, name)); },
+                onDrop: (drag, scope) => addFilterOn(drag.field, scope),
+              } : undefined}
+            />
+          </SidePane>
+        )}
+        {editable && (
+          <SidePane title="Visualizations" open={vizOpen} onToggle={() => setVizOpen((o) => !o)} className="odx-sidepane--build">
+            <VisualizationsPane
+              model={model} visual={visual} themeColors={project.report.theme.dataColors}
+              onPickType={pickType} edit={edit} onDropOnWell={dropOnWell}
+            />
+          </SidePane>
+        )}
+        {editable && (
+          <SidePane title="Data" open={dataOpen} onToggle={() => setDataOpen((o) => !o)} className="odx-sidepane--build">
+            <DataPane
+              model={model} visual={visual} onToggle={toggleField} onAddToRole={addToRole} onAddFilter={addFilterOn}
+              onNewMeasure={(t) => newMeasure(t)} onEditMeasure={(m) => setMeasureDialog({ measure: m })}
+              onDeleteMeasure={(m) => void deleteMeasure(m)}
+            />
           </SidePane>
         )}
       </div>
       <StatusBar
-        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : page ? `Page ${current + 1} of ${pages.length}` : 'No pages'}
-        right={onData ? undefined : visualTitle}
+        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
+        right={onData ? undefined : ds ? (visual ? `${describe(visual)} \u00b7 ${visual.width} \u00d7 ${visual.height} at ${visual.x}, ${visual.y}` : undefined) : visualTitle}
       />
       {imp.dialog}
+      {ds && (
+        <MeasureDialog
+          open={measureDialog !== undefined} model={model} measure={measureDialog?.measure} table={measureDialog?.table}
+          onSubmit={submitMeasure} onClose={() => setMeasureDialog(undefined)}
+        />
+      )}
       <Dialog
         open={exporting === 'pdf'} title="Exporting PDF" onClose={noop} dismissible={false}
         actions={<Button onClick={() => abort.current?.abort()}>Cancel</Button>}

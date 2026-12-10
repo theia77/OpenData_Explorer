@@ -1,14 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Check } from 'lucide-react';
 
-export type MenuItem = { label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean };
+/**
+ * A menu command. `checked` makes it one of a set of choices (a menuitemradio with a tick when chosen); `divider`
+ * draws a line above it.
+ */
+export type MenuItem = { label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean; checked?: boolean; divider?: boolean };
 export type MenuProps = {
   trigger: (p: { open: boolean; toggle: () => void; ref: Ref<HTMLButtonElement> }) => ReactNode;
   items: MenuItem[];
   align?: 'start' | 'end';
+  /**
+   * Fixed: the list is placed against the window (above the trigger when there is no room below), so a scrolling
+   * pane doesn't clip it. Not for menus inside a transformed element such as the report canvas.
+   */
+  fixed?: boolean;
 };
 
-export function Menu({ trigger, items, align = 'start' }: MenuProps) {
+export function Menu({ trigger, items, align = 'start', fixed = false }: MenuProps) {
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<React.CSSProperties>();
+  const listRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -18,10 +30,30 @@ export function Menu({ trigger, items, align = 'start' }: MenuProps) {
     if (returnFocus) triggerRef.current?.focus();
   }, []);
 
+  // A fixed list goes under the trigger, or above it when it would run off the bottom of the window.
+  useLayoutEffect(() => {
+    if (!open || !fixed) { setPlace(undefined); return; }
+    const t = triggerRef.current?.getBoundingClientRect();
+    const h = listRef.current?.offsetHeight ?? 0;
+    const w = listRef.current?.offsetWidth ?? 0;
+    if (!t) return;
+    const below = t.bottom + 4 + h <= window.innerHeight || t.top - 4 - h < 0;
+    const left = align === 'end' ? Math.max(4, t.right - w) : Math.min(t.left, window.innerWidth - w - 4);
+    setPlace({ position: 'fixed', left, top: below ? t.bottom + 4 : t.top - 4 - h, right: 'auto', marginTop: 0 });
+  }, [open, fixed, align]);
+
+  // Focus the chosen item, else the first enabled one, once the list is in place.
+  const ready = open && (!fixed || place !== undefined);
+  useEffect(() => {
+    if (!ready) return;
+    const chosen = items.findIndex((item) => item.checked && !item.disabled);
+    const first = chosen >= 0 ? itemRefs.current[chosen] : itemRefs.current.find((el) => el && !el.disabled);
+    first?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
   useEffect(() => {
     if (!open) return;
-    const first = itemRefs.current.find((el) => el && !el.disabled);
-    first?.focus();
     const onDown = (e: MouseEvent) => {
       if (rootRef.current?.contains(e.target as Node)) return;
       setOpen(false);
@@ -32,8 +64,18 @@ export function Menu({ trigger, items, align = 'start' }: MenuProps) {
       }, 0);
     };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
+    // A fixed list would be left behind by scrolling: close it instead.
+    const onScroll = (e: Event) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
+    if (fixed) {
+      window.addEventListener('scroll', onScroll, true);
+      window.addEventListener('resize', onScroll);
+    }
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [open, fixed]);
 
   const move = (from: number, step: 1 | -1) => {
     const n = items.length;
@@ -63,19 +105,25 @@ export function Menu({ trigger, items, align = 'start' }: MenuProps) {
     <div className="odx-menu" ref={rootRef}>
       {trigger({ open, toggle: () => setOpen((o) => !o), ref: triggerRef })}
       {open && (
-        <div className={`odx-menu__list odx-menu__list--${align}`} role="menu">
+        <div
+          ref={listRef} className={`odx-menu__list odx-menu__list--${align}`} role="menu"
+          style={fixed ? (place ?? { position: 'fixed', visibility: 'hidden' }) : undefined}
+        >
           {items.map((item, i) => (
             <button
               key={item.label}
               ref={(el) => { itemRefs.current[i] = el; }}
               type="button"
-              role="menuitem"
-              className="odx-menu__item"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
+              className={item.divider ? 'odx-menu__item odx-menu__item--divider' : 'odx-menu__item'}
               disabled={item.disabled}
               onClick={() => select(item)}
               onKeyDown={(e) => onKeyDown(e, i)}
             >
-              {item.icon}
+              {item.checked !== undefined
+                ? <Check size={16} aria-hidden="true" className="odx-menu__check" style={{ visibility: item.checked ? 'visible' : 'hidden' }} />
+                : item.icon}
               {item.label}
             </button>
           ))}

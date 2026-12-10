@@ -87,6 +87,7 @@ test('statusCounts', async () => {
   const ds = await newDataset();
   await importCsv(ds, 'shop.csv', enc('id,name,price\n1,Tea,2.5\n2,Café,3\n'));
   render(<ReportView project={datasetProject(ds, 'shop')} grouping="indian" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   await waitFor(() => expect(screen.getByText('shop: 2 rows, 3 columns')).toBeTruthy());
   expect(screen.getByRole('region', { name: 'shop data' })).toBeTruthy();
 });
@@ -100,6 +101,7 @@ test('virtualPages', async () => {
   const project = { ...datasetProject(ds, 'big'), engine };
   mockHeight(280);
   render(<ReportView project={project} grouping="indian" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   const region = await screen.findByRole('region', { name: 'big data' });
   await waitFor(() => expect(screen.getByText('big: 1,000 rows, 1 column')).toBeTruthy());
   await act(async () => {
@@ -118,6 +120,7 @@ test('unsupportedTableBanner', async () => {
   const project = datasetProject(ds, 'shop');
   project.model.unsupported = [{ where: 'table shop', reason: 'Column name had values that could not be read' }];
   render(<ReportView project={project} grouping="indian" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   const banner = await screen.findAllByText('Column name had values that could not be read');
   expect(banner.length).toBeGreaterThan(0);
   expect(document.querySelector('.odx-dataview__banner .odx-banner--warning')).toBeTruthy();
@@ -128,19 +131,18 @@ test('emptyReportState', async () => {
   const ds = await newDataset();
   await importCsv(ds, 'shop.csv', enc('id\n1\n'));
   render(<ReportView project={datasetProject(ds, 'shop')} grouping="indian" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Report' }));
-  expect(screen.getByText('No report yet')).toBeTruthy();
-  expect(screen.getByText('Your data is loaded. Explore its tables and columns in the Data view.')).toBeTruthy();
-  expect(screen.queryByText(/next update|coming soon/i)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Go to Data view' }));
+  // A dataset opens in the Report view, on an empty page with guidance.
+  expect(screen.getByRole('heading', { name: 'Build your first visual' })).toBeTruthy();
+  expect(screen.queryByText(/next update|coming soon|No report yet/i)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Data' }));
   expect(screen.getByRole('navigation', { name: 'Tables' })).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'shop' }));
 });
 
 test('exportDisabledOnData', async () => {
   const ds = await newDataset();
   await importCsv(ds, 'shop.csv', enc('id\n1\n'));
   render(<ReportView project={datasetProject(ds, 'shop')} grouping="indian" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   expect(exportButton().disabled).toBe(true);
   expect(exportButton().title).toBe('Export is available in the Report view');
 });
@@ -210,13 +212,12 @@ test('gridRemeasuresWhenItsContainerResizes', async () => {
   expect(disconnect).toHaveBeenCalled();
 });
 
-test('goToDataViewFocusesTablesHeadingWhenThereAreNoTables', async () => {
+test('dataViewWithoutTables', async () => {
   const ds = await newDataset();
   render(<ReportView project={datasetProject(ds, 'empty')} grouping="indian" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Report' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Go to Data view' }));
+  expect(screen.getByText('This dataset has no tables yet.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Data' }));
   expect(screen.getByText('This project has no tables.')).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Tables' }));
 });
 
 /** A shop dataset whose first page read is held; renames through the UI keep the held engine wrapper. */
@@ -251,6 +252,7 @@ async function heldPageShop() {
     return <ReportView project={p} grouping="indian" onProjectChange={(n) => setP({ ...n, engine })} />;
   }
   render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   await screen.findByRole('region', { name: 'shop data' });
   await waitFor(() => expect(first).toBe(false));
   const rename = () => {

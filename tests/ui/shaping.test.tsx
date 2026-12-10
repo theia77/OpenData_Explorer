@@ -44,6 +44,7 @@ async function shop() {
   const ds = createDataset(e);
   await importCsv(ds, 'shop.csv', enc('id,name,price\n1,Tea,2.5\n2,Café,3\n'));
   render(<Harness initial={datasetProject(ds, 'shop')} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   await screen.findByRole('region', { name: 'shop data' });
   return ds;
 }
@@ -252,5 +253,6 @@ test('textLoadedColumnsAreExplained', async () => {
   const ds = createDataset(e);
   await importCsv(ds, 'ids.csv', enc('id\n12345678901234567890\n2\n'));
   render(<Harness initial={datasetProject(ds, 'ids')} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   expect(await screen.findByText('id loaded as Text: some values have more digits than a number column can hold.')).toBeTruthy();
 });

@@ -183,13 +183,13 @@ test('ribbonOnlyForImportedDatasets', () => {
   cleanup();
   render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
   const ribbon = screen.getByRole('tablist', { name: 'Ribbon' });
-  expect(within(ribbon).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Home', 'View']);
-  const panel = screen.getByRole('tabpanel');
+  expect(within(ribbon).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Home', 'Insert', 'Modeling', 'View']);
+  const panel = screen.getByRole('tabpanel', { name: 'Home' });
   expect(within(panel).getByRole('button', { name: 'Add data' })).toBeTruthy();
   expect(within(panel).getByRole('button', { name: 'Export' })).toBeTruthy();
   expect(within(panel).getByRole('button', { name: 'Start page' })).toBeTruthy();
   fireEvent.click(within(ribbon).getByRole('tab', { name: 'View' }));
-  const theme = within(screen.getByRole('tabpanel')).getByRole('group', { name: 'Theme' });
+  const theme = within(screen.getByRole('tabpanel', { name: 'View' })).getByRole('group', { name: 'Theme' });
   expect(within(theme).getAllByRole('button').map((b) => b.textContent)).toEqual(['Light', 'Dark', 'System']);
   fireEvent.click(within(theme).getByRole('button', { name: 'Dark' }));
   expect(document.documentElement.dataset.theme).toBe('dark');

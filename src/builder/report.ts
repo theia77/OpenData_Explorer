@@ -559,6 +559,46 @@ export function textboxText(v: Visual): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Filters
+
+/** Where a filter applies: the whole report, one page, or one visual. */
+export type FilterScope = 'report' | { page: string } | { visual: string };
+
+const allFilters = (r: Report): FilterDef[] =>
+  [...r.filters, ...r.pages.flatMap((p) => [...p.filters, ...p.visuals.flatMap((v) => v.filters)])];
+
+/**
+ * Adds a basic filter (no condition yet: all values) on a column at the scope; an aggregation filters on its column.
+ * A measure, an unknown column or a second filter on the same column at the same scope is refused.
+ */
+export function addFilter(r: Report, scope: FilterScope, field: FieldRef, model: Model): { report: Report; name: string } {
+  if (field.kind === 'measure') fail(`A filter here takes a column: ${field.name} is a measure`);
+  const c = resolveField(model, { kind: 'column', table: field.table, name: field.name });
+  const name = `f${nextNumber(allFilters(r).map((f) => f.name), /^f(\d+)$/)}`;
+  const add = (fs: FilterDef[]) => {
+    if (fs.some((f) => sameFieldRef(f.field, c))) fail(`This ${scope === 'report' ? 'report' : 'page' in scope ? 'page' : 'visual'} already filters on ${c.name}`);
+    return [...fs, { name, field: c, condition: null }];
+  };
+  if (scope === 'report') return { report: { ...r, filters: add(r.filters) }, name };
+  if ('page' in scope) {
+    const p = pageOf(r, scope.page);
+    return { report: { ...r, pages: r.pages.map((x) => (x === p ? { ...x, filters: add(x.filters) } : x)) }, name };
+  }
+  return { report: mapVisual(r, scope.visual, (v) => ({ ...v, filters: add(v.filters) })), name };
+}
+
+/** Removes the filter with this name, wherever it is. */
+export function removeFilter(r: Report, name: string): Report {
+  if (!allFilters(r).some((f) => f.name === name)) fail(`There is no filter ${name}`);
+  const drop = (fs: FilterDef[]) => (fs.some((f) => f.name === name) ? fs.filter((f) => f.name !== name) : fs);
+  return {
+    ...r,
+    filters: drop(r.filters),
+    pages: r.pages.map((p) => ({ ...p, filters: drop(p.filters), visuals: p.visuals.map((v) => ({ ...v, filters: drop(v.filters) })) })),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Field references across the report (model changes)
 
 /**
