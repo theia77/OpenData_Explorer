@@ -46,6 +46,29 @@ function isString(type: ArrowTypeLike): boolean {
   return type.typeId === UTF8 || type.typeId === LARGE_UTF8;
 }
 
+/** Structural subset of an apache-arrow Table. */
+export interface ArrowTableLike {
+  schema: { fields: { name: string; type: unknown }[] };
+  numRows: number;
+  getChildAt(i: number): { get(row: number): unknown } | null;
+}
+
+/** All rows of a query result, each value converted by `columnConverter` (which refuses types it can't hold exactly). */
+export function arrowRows(table: ArrowTableLike): Row[] {
+  const fields = table.schema.fields;
+  const converters = fields.map((f) => columnConverter(f.type as ArrowTypeLike));
+  const columns = fields.map((_, c) => table.getChildAt(c)!);
+  const rows: Row[] = [];
+  for (let r = 0; r < table.numRows; r++) {
+    const row: Row = {};
+    fields.forEach((f, c) => {
+      row[f.name] = converters[c](columns[c].get(r));
+    });
+    rows.push(row);
+  }
+  return rows;
+}
+
 /** Build a converter for one column; throws for types outside the supported whitelist. */
 export function columnConverter(type: ArrowTypeLike): (v: unknown) => Value {
   const nullable =

@@ -46,16 +46,15 @@ const chooseFiles = (view: ReturnType<typeof render>, files: File[]) => {
   fireEvent.change(input, { target: { files } });
 };
 
-test('landingHasImportCard', () => {
+test('landingHasImportDropZone', () => {
   const { view } = setup();
-  expect(screen.getByText('Import Excel or CSV')).toBeTruthy();
-  expect(screen.getByText('Start from your own .xlsx or .csv files.')).toBeTruthy();
+  expect(screen.getByText('Drop a CSV or Excel file here')).toBeTruthy();
   expect(screen.getByText('Runs entirely in your browser. Your files are never uploaded.')).toBeTruthy();
   const input = view.container.querySelector('input[type=file]') as HTMLInputElement;
   expect(input.accept).toBe('.csv,.xlsx');
   expect(input.multiple).toBe(true);
   const click = vi.spyOn(input, 'click');
-  fireEvent.click(screen.getByRole('button', { name: /Import Excel or CSV/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Import a CSV or Excel file/ }));
   expect(click).toHaveBeenCalled();
 });
 
@@ -124,21 +123,21 @@ test('statusShowsWhileChooserIsOpen', async () => {
   expect(screen.getByText('Reading book.xlsx…')).toBeTruthy();
 });
 
-test('cancelReturnsFocusToImportCard', async () => {
+test('cancelReturnsFocusToDropZone', async () => {
   const { view } = setup();
   chooseFiles(view, [await twoSheets()]);
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-  const card = screen.getByRole('button', { name: /Import Excel or CSV/ });
+  const card = screen.getByRole('button', { name: /Import a CSV or Excel file/ });
   await waitFor(() => expect(document.activeElement).toBe(card));
 });
 
-test('escReturnsFocusToImportCard', async () => {
+test('escReturnsFocusToDropZone', async () => {
   const { view } = setup();
   chooseFiles(view, [await twoSheets()]);
   const dialog = await screen.findByRole('dialog');
   fireEvent.keyDown(dialog, { key: 'Escape' });
-  const card = screen.getByRole('button', { name: /Import Excel or CSV/ });
+  const card = screen.getByRole('button', { name: /Import a CSV or Excel file/ });
   await waitFor(() => expect(document.activeElement).toBe(card));
 });
 

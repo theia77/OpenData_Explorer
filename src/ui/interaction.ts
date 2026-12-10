@@ -10,6 +10,8 @@ export type InteractionAction =
   | { type: 'clearHighlight' }
   /** Replaces a report, page or visual filter's condition by filter name; null clears it. */
   | { type: 'filter'; name: string; condition: Condition | null }
+  /** Forgets the condition picked for a filter that is gone or now means something else; its own condition applies. */
+  | { type: 'forgetFilter'; name: string }
   /** The current page changed; a highlight belongs to its page and is cleared. */
   | { type: 'page'; name: string };
 
@@ -81,5 +83,11 @@ export function reduceInteraction(s: InteractionState, a: InteractionAction): In
       return withoutHighlight(s);
     case 'filter':
       return { ...s, filterOverrides: new Map(s.filterOverrides).set(a.name, a.condition) };
+    case 'forgetFilter': {
+      if (!s.filterOverrides.has(a.name)) return s;
+      const filterOverrides = new Map(s.filterOverrides);
+      filterOverrides.delete(a.name);
+      return { ...s, filterOverrides };
+    }
   }
 }

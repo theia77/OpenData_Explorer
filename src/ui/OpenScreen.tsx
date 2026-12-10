@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
-import { FileChartColumn, FileInput, FileSpreadsheet, FolderOpen, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import {
+  ChartColumnBig, ChevronRight, DatabaseZap, FileChartColumn, FileInput, FileSpreadsheet, FolderOpen, LockKeyhole, Upload, Wand2,
+} from 'lucide-react';
 import { openFolderWithPicker, openPbixWithPicker, rememberedResolver } from '../app/fileAccess';
 import { formatGb, loadPbixProject, loadProject, type LoadedProject } from '../app/loadProject';
-import { loadSampleProject } from '../app/sample';
 import { findPbipProjectsDetailed, type PbipProject, type SkippedProject } from '../project/pbip';
 import type { ProjectFiles } from '../project/files';
 import type { Engine } from '../engine/engine';
 import { openPbix, PBIX_LEGACY_MESSAGE } from '../project/pbix';
 import { Banner, confirmDialog, Spinner } from './kit';
-import { AppHeader, BrandMark } from './shell/AppHeader';
+import { AppHeader } from './shell/AppHeader';
 import { LocateFileDialog } from './LocateFileDialog';
 import { useImport } from './data/ImportFlow';
 import { datasetProject } from '../data/workspace';
@@ -24,20 +25,30 @@ class LoadCancelled extends Error {}
 
 const isAbort = (e: unknown) => e instanceof LoadCancelled || (e instanceof DOMException && e.name === 'AbortError');
 
-function ActionCard({ icon, title, description, primary, disabled, onClick, buttonRef }: {
-  icon: ReactNode; title: string; description: string; primary?: boolean; disabled: boolean; onClick: () => void;
-  buttonRef?: Ref<HTMLButtonElement>;
+/** A secondary way in: an existing Power BI project. */
+function OpenOption({ icon, title, description, disabled, onClick }: {
+  icon: ReactNode; title: string; description: string; disabled: boolean; onClick: () => void;
 }) {
   return (
-    <button ref={buttonRef} type="button" className={primary ? 'odx-action odx-action--primary' : 'odx-action'} onClick={onClick} disabled={disabled}>
-      <span className="odx-action__icon" aria-hidden="true">{icon}</span>
-      <span className="odx-action__title">{title}</span>
-      <span className="odx-action__desc">{description}</span>
+    <button type="button" className="odx-option" onClick={onClick} disabled={disabled}>
+      <span className="odx-option__icon" aria-hidden="true">{icon}</span>
+      <span className="odx-option__text">
+        <span className="odx-option__title">{title}</span>
+        <span className="odx-option__desc">{description}</span>
+      </span>
+      <ChevronRight className="odx-option__chevron" size={16} aria-hidden="true" />
     </button>
   );
 }
 
-/** The landing page: try the sample report, or open a project folder or a .pbix file. */
+const FEATURES: { icon: ReactNode; title: string; text: string }[] = [
+  { icon: <FileSpreadsheet size={18} />, title: 'Import', text: 'CSV files and Excel sheets become tables, read right here in your browser.' },
+  { icon: <Wand2 size={18} />, title: 'Shape', text: 'Rename, retype and remove columns. Every change is a step you can undo.' },
+  { icon: <ChartColumnBig size={18} />, title: 'Build visuals', text: 'Cards, charts, tables and slicers on a report canvas you lay out.' },
+  { icon: <DatabaseZap size={18} />, title: 'Query with SQL', text: 'Ask questions in SQL and keep the answers as new tables.' },
+];
+
+/** The landing page: import CSV or Excel files (the main way in), or open a Power BI project folder or .pbix file. */
 export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const [projects, setProjects] = useState<PbipProject[]>([]);
@@ -49,13 +60,13 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
-  const importCard = useRef<HTMLButtonElement>(null);
+  const dropZone = useRef<HTMLButtonElement>(null);
   const [refocus, setRefocus] = useState(false);
   const busy = status !== '' || imp.status !== '';
-  // After an import that added nothing, the busy card was disabled and focus fell to <body>: put it back once enabled.
+  // After an import that added nothing, the busy drop zone was disabled and focus fell to <body>: put it back once enabled.
   useEffect(() => {
     if (refocus && !busy) {
-      importCard.current?.focus();
+      dropZone.current?.focus();
       setRefocus(false);
     }
   }, [refocus, busy]);
@@ -103,19 +114,6 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       if (busy) return;
       void importFiles(Array.from(e.dataTransfer.files));
     },
-  };
-
-  const trySample = async () => {
-    if (busy) return;
-    reset();
-    setStatus('Downloading the sample report');
-    try {
-      onLoaded(await loadSampleProject(createEngine, setStatus));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setStatus('');
-    }
   };
 
   const choose = async () => {
@@ -180,45 +178,46 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       <AppHeader title="OpenData Explorer" />
       <main className="odx-landing__main">
         <div className="odx-landing__column">
-          <section className="odx-landing__hero">
-            <BrandMark size={40} />
-            <h1 className="odx-landing__title">Explore Power BI reports in your browser</h1>
-            <p className="odx-landing__lead">
-              Open a Power BI project and see its pages, charts and numbers. Your files stay on this computer; nothing is uploaded.
-            </p>
-          </section>
+          <div className="odx-landing__top">
+            <section className="odx-landing__hero" aria-labelledby="odx-landing-title">
+              <p className="odx-landing__eyebrow"><span className="odx-landing__dot" aria-hidden="true" />Report builder for your own data</p>
+              <h1 id="odx-landing-title" className="odx-landing__title">Turn spreadsheets into interactive reports</h1>
+              <p className="odx-landing__lead">
+                Import your data, shape it, build charts and query it with SQL, all in your browser.
+              </p>
+            </section>
 
-          <div className="odx-landing__actions">
-            <ActionCard
-              primary
-              icon={<Sparkles size={20} />}
-              title="Try the sample report"
-              description="A flight delay report with sample data. Opens in seconds."
-              disabled={busy}
-              onClick={trySample}
-            />
-            <ActionCard
-              icon={<FileSpreadsheet size={20} />}
-              title="Import Excel or CSV"
-              description="Start from your own .xlsx or .csv files."
-              disabled={busy}
-              buttonRef={importCard}
-              onClick={() => picker.current?.click()}
-            />
-            <ActionCard
-              icon={<FolderOpen size={20} />}
-              title="Open a project folder"
-              description="A folder containing a .pbip project."
-              disabled={busy}
-              onClick={choose}
-            />
-            <ActionCard
-              icon={<FileInput size={20} />}
-              title="Open a .pbix file"
-              description="Shows the layout; data needs the .pbip format."
-              disabled={busy}
-              onClick={choosePbix}
-            />
+            <button
+              ref={dropZone} type="button" className={dragging ? 'odx-drop odx-drop--active' : 'odx-drop'}
+              onClick={() => picker.current?.click()} disabled={busy} aria-label="Import a CSV or Excel file"
+              aria-describedby="odx-drop-hint"
+            >
+              <span className="odx-drop__icon" aria-hidden="true"><Upload size={26} strokeWidth={2} /></span>
+              <span className="odx-drop__title">Drop a CSV or Excel file here</span>
+              <span className="odx-drop__or" aria-hidden="true">or</span>
+              <span className="odx-drop__cta" aria-hidden="true">Choose files</span>
+              <span id="odx-drop-hint" className="odx-drop__hint">.csv and .xlsx, several at once. Each file or sheet becomes a table.</span>
+            </button>
+
+            <section className="odx-landing__open" aria-labelledby="odx-open-title">
+              <h2 id="odx-open-title" className="odx-landing__label">Or open a Power BI project</h2>
+              <div className="odx-landing__options">
+                <OpenOption
+                  icon={<FolderOpen size={18} />}
+                  title="Open a project folder"
+                  description="A folder with a .pbip project. Read-only."
+                  disabled={busy}
+                  onClick={choose}
+                />
+                <OpenOption
+                  icon={<FileInput size={18} />}
+                  title="Open a .pbix file"
+                  description="Shows the report layout only."
+                  disabled={busy}
+                  onClick={choosePbix}
+                />
+              </div>
+            </section>
           </div>
 
           <input
@@ -283,14 +282,33 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
               <Banner tone="error" onDismiss={() => { setError(''); imp.clearError(); }}>{error || imp.error}</Banner>
             </div>
           )}
+
+          <section className="odx-landing__features" aria-labelledby="odx-features-title">
+            <h2 id="odx-features-title" className="odx-landing__label">What you can do</h2>
+            <ul className="odx-features" aria-labelledby="odx-features-title">
+              {FEATURES.map((f) => (
+                <li key={f.title} className="odx-feature">
+                  <span className="odx-feature__icon" aria-hidden="true">{f.icon}</span>
+                  <h3 className="odx-feature__title">{f.title}</h3>
+                  <p className="odx-feature__text">{f.text}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </main>
-      <footer className="odx-landing__footer">Runs entirely in your browser. Your files are never uploaded.</footer>
+      <footer className="odx-landing__footer">
+        <LockKeyhole size={14} aria-hidden="true" />
+        <span>Runs entirely in your browser. Your files are never uploaded.</span>
+      </footer>
       <LocateFileDialog />
       {imp.dialog}
       {dragging && (
         <div className="odx-dropzone" aria-hidden="true">
-          <div className="odx-dropzone__box">Drop .xlsx or .csv files to import</div>
+          <div className="odx-dropzone__box">
+            <Upload size={32} aria-hidden="true" />
+            <span>Drop .xlsx or .csv files to import</span>
+          </div>
         </div>
       )}
     </div>

@@ -1,20 +1,29 @@
 import type { Literal } from '../../report/types';
 import { boolProp, numProp } from '../theme';
-import { axisStyle, chartModel, EChart, highlightOnClick, SELECTED_BORDER, type ChartModel } from './BarColumn';
+import {
+  axisStyle, chartModel, EChart, highlightOnClick, LEGEND_SPACE, legendOption, SELECTED_BORDER, type ChartModel,
+} from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { useVisualData } from './useVisualData';
 
-/** Line chart; a numeric category is drawn on a continuous axis (with categoryAxis start/end as its range). */
+/** How opaque an area chart's fill is (Power BI draws it light, so overlapping series stay readable). */
+export const AREA_OPACITY = 0.35;
+
+/**
+ * Line and area charts (an area chart fills under each line; its series overlap, they are not stacked); a numeric
+ * category is drawn on a continuous axis (with categoryAxis start/end as its range).
+ */
 export function Line(props: VisualProps) {
   const data = useVisualData(props, { chart: 'filter' });
   if (data.status === 'loading') return <Spinner />;
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
   // Another visual's highlight arrives as a filter (no overlay); the source keeps all points, selected ones emphasised.
-  const m = chartModel(props, data.spec, data.result, undefined, data.selected);
+  const m = chartModel(props, data);
   if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
 
   const objs = props.visual.objects;
+  const area = props.visual.type === 'areaChart';
   const st = axisStyle(props);
   const continuous = m.categories.length > 0 && m.categories.every((c) => typeof c === 'number');
   const categoryAxis = continuous
@@ -47,11 +56,14 @@ export function Line(props: VisualProps) {
       formatter: (p: { value: Literal | Literal[] }) => s.label(Array.isArray(p.value) ? p.value[1] : p.value),
     },
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
+    ...(area ? { areaStyle: { color: s.color, opacity: AREA_OPACITY } } : {}),
   });
+  const legend = m.legend && legendOption(props, m.series.map((s) => s.name));
   const option = {
     animation: false,
-    grid: { left: 4, right: 12, top: 12, bottom: 4, containLabel: true },
+    grid: { left: 4, right: 12, top: legend ? 12 + LEGEND_SPACE : 12, bottom: 4, containLabel: true },
     tooltip: { trigger: 'axis' },
+    ...(legend ? { legend } : {}),
     xAxis: categoryAxis,
     yAxis: {
       type: 'value', show: st.showValueAxis,
@@ -60,5 +72,6 @@ export function Line(props: VisualProps) {
     },
     series: m.series.map((s) => line(s, s.values, st.showDataLabels)),
   };
-  return <EChart option={option} onClick={highlightOnClick(props, data.spec, m.categories)} />;
+  // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
+  return <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />;
 }

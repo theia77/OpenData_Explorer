@@ -95,8 +95,8 @@ describe('buildVisualQuery on the reference report', () => {
   });
 
   test('unknownVisualTypeUnsupported', () => {
-    const v = { ...visualOf(overview, 'overview_kpi_operated'), type: 'pieChart' };
-    expect(reason(buildVisualQuery(flightReport, overview, v, flightModel, noState()))).toBe('visual type pieChart');
+    const v = { ...visualOf(overview, 'overview_kpi_operated'), type: 'treemap' };
+    expect(reason(buildVisualQuery(flightReport, overview, v, flightModel, noState()))).toBe('visual type treemap');
   });
 
   test('textboxHasNoQuery', () => {

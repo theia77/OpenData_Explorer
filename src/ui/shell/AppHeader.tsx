@@ -1,36 +1,50 @@
 import type { ReactNode } from 'react';
-import { ChartColumnBig, FolderOpen } from 'lucide-react';
-import { Button, ThemeToggle } from '../kit';
+import { ChartColumnBig, House } from 'lucide-react';
+import { ThemeToggle } from '../kit';
 
 interface Props {
   title: string;
   subtitle?: string;
+  /** A short note beside the subtitle, such as "Read-only" or "Not saved". */
+  badge?: string;
   /** Screen-specific actions, shown before the theme toggle. */
   actions?: ReactNode;
-  /** Shows "Open another", which leaves the current project. */
+  /** Makes the brand a Home button and shows a Home button: both leave the current project for the start page. */
   onHome?: () => void;
 }
 
-/** The product's mark: a chart glyph on the brand colour. 20px in the header, larger on the landing page. */
+/** The product's mark: a chart glyph on an indigo gradient square. 24px in the header. */
 export function BrandMark({ size = 20 }: { size?: number }) {
   return (
     <span className="odx-brandmark" aria-hidden="true" style={{ width: size, height: size }}>
-      <ChartColumnBig size={Math.round(size * 0.7)} strokeWidth={2.5} />
+      <ChartColumnBig size={Math.round(size * 0.62)} strokeWidth={2.5} />
     </span>
   );
 }
 
-/** The 48px bar across the top: brand mark, product and project name, actions. */
-export function AppHeader({ title, subtitle, actions, onHome }: Props) {
+/** The bar across the top: brand (a Home button inside a project), project name, actions, theme, Home. */
+export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
+  const brand = (
+    <>
+      <BrandMark size={24} />
+      <span className={subtitle ? 'odx-appheader__title odx-hide-narrow' : 'odx-appheader__title'}>{title}</span>
+    </>
+  );
   return (
     <header className="odx-appheader">
       <div className="odx-appheader__brand">
-        <BrandMark />
-        <span className={subtitle ? 'odx-appheader__title odx-hide-narrow' : 'odx-appheader__title'}>{title}</span>
+        {onHome
+          ? (
+            <button type="button" className="odx-appheader__home" onClick={onHome} aria-label={`${title} home`} title="Home">
+              {brand}
+            </button>
+          )
+          : <span className="odx-appheader__static">{brand}</span>}
         {subtitle && (
           <>
-            <span className="odx-appheader__sep odx-hide-narrow" aria-hidden="true">/</span>
+            <span className="odx-appheader__sep" aria-hidden="true" />
             <span className="odx-appheader__subtitle" title={subtitle}>{subtitle}</span>
+            {badge && <span className="odx-appheader__badge odx-hide-narrow">{badge}</span>}
           </>
         )}
       </div>
@@ -38,9 +52,13 @@ export function AppHeader({ title, subtitle, actions, onHome }: Props) {
         {actions}
         <ThemeToggle />
         {onHome && (
-          <Button variant="subtle" icon={<FolderOpen size={16} aria-hidden="true" />} onClick={onHome} aria-label="Open another" title="Open another project">
-            <span className="odx-hide-narrow">Open another</span>
-          </Button>
+          <>
+            <span className="odx-appheader__divider" aria-hidden="true" />
+            <button type="button" className="odx-btn odx-btn--subtle odx-appheader__homebtn" onClick={onHome} title="Back to the start page">
+              <House size={16} aria-hidden="true" />
+              <span>Home</span>
+            </button>
+          </>
         )}
       </div>
     </header>

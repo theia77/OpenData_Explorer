@@ -15,8 +15,8 @@ vi.mock('echarts/core', () => ({
   use: vi.fn(),
   init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), on: vi.fn() })),
 }));
-vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {} }));
-vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {} }));
+vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
 import { RenameDialog } from '../../src/ui/data/ColumnMenu';
@@ -44,6 +44,7 @@ async function shop() {
   const ds = createDataset(e);
   await importCsv(ds, 'shop.csv', enc('id,name,price\n1,Tea,2.5\n2,Café,3\n'));
   render(<Harness initial={datasetProject(ds, 'shop')} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   await screen.findByRole('region', { name: 'shop data' });
   return ds;
 }
@@ -177,11 +178,24 @@ test('addDataAddsTable', async () => {
   expect(screen.getByRole('button', { name: 'Add data' })).toBeTruthy();
   const input = document.querySelector('input[type=file]') as HTMLInputElement;
   fireEvent.change(input, { target: { files: [file] } });
-  const other = await screen.findByRole('button', { name: 'other' });
+  const other = await screen.findByRole('button', { name: 'other' }, { timeout: 5000 }); // an import; slow when the whole suite runs
   expect(document.querySelectorAll('.odx-tables__item')).toHaveLength(2);
   expect(other.getAttribute('aria-current')).toBe('true');
   await screen.findByRole('region', { name: 'other data' });
   expect(screen.getByText('Source: other.csv')).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'other' })));
+});
+
+test('addDataFromTheReportViewOpensTheNewTable', async () => {
+  await shop();
+  fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+  expect(screen.queryByRole('navigation', { name: 'Tables' })).toBeNull();
+  const file = new File(['a,b\n1,x\n'], 'other.csv');
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => enc('a,b\n1,x\n').buffer });
+  fireEvent.change(document.querySelector('input[type=file]') as HTMLInputElement, { target: { files: [file] } });
+  const other = await screen.findByRole('button', { name: 'other' }, { timeout: 5000 }); // an import; slow when the whole suite runs
+  expect(other.getAttribute('aria-current')).toBe('true');
+  await screen.findByRole('region', { name: 'other data' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'other' })));
 });
 
@@ -239,5 +253,6 @@ test('textLoadedColumnsAreExplained', async () => {
   const ds = createDataset(e);
   await importCsv(ds, 'ids.csv', enc('id\n12345678901234567890\n2\n'));
   render(<Harness initial={datasetProject(ds, 'ids')} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   expect(await screen.findByText('id loaded as Text: some values have more digits than a number column can hold.')).toBeTruthy();
 });

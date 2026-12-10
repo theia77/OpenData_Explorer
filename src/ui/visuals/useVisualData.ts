@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { SqlEvaluator, type Evaluator, type QueryResult } from '../../dax/evaluator';
 import { findColumn, findMeasure } from '../../model/load';
 import type { Model } from '../../model/types';
@@ -15,17 +15,22 @@ import type { VisualProps } from './registry';
 /** Overrides the evaluator visuals use (tests); by default each project gets a SqlEvaluator on its engine. */
 export const EvaluatorContext = createContext<Evaluator | null>(null);
 
-const evaluators = new WeakMap<LoadedProject, Evaluator>();
+/** One evaluator per model and engine: a project rebuilt with only its report changed keeps its evaluator. */
+const evaluators = new WeakMap<Model, { engine: LoadedProject['engine']; evaluator: Evaluator }>();
 function projectEvaluator(p: LoadedProject): Evaluator {
-  let e = evaluators.get(p);
-  if (!e) evaluators.set(p, (e = new SqlEvaluator(p.engine, p.model)));
-  return e;
+  const hit = evaluators.get(p.model);
+  if (hit && hit.engine === p.engine) return hit.evaluator;
+  const evaluator = new SqlEvaluator(p.engine, p.model);
+  evaluators.set(p.model, { engine: p.engine, evaluator });
+  return evaluator;
 }
 
 /** The evaluator for the project's queries: the context override (tests), else the project's SqlEvaluator. */
 export function useEvaluator(project: LoadedProject): Evaluator {
   return useContext(EvaluatorContext) ?? projectEvaluator(project);
 }
+
+export type ReadyData = Extract<VisualData, { status: 'ready' }>;
 
 export type VisualData =
   | { status: 'loading' }
@@ -35,6 +40,8 @@ export type VisualData =
     highlighted?: QueryResult;
     /** Charts that are the highlight's source: their selected category values, drawn emphasised. */
     selected?: Literal[];
+    /** Charts with a legend: the result of spec.categoryQuery (the categories in display order). */
+    categories?: QueryResult;
   }
   | { status: 'unsupported'; reason: string };
 
@@ -51,35 +58,65 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
   const [data, setData] = useState<VisualData>({ status: 'loading' });
   const chart = opts?.chart;
 
+  // The queries, worked out synchronously: an edit elsewhere on the page (another visual moved, a title changed)
+  // leaves them as they were, and then nothing runs again.
+  const plan = useMemo(
+    () => planQueries({ project, page, visual, state }, chart),
+    [project.layoutOnly, project.layoutOnlyReason, project.report, project.model, page, visual, state, chart],
+  );
+  // Filters are in the key as well as the specs: a TopN filter's SQL is a function, which JSON leaves out.
+  const key = JSON.stringify([plan, [...state.filterOverrides], project.report.filters, page.filters, visual.filters]);
+
   useEffect(() => {
     let live = true;
     const done = (d: VisualData) => { if (live) setData(d); };
     setData({ status: 'loading' });
     (async () => {
-      if (project.layoutOnly) return done({ status: 'unsupported', reason: project.layoutOnlyReason ?? 'no data loaded (layout only)' });
-      const h = state.highlight;
-      const onPage = h !== undefined && page.visuals.some((v) => v.name === h.source);
-      const split = chart === 'split' && onPage;
-      const spec = buildVisualQuery(project.report, page, visual, project.model, state, { ignoreHighlight: split });
-      if (spec === null) return done({ status: 'unsupported', reason: `visual type ${visual.type} has no query` });
-      if ('unsupported' in spec) return done({ status: 'unsupported', reason: spec.reason });
+      if ('reason' in plan) return done({ status: 'unsupported', reason: plan.reason });
+      const { spec } = plan;
       const result = await evaluator.evaluate(spec.query);
       if ('unsupported' in result) return done({ status: 'unsupported', reason: result.reason });
-      if (chart && onPage && h!.source === visual.name) return done({ status: 'ready', spec, result, selected: h!.values });
-      if (!split) return done({ status: 'ready', spec, result });
-      const hSpec = buildVisualQuery(project.report, page, visual, project.model, state);
-      if (hSpec === null || 'unsupported' in hSpec) {
-        return done({ status: 'unsupported', reason: hSpec?.reason ?? 'highlight' });
-      }
-      const highlighted = await evaluator.evaluate(hSpec.query);
+      const cats = spec.categoryQuery && await evaluator.evaluate(spec.categoryQuery);
+      if (cats && 'unsupported' in cats) return done({ status: 'unsupported', reason: cats.reason });
+      const base = { status: 'ready' as const, spec, result, ...(cats ? { categories: cats } : {}) };
+      if (plan.selected) return done({ ...base, selected: plan.selected });
+      if (plan.highlightReason !== undefined) return done({ status: 'unsupported', reason: plan.highlightReason });
+      if (!plan.hSpec) return done(base);
+      const highlighted = await evaluator.evaluate(plan.hSpec.query);
       if ('unsupported' in highlighted) return done({ status: 'unsupported', reason: highlighted.reason });
-      done({ status: 'ready', spec, result, highlighted });
+      done({ ...base, highlighted });
     })().catch((e) => done({ status: 'unsupported', reason: message(e) }));
     return () => { live = false; };
-  }, [project, page, visual, state, evaluator, chart]);
+    // `key` stands for `plan`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, evaluator]);
 
   useReportToExport(visual.name, data);
   return data;
+}
+
+type Plan =
+  | { reason: string }
+  | { spec: VisualSpec; selected?: Literal[]; hSpec?: VisualSpec; highlightReason?: string };
+
+/** The queries a visual runs under the interaction state (see useVisualData), or why it can't run. */
+function planQueries({ project, page, visual, state }: Pick<VisualProps, 'project' | 'page' | 'visual' | 'state'>, chart?: 'split' | 'filter'): Plan {
+  try {
+    if (project.layoutOnly) return { reason: project.layoutOnlyReason ?? 'no data loaded (layout only)' };
+    const h = state.highlight;
+    const onPage = h !== undefined && page.visuals.some((v) => v.name === h.source);
+    const split = chart === 'split' && onPage;
+    const spec = buildVisualQuery(project.report, page, visual, project.model, state, { ignoreHighlight: split });
+    if (spec === null) return { reason: `visual type ${visual.type} has no query` };
+    if ('unsupported' in spec) return { reason: spec.reason };
+    if (chart && onPage && h!.source === visual.name) return { spec, selected: h!.values };
+    if (!split) return { spec };
+    const hSpec = buildVisualQuery(project.report, page, visual, project.model, state);
+    if (hSpec === null || 'unsupported' in hSpec) return { spec, highlightReason: hSpec?.reason ?? 'highlight' };
+    return { spec, hSpec };
+  } catch (e) {
+    return { reason: message(e) };
+  }
 }
 
 /** The format string of a field shown as a value or a category (undefined for counts and unformatted fields). */
