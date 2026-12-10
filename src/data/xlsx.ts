@@ -18,9 +18,10 @@ type Cell =
   | { k: 'n'; v: number }
   | { k: 'd'; v: string }
   | { k: 'b'; v: boolean }
-  | { k: 'p' };
+  | { k: 'p'; noResult?: boolean };
 
 const PROBLEM: Cell = { k: 'p' };
+const NO_RESULT: Cell = { k: 'p', noResult: true };
 
 const kids = (el: Element, name: string): Element[] => {
   const out: Element[] = [];
@@ -109,6 +110,8 @@ function readCell(c: Element, ctx: Context): Cell | null {
   const t = c.getAttribute('t') ?? 'n';
   const v = kid(c, 'v');
   const raw = v ? (v.textContent ?? '') : null;
+  // A formula saved without its result would otherwise load as a blank. An empty text result ("") is a real value.
+  if (kid(c, 'f') && (raw === null || (raw === '' && t !== 'str'))) return NO_RESULT;
   switch (t) {
     case 's': {
       if (raw === null || raw === '') return null;
@@ -229,12 +232,16 @@ function buildSheet(doc: Document, ctx: Context): SheetData & { rowCount: number
   const rows: Literal[][] = body.map(() => new Array<Literal>(width).fill(null));
   for (let j = 0; j < width; j++) {
     let bad = 0;
+    let unsaved = 0;
     const kinds = new Set<string>();
     let allInt = true;
     for (const r of body) {
       const c = r[j];
       if (!c) continue;
-      if (c.k === 'p') bad++;
+      if (c.k === 'p') {
+        if (c.noResult) unsaved++;
+        else bad++;
+      }
       else {
         kinds.add(c.k);
         if (c.k === 'n' && !isInt(c.v)) allInt = false;
@@ -257,6 +264,12 @@ function buildSheet(doc: Document, ctx: Context): SheetData & { rowCount: number
       problems.push({
         column: headers[j],
         reason: `${bad} cell(s) in column ${headers[j]} contain Excel errors such as #N/A, so this table can't be used in visuals until the column is removed or fixed in Excel.`,
+      });
+    }
+    if (unsaved > 0) {
+      problems.push({
+        column: headers[j],
+        reason: `${unsaved} cell(s) in column ${headers[j]} are formulas with no saved result, so this table can't be used in visuals until the column is removed or the file is opened and saved in Excel.`,
       });
     }
   }

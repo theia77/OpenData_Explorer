@@ -234,6 +234,13 @@ export function DataView({ project, onChange, onStatus, focusOnMount }: Props) {
             </Banner>
           </div>
         )}
+        {imported && imported.notes.length > 0 && (
+          <div className="odx-dataview__banner">
+            <Banner tone="info">
+              <ul className="odx-dataview__reasons">{imported.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+            </Banner>
+          </div>
+        )}
         {table && (
           <DataGrid
             key={table.name} engine={project.engine} table={table.name} version={version} rebuilding={rebuilding}
