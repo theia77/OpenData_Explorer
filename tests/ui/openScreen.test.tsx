@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { existsSync, readFileSync } from 'node:fs';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import type { Engine } from '../../src/engine/engine';
 import { memoryProjectFiles, type ProjectFiles } from '../../src/project/files';
@@ -56,16 +57,35 @@ test('aProjectOpensOnceAndAFailedOpenClosesItsEngine', async () => {
   expect(onLoaded).not.toHaveBeenCalled();
 });
 
-test('sampleFetchFailureShowsError', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-  const createEngine = vi.fn(async () => engineSpy().engine);
-  render(<OpenScreen createEngine={createEngine} onLoaded={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: /Try the sample report/ }));
-  const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toContain('Could not load the sample report. Check your connection and try again.');
-  for (const name of [/Try the sample report/, /Open a project folder/, /Open a \.pbix file/]) {
-    expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(false);
-  }
+test('landingHasNoSampleReport', () => {
+  const fetchSpy = vi.fn();
+  vi.stubGlobal('fetch', fetchSpy);
+  render(<OpenScreen createEngine={vi.fn()} onLoaded={vi.fn()} />);
+  expect(screen.queryByText(/sample/i)).toBeNull();
+  expect(screen.queryByRole('button', { name: /sample/i })).toBeNull();
+  expect(fetchSpy).not.toHaveBeenCalled();
+  // The sample's files, loader and build step are gone (tests/fixtures stays: tests only).
+  expect(existsSync('public/sample')).toBe(false);
+  expect(existsSync('src/app/sample.ts')).toBe(false);
+  expect(existsSync('scripts/sample-manifest.mjs')).toBe(false);
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+  expect(pkg.scripts.prebuild).toBeUndefined();
+});
+
+test('landingLeadsWithTheDropZoneThenProjectsThenWhatYouCanDo', () => {
+  render(<OpenScreen createEngine={vi.fn()} onLoaded={vi.fn()} />);
+  const drop = screen.getByRole('button', { name: /Import a CSV or Excel file/ });
+  const folder = screen.getByRole('button', { name: /Open a project folder/ });
+  const pbix = screen.getByRole('button', { name: /Open a \.pbix file/ });
+  // Document order is the order of importance (and of keyboard focus).
+  const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  expect(follows(drop, folder)).toBe(true);
+  expect(follows(folder, pbix)).toBe(true);
+  const features = screen.getByRole('list', { name: 'What you can do' });
+  expect(within(features).getAllByRole('heading').map((h) => h.textContent)).toEqual(['Import', 'Shape', 'Build visuals', 'Query with SQL']);
+  expect(follows(pbix, features)).toBe(true);
+  // The landing page has nowhere to go home to.
+  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull();
 });
 
 test('largeDataAsksWithDialog', async () => {

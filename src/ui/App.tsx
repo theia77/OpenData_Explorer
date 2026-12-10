@@ -5,7 +5,7 @@ import { defaultGrouping } from '../format/format';
 import { OpenScreen } from './OpenScreen';
 import { ReportView } from './ReportView';
 
-/** Open screen until a project has loaded, then the report; "Open another" goes back. */
+/** The start page until a project has loaded, then the project; Home goes back. */
 export function App() {
   const [loaded, setLoaded] = useState<LoadedProject | null>(null);
   const current = useRef<LoadedProject | null>(null);

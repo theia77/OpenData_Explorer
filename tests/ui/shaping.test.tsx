@@ -185,6 +185,19 @@ test('addDataAddsTable', async () => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'other' })));
 });
 
+test('addDataFromTheReportViewOpensTheNewTable', async () => {
+  await shop();
+  fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+  expect(screen.queryByRole('navigation', { name: 'Tables' })).toBeNull();
+  const file = new File(['a,b\n1,x\n'], 'other.csv');
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => enc('a,b\n1,x\n').buffer });
+  fireEvent.change(document.querySelector('input[type=file]') as HTMLInputElement, { target: { files: [file] } });
+  const other = await screen.findByRole('button', { name: 'other' });
+  expect(other.getAttribute('aria-current')).toBe('true');
+  await screen.findByRole('region', { name: 'other data' });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'other' })));
+});
+
 test('pbipHasNoShaping', async () => {
   const base = await fixtureFiles('tests/fixtures/flight');
   const [pbip] = await findPbipProjects(base);
