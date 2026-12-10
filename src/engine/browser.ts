@@ -3,8 +3,9 @@ import mvpWasm from '@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url';
 import mvpWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url';
 import ehWasm from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url';
 import ehWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url';
-import { columnConverter, type ArrowTypeLike } from './arrowConvert';
-import type { Engine, Row } from './engine';
+import { arrowRows, type ArrowTableLike } from './arrowConvert';
+import type { Engine } from './engine';
+import { SANDBOX_SQL, sandboxedPath } from './sandbox';
 
 export async function createBrowserEngine(): Promise<Engine> {
   const bundle = await duckdb.selectBundle({
@@ -15,29 +16,20 @@ export async function createBrowserEngine(): Promise<Engine> {
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
   await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
   const conn = await db.connect();
+  // No network, no files outside the app's own folder, no extension downloads (see sandbox.ts).
+  for (const sql of SANDBOX_SQL) await conn.query(sql);
 
   return {
     async exec(sql) {
       await conn.query(sql);
     },
     async query(sql) {
-      const table = await conn.query(sql);
-      const fields = table.schema.fields;
-      const converters = fields.map((f) => columnConverter(f.type as ArrowTypeLike));
-      const columns = fields.map((_, c) => table.getChildAt(c)!);
-      const rows: Row[] = [];
-      for (let r = 0; r < table.numRows; r++) {
-        const row: Row = {};
-        fields.forEach((f, c) => {
-          row[f.name] = converters[c](columns[c].get(r));
-        });
-        rows.push(row);
-      }
-      return rows;
+      return arrowRows((await conn.query(sql)) as unknown as ArrowTableLike);
     },
     async registerFile(name, bytes) {
-      await db.registerFileBuffer(name, bytes);
+      await db.registerFileBuffer(sandboxedPath(name), bytes);
     },
+    filePath: sandboxedPath,
     async close() {
       try {
         await conn.close();

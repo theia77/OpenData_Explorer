@@ -1,4 +1,5 @@
 import type { Engine } from '../engine/engine';
+import { registerEngineFile } from '../engine/sandbox';
 import type { ProjectFiles } from '../project/files';
 import type { PbipProject } from '../project/pbip';
 import type { Model, Table, UnsupportedItem } from '../model/types';
@@ -171,8 +172,8 @@ async function loadInto(
         onProgress(`Reading ${baseName(need.originalPath)}`);
         // Two files can share a name in different folders, so each path gets its own name in the engine.
         const engineName = `${registeredNames.size}_${need.fileName}`;
-        await engine.registerFile(engineName, decodeForDuckDb(await found.get(need.originalPath)!.read(), need.encoding));
-        registeredNames.set(need.originalPath, engineName);
+        const path = await registerEngineFile(engine, engineName, decodeForDuckDb(await found.get(need.originalPath)!.read(), need.encoding));
+        registeredNames.set(need.originalPath, path);
       }
       const registered = new Map(plan.needs.map((n) => [n.originalPath, registeredNames.get(n.originalPath)!]));
       try {

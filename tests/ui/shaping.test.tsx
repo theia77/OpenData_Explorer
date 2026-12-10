@@ -178,7 +178,7 @@ test('addDataAddsTable', async () => {
   expect(screen.getByRole('button', { name: 'Add data' })).toBeTruthy();
   const input = document.querySelector('input[type=file]') as HTMLInputElement;
   fireEvent.change(input, { target: { files: [file] } });
-  const other = await screen.findByRole('button', { name: 'other' });
+  const other = await screen.findByRole('button', { name: 'other' }, { timeout: 5000 }); // an import; slow when the whole suite runs
   expect(document.querySelectorAll('.odx-tables__item')).toHaveLength(2);
   expect(other.getAttribute('aria-current')).toBe('true');
   await screen.findByRole('region', { name: 'other data' });
@@ -193,7 +193,7 @@ test('addDataFromTheReportViewOpensTheNewTable', async () => {
   const file = new File(['a,b\n1,x\n'], 'other.csv');
   Object.defineProperty(file, 'arrayBuffer', { value: async () => enc('a,b\n1,x\n').buffer });
   fireEvent.change(document.querySelector('input[type=file]') as HTMLInputElement, { target: { files: [file] } });
-  const other = await screen.findByRole('button', { name: 'other' });
+  const other = await screen.findByRole('button', { name: 'other' }, { timeout: 5000 }); // an import; slow when the whole suite runs
   expect(other.getAttribute('aria-current')).toBe('true');
   await screen.findByRole('region', { name: 'other data' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'other' })));

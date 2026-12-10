@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import {
   ChartColumnBig, ChevronDown, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  Database, Filter, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, Database, Filter, Merge, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from 'lucide-react';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -40,6 +40,9 @@ import { isNarrow } from './shell/narrow';
 import { SidePane } from './shell/SidePane';
 import { StatusBar } from './shell/StatusBar';
 import { ViewRail } from './shell/ViewRail';
+import { AppendDialog } from './queries/AppendDialog';
+import { MergeDialog } from './queries/MergeDialog';
+import { initialSql, SqlView, type SqlState } from './sql/SqlView';
 
 interface Props {
   project: LoadedProject;
@@ -114,6 +117,9 @@ const VIEWS = [
   { id: 'report', label: 'Report', icon: <ChartColumnBig size={20} aria-hidden="true" /> },
   { id: 'data', label: 'Data', icon: <Table2 size={20} aria-hidden="true" /> },
 ];
+/** Imported datasets also have the SQL view. */
+const DATASET_VIEWS = [...VIEWS, { id: 'sql', label: 'SQL', icon: <SquareTerminal size={20} aria-hidden="true" /> }];
+type ViewId = 'report' | 'data' | 'sql';
 
 /**
  * The opened project in the app shell: header (Home, theme; export for a .pbip), the ribbon for an imported dataset,
@@ -121,7 +127,9 @@ const VIEWS = [
  * the Filters pane, and the status bar.
  */
 export function ReportView({ project, grouping, onHome, onProjectChange }: Props) {
-  const [view, setView] = useState<'report' | 'data'>('report');
+  const [view, setView] = useState<ViewId>('report');
+  const [sql, setSql] = useState<SqlState>(() => initialSql(project));
+  const [queryDialog, setQueryDialog] = useState<'merge' | 'append'>();
   const [dataStatus, setDataStatus] = useState<string>();
   const [handoff, setHandoff] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -181,8 +189,24 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const pageIndex = Math.max(0, Math.min(current, pages.length - 1));
   const page = pages[pageIndex];
   const onData = view === 'data';
+  const onSql = view === 'sql';
+  /** Away from the Report view (Data or SQL): report editing, export and the report panes are off. */
+  const offReport = view !== 'report';
   // "Go to Data view" unmounts the button that had focus; the Data view takes it (`handoff`) when it mounts.
-  const selectView = (id: string) => { setHandoff(false); setReveal(undefined); setView(id === 'data' ? 'data' : 'report'); };
+  const selectView = (id: string) => {
+    setHandoff(false);
+    setReveal(undefined);
+    setView(id === 'data' ? 'data' : id === 'sql' && ds ? 'sql' : 'report');
+  };
+  /** A table made by Merge or Append opens in the Data view, selected. */
+  const showNewTable = (table: string) => {
+    if (!ds) return;
+    setQueryDialog(undefined);
+    onProjectChange?.(datasetProject(ds, project.project.name));
+    setHandoff(false);
+    setView('data');
+    setReveal((r) => ({ table, seq: (r?.seq ?? 0) + 1 }));
+  };
   const selectPage = (i: number, list: Page[] = pages) => {
     setCurrent(i);
     setSelected(undefined);
@@ -230,7 +254,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const editor = useReportEditor(project, onProjectChange, state, dispatch);
   const { run, edit } = editor;
   const model = project.model;
-  const editable = ds !== undefined && !onData && page !== undefined;
+  const editable = ds !== undefined && !offReport && page !== undefined;
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; message: string }>();
   const say = useCallback((tone: 'error' | 'success', message: string) => { editor.clearError(); setNotice({ tone, message }); }, [editor]);
   const dismissNotice = useCallback(() => { setNotice(undefined); editor.clearError(); }, [editor]);
@@ -405,7 +429,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   // Undo and redo from the keyboard, anywhere but in a text field or a dialog.
   // Escape anywhere outside a text field, menu or dialog lets go of the selected visual.
   const undoRedo = useRef({ undo: editor.undo, redo: editor.redo, on: false, deselect: () => {} });
-  undoRedo.current = { undo: editor.undo, redo: editor.redo, on: ds !== undefined && !onData, deselect: () => setSelected(undefined) };
+  undoRedo.current = { undo: editor.undo, redo: editor.redo, on: ds !== undefined && !offReport, deselect: () => setSelected(undefined) };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const u = undoRedo.current;
@@ -424,7 +448,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
     { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
   ];
-  const exportTitle = onData ? 'Export is available in the Report view' : !page ? 'Export needs a report page' : 'Export';
+  const exportTitle = offReport ? 'Export is available in the Report view' : !page ? 'Export needs a report page' : 'Export';
   const exportMenu = (
     <Menu
       align="end"
@@ -433,7 +457,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         <button
           ref={(el) => { exportTrigger.current = el; if (typeof ref === 'function') ref(el); else if (ref) (ref as MutableRefObject<HTMLButtonElement | null>).current = el; }}
           type="button" className="odx-btn odx-btn--subtle" onClick={toggle}
-          aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page || onData}
+          aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page || offReport}
           aria-label={busy ? 'Exporting' : 'Export'} title={exportTitle}
         >
           {busy ? <Spinner size={14} label="Exporting" /> : <Download size={16} aria-hidden="true" />}
@@ -470,6 +494,22 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
           }],
         },
         {
+          id: 'queries', label: 'Queries', commands: [
+            {
+              id: 'merge-queries', label: 'Merge queries', icon: <Merge size={20} aria-hidden="true" />,
+              title: 'Join two tables on matching key columns into a new table', onSelect: () => setQueryDialog('merge'),
+            },
+            {
+              id: 'append-queries', label: 'Append queries', icon: <BetweenHorizontalEnd size={20} aria-hidden="true" />,
+              title: 'Stack the rows of two or more tables into a new table', onSelect: () => setQueryDialog('append'),
+            },
+            {
+              id: 'sql-query', label: 'SQL query', icon: <SquareTerminal size={20} aria-hidden="true" />,
+              title: 'Query your tables with SQL in the SQL view', onSelect: () => selectView('sql'),
+            },
+          ],
+        },
+        {
           id: 'insert', label: 'Insert', commands: [
             { id: 'new-visual', label: 'New visual', icon: <LayoutGrid size={20} aria-hidden="true" />, title: 'Add a visual to the page', menu: newVisualMenu },
             { id: 'text-box', label: 'Text box', icon: <Type size={20} aria-hidden="true" />, title: 'Add a text box to the page', onSelect: () => insert('textbox') },
@@ -478,14 +518,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
         {
           id: 'edit', label: 'Edit', commands: [
-            { id: 'undo', label: 'Undo', size: 'small', icon: <Undo2 size={16} aria-hidden="true" />, title: 'Undo (Ctrl+Z)', disabled: !editor.canUndo || onData, onSelect: editor.undo },
-            { id: 'redo', label: 'Redo', size: 'small', icon: <Redo2 size={16} aria-hidden="true" />, title: 'Redo (Ctrl+Y)', disabled: !editor.canRedo || onData, onSelect: editor.redo },
+            { id: 'undo', label: 'Undo', size: 'small', icon: <Undo2 size={16} aria-hidden="true" />, title: 'Undo (Ctrl+Z)', disabled: !editor.canUndo || offReport, onSelect: editor.undo },
+            { id: 'redo', label: 'Redo', size: 'small', icon: <Redo2 size={16} aria-hidden="true" />, title: 'Redo (Ctrl+Y)', disabled: !editor.canRedo || offReport, onSelect: editor.redo },
           ],
         },
         {
           id: 'export', label: 'Export', commands: [{
             id: 'export', label: 'Export', icon: <Download size={20} aria-hidden="true" />, title: exportTitle, menu: exportItems,
-            disabled: !page || onData, busy, busyLabel: 'Exporting', buttonRef: (el) => { exportTrigger.current = el; },
+            disabled: !page || offReport, busy, busyLabel: 'Exporting', buttonRef: (el) => { exportTrigger.current = el; },
           }],
         },
         {
@@ -528,9 +568,9 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         }),
       }, {
         id: 'panes', label: 'Panes', commands: [
-          { id: 'pane-filters', label: 'Filters', size: 'small' as const, icon: <Filter size={16} aria-hidden="true" />, pressed: filtersOpen, onSelect: () => setFiltersOpen((o) => !o), disabled: onData },
-          { id: 'pane-viz', label: 'Visualizations', size: 'small' as const, icon: <LayoutGrid size={16} aria-hidden="true" />, pressed: vizOpen, onSelect: () => setVizOpen((o) => !o), disabled: onData },
-          { id: 'pane-data', label: 'Data', size: 'small' as const, icon: <Database size={16} aria-hidden="true" />, pressed: dataOpen, onSelect: () => setDataOpen((o) => !o), disabled: onData },
+          { id: 'pane-filters', label: 'Filters', size: 'small' as const, icon: <Filter size={16} aria-hidden="true" />, pressed: filtersOpen, onSelect: () => setFiltersOpen((o) => !o), disabled: offReport },
+          { id: 'pane-viz', label: 'Visualizations', size: 'small' as const, icon: <LayoutGrid size={16} aria-hidden="true" />, pressed: vizOpen, onSelect: () => setVizOpen((o) => !o), disabled: offReport },
+          { id: 'pane-data', label: 'Data', size: 'small' as const, icon: <Database size={16} aria-hidden="true" />, pressed: dataOpen, onSelect: () => setDataOpen((o) => !o), disabled: offReport },
         ],
       }],
     },
@@ -557,7 +597,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         </>
       )}
       <div className="odx-shell__body">
-        <ViewRail views={VIEWS} current={view} onSelect={selectView} />
+        <ViewRail views={ds ? DATASET_VIEWS : VIEWS} current={view} onSelect={selectView} />
         {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
         <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
           {imp.error && (
@@ -575,7 +615,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
               <Banner tone="warning">{project.layoutOnlyReason}</Banner>
             </div>
           )}
-          {project.layoutOnlyReason === undefined && (project.layoutOnly || project.issues.length > 0) && !issuesDismissed && !(onData && project.dataset) && (
+          {project.layoutOnlyReason === undefined && (project.layoutOnly || project.issues.length > 0) && !issuesDismissed && !(offReport && project.dataset) && (
             <div className="load-issues odx-shell__banner">
               <Banner tone="warning" title={issueCount} onDismiss={() => setIssuesDismissed(true)}>
                 {project.layoutOnly && <p className="odx-shell__banner-text">No data could be loaded: the report shows its layout only.</p>}
@@ -590,7 +630,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
               </Banner>
             </div>
           )}
-          {onData ? <DataView project={project} onStatus={setDataStatus} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
+          {onSql ? (
+            <SqlView
+              project={project} state={sql} onState={setSql}
+              onSaved={() => { if (ds) onProjectChange?.(datasetProject(ds, project.project.name)); }}
+            />
+          ) : onData ? <DataView project={project} onStatus={setDataStatus} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
             <>
               <div
                 id={PAGE_STAGE_ID} className={ds ? 'odx-shell__stage odx-shell__stage--build' : 'odx-shell__stage'}
@@ -612,7 +657,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
             </>
           )}
         </main>
-        {page && !onData && (
+        {page && !offReport && (
           <SidePane title="Filters" open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)} className={ds ? 'odx-sidepane--build' : undefined}>
             <FilterPane
               project={project} page={page} visual={visual} state={state} dispatch={dispatch} grouping={grouping}
@@ -642,10 +687,16 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         )}
       </div>
       <StatusBar
-        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
-        right={onData ? undefined : ds ? (visual ? `${describe(visual)} \u00b7 ${visual.width} \u00d7 ${visual.height} at ${visual.x}, ${visual.y}` : undefined) : visualTitle}
+        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : onSql ? `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}` : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
+        right={offReport ? undefined : ds ? (visual ? `${describe(visual)} \u00b7 ${visual.width} \u00d7 ${visual.height} at ${visual.x}, ${visual.y}` : undefined) : visualTitle}
       />
       {imp.dialog}
+      {ds && (
+        <>
+          <MergeDialog open={queryDialog === 'merge'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
+          <AppendDialog open={queryDialog === 'append'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
+        </>
+      )}
       {ds && (
         <MeasureDialog
           open={measureDialog !== undefined} model={model} measure={measureDialog?.measure} table={measureDialog?.table}
