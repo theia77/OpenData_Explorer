@@ -4,6 +4,7 @@ import { MODEL_TYPE_MAP } from '../m/toSql';
 import type { DataType } from '../model/types';
 import { addDerivedTable, checkNewTableName, type Dataset, type ImportedTable, type TableResult } from './dataset';
 import { decimalText } from './queryTypes';
+import { freeName, numbered } from './order';
 import { TYPE_LABELS, type DataColumn } from './steps';
 
 // Merge queries and Append queries: each makes a new dataset table from existing ones, with the source columns' own
@@ -108,13 +109,17 @@ export function mergePlan(ds: Dataset, s: MergeSpec): MergePlan {
   const on = keys.map(([a, b]) => `l.${q(a.name)} IS NOT DISTINCT FROM r.${q(b.name)}`).join(' AND ');
   const list = out.map((o) => `${o.from}.${q(o.column.name)} AS ${q(o.name)}`).join(', ');
   const [lt, rt] = [q(L.name), q(R.name)];
+  // Row positions come from numbered scans, never from `rowid`, which a column of that name would hide.
+  const ordName = freeName('__odx_row', [...L.columns, ...R.columns].map((c) => c.name));
+  const ord = q(ordName);
+  const [ln, rn] = [`${numbered(L.name, ordName)} l`, `${numbered(R.name, ordName)} r`];
   const select = {
-    leftOuter: `SELECT ${list} FROM ${lt} l LEFT JOIN ${rt} r ON ${on} ORDER BY l.rowid, r.rowid`,
-    rightOuter: `SELECT ${list} FROM ${lt} l RIGHT JOIN ${rt} r ON ${on} ORDER BY l.rowid NULLS LAST, r.rowid`,
-    fullOuter: `SELECT ${list} FROM ${lt} l FULL JOIN ${rt} r ON ${on} ORDER BY l.rowid NULLS LAST, r.rowid NULLS LAST`,
-    inner: `SELECT ${list} FROM ${lt} l JOIN ${rt} r ON ${on} ORDER BY l.rowid, r.rowid`,
-    leftAnti: `SELECT ${list} FROM ${lt} l WHERE NOT EXISTS (SELECT 1 FROM ${rt} r WHERE ${on}) ORDER BY l.rowid`,
-    rightAnti: `SELECT ${list} FROM ${rt} r WHERE NOT EXISTS (SELECT 1 FROM ${lt} l WHERE ${on}) ORDER BY r.rowid`,
+    leftOuter: `SELECT ${list} FROM ${ln} LEFT JOIN ${rn} ON ${on} ORDER BY l.${ord}, r.${ord}`,
+    rightOuter: `SELECT ${list} FROM ${ln} RIGHT JOIN ${rn} ON ${on} ORDER BY l.${ord} NULLS LAST, r.${ord}`,
+    fullOuter: `SELECT ${list} FROM ${ln} FULL JOIN ${rn} ON ${on} ORDER BY l.${ord} NULLS LAST, r.${ord} NULLS LAST`,
+    inner: `SELECT ${list} FROM ${ln} JOIN ${rn} ON ${on} ORDER BY l.${ord}, r.${ord}`,
+    leftAnti: `SELECT ${list} FROM ${ln} WHERE NOT EXISTS (SELECT 1 FROM ${rt} r WHERE ${on}) ORDER BY l.${ord}`,
+    rightAnti: `SELECT ${list} FROM ${rn} WHERE NOT EXISTS (SELECT 1 FROM ${lt} l WHERE ${on}) ORDER BY r.${ord}`,
   }[s.kind];
   const statsSql = `SELECT (SELECT COUNT(*) FROM (${select})) AS rows, `
     + `(SELECT COUNT(*) FROM ${lt} l WHERE EXISTS (SELECT 1 FROM ${rt} r WHERE ${on})) AS matched, (SELECT COUNT(*) FROM ${lt}) AS total`;
@@ -227,6 +232,9 @@ export async function appendPlan(ds: Dataset, s: AppendSpec): Promise<AppendPlan
     columns.push({ name, type });
   }
 
+  // Each table's rows keep their stored order (a numbered scan; `rowid` could be hidden by a column of that name).
+  const tq = q(freeName('__odx_t', columns.map((c) => c.name)));
+  const rq = q(freeName('__odx_r', columns.map((c) => c.name)));
   const branches = tables.map((t, i) => {
     const exprs = columns.map((col) => {
       const c = findColumn(t, col.name);
@@ -235,9 +243,9 @@ export async function appendPlan(ds: Dataset, s: AppendSpec): Promise<AppendPlan
       const value = col.type === 'string' ? textOf(x, c.type) : `CAST(${x} AS ${MODEL_TYPE_MAP[col.type]})`;
       return `${value} AS ${q(col.name)}`;
     });
-    return `SELECT ${exprs.join(', ')}, ${i} AS __odx_t, rowid AS __odx_r FROM ${q(t.name)}`;
+    return `SELECT ${exprs.join(', ')}, ${i} AS ${tq}, row_number() OVER () AS ${rq} FROM ${q(t.name)}`;
   });
-  const select = `SELECT ${columns.map((c) => q(c.name)).join(', ')} FROM (${branches.join(' UNION ALL ')}) ORDER BY __odx_t, __odx_r`;
+  const select = `SELECT ${columns.map((c) => q(c.name)).join(', ')} FROM (${branches.join(' UNION ALL ')}) ORDER BY ${tq}, ${rq}`;
   return { ok: true, select, columns, notes, source: `Append of ${listText(tables.map((t) => t.name))}` };
 }
 

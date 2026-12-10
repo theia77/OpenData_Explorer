@@ -136,7 +136,7 @@ export async function normaliseQueryTable(engine: Engine, table: string): Promis
     return { name: p.name, ...decide(p, counts) };
   });
   await engine.exec(
-    `CREATE OR REPLACE TABLE ${sqlIdent(table)} AS SELECT ${decided.map((d) => `${d.expr} AS ${sqlIdent(d.name)}`).join(', ')} FROM ${sqlIdent(table)} ORDER BY rowid`,
+    `CREATE OR REPLACE TABLE ${sqlIdent(table)} AS SELECT ${decided.map((d) => `${d.expr} AS ${sqlIdent(d.name)}`).join(', ')} FROM ${sqlIdent(table)}`, // a single-table SELECT keeps the stored order
   );
   return {
     columns: decided.map((d) => ({ name: d.name, type: d.type })),

@@ -8,6 +8,14 @@ import { cellText } from './cell';
 
 export const ROW_HEIGHT = 28;
 export const PAGE_SIZE = 200;
+
+/**
+ * Rows `offset` to `offset + limit - 1` of a table in stored order. A single-table scan with LIMIT/OFFSET keeps that
+ * order; ORDER BY rowid would not, since a column named rowid hides DuckDB's own.
+ */
+export function pageSql(table: string, offset: number, limit: number): string {
+  return `SELECT * FROM ${sqlIdent(table)} LIMIT ${limit} OFFSET ${offset}`;
+}
 const OVERSCAN = 5;
 
 interface Props {
@@ -78,7 +86,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
     for (let p = firstPage; p <= lastPage; p++) {
       if (requested.current.has(p)) continue;
       requested.current.add(p);
-      engine.query(`SELECT * FROM ${sqlIdent(table)} ORDER BY rowid LIMIT ${PAGE_SIZE} OFFSET ${p * PAGE_SIZE}`).then(
+      engine.query(pageSql(table, p * PAGE_SIZE, PAGE_SIZE)).then(
         (rows) => { if (gen === generation.current) setPages((m) => new Map(m).set(p, rows)); },
         (e) => { if (gen === generation.current) setError(e instanceof Error ? e.message : String(e)); },
       );
