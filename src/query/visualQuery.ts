@@ -17,7 +17,11 @@ export interface InteractionState {
 }
 
 export interface RoleItem { key: string; field: FieldRef; displayName: string }
-export interface VisualSpec { query: VisualQuery; roles: Record<string, RoleItem[]> }
+/**
+ * `categoryQuery` (charts with a legend): the categories in display order, each with its own label and its value of
+ * the Y measure at category level; `query` then gives the value per category and series (see src/query/series.ts).
+ */
+export interface VisualSpec { query: VisualQuery; roles: Record<string, RoleItem[]>; categoryQuery?: VisualQuery }
 
 /** What a value compared by a condition is: a model column's type, or a measure's value. */
 export type ValueKind = DataType | 'measure';
@@ -26,17 +30,28 @@ const fail = (reason: string): never => { throw new UnsupportedError(reason); };
 
 /** Charts that Power BI highlights (base plus overlay); a line chart takes another visual's selection as a filter. */
 const CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart']);
-type RoleUse = 'group' | 'measure' | 'auto';
+export type RoleUse = 'group' | 'measure' | 'auto';
 const CHART_ROLES: Record<string, RoleUse> = { Category: 'group', Series: 'group', Y: 'measure' };
+const PIE_ROLES: Record<string, RoleUse> = { Category: 'group', Y: 'measure' };
 /** The roles each visual type accepts, in grouping order; 'auto' puts columns in groups and the rest in measures. */
-const VISUAL_ROLES: Record<string, Record<string, RoleUse>> = {
+export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleUse>>>> = {
   card: { Values: 'measure' },
   slicer: { Values: 'group' },
   clusteredBarChart: CHART_ROLES,
   clusteredColumnChart: CHART_ROLES,
   lineChart: CHART_ROLES,
+  areaChart: CHART_ROLES,
+  pieChart: PIE_ROLES,
+  donutChart: PIE_ROLES,
+  scatterChart: { Category: 'group', X: 'measure', Y: 'measure' },
   tableEx: { Values: 'auto' },
 };
+/** Charts whose Series (legend) role splits their one Y measure into series. */
+const LEGEND_CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart']);
+/** Types that take at most one field per role. */
+const SINGLE_FIELD = new Set(['card', 'slicer', 'pieChart', 'donutChart', 'scatterChart']);
+/** Types sorted by their first measure, descending, by default (Power BI's default for bars, columns and pies). */
+const SORT_BY_VALUE = new Set(['clusteredBarChart', 'clusteredColumnChart', 'pieChart', 'donutChart']);
 
 const AGG_DAX: Record<string, string> = {
   sum: 'SUM', avg: 'AVERAGE', average: 'AVERAGE', count: 'COUNT', min: 'MIN', max: 'MAX', distinctcount: 'DISTINCTCOUNT',
@@ -226,13 +241,21 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
   for (const [role, use] of Object.entries(roleUses)) {
     const ps = visual.roles[role];
     if (!ps) continue;
-    if ((visual.type === 'card' || visual.type === 'slicer') && ps.length > 1) fail(`${visual.type} with several fields`);
+    if (SINGLE_FIELD.has(visual.type) && ps.length > 1) fail(`${visual.type} with several fields`);
     roles[role] = ps.map((p) => {
       if (p.unsupported) fail(`field ${p.unsupported}`);
       const group = use === 'group' || (use === 'auto' && p.field.kind === 'column');
       const key = group ? b.addGroup(p.field) : b.addMeasure(p);
       return { key, field: p.field, displayName: p.displayName ?? p.field.name };
     });
+  }
+
+  const legend = LEGEND_CHARTS.has(visual.type) && roles.Series !== undefined;
+  if (legend) {
+    if (!roles.Category) fail('legend without an X axis field');
+    if ((roles.Y ?? []).length !== 1) fail('legend with several Y values');
+    const by = b.column(roles.Series[0].field).sortByColumn;
+    if (by) fail(`legend field ${roles.Series[0].field.name}, which is sorted by column ${by}`);
   }
 
   // Report, page and visual filters.
@@ -300,7 +323,7 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
   if (sort.length === 0) {
     const firstGroup = b.fieldKeys.find((k) => /^g\d+$/.test(k.key));
     const firstMeasure = b.fieldKeys.find((k) => !/^g\d+$/.test(k.key));
-    if (visual.type === 'clusteredBarChart' || visual.type === 'clusteredColumnChart') {
+    if (SORT_BY_VALUE.has(visual.type)) {
       const d = firstMeasure ?? firstGroup;
       if (d) sort = [{ ...d, dir: firstMeasure ? 'desc' : 'asc' }];
     } else if (visual.type !== 'card' && firstGroup) {
@@ -313,16 +336,33 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
     if (by) fail(`sort by ${x.field.name}, which is sorted by column ${by}`);
   }
 
-  const query: VisualQuery = {
+  const orderBy = sort.map((x) => ({ key: x.key, dir: x.dir, nulls: x.dir === 'asc' ? 'first' as const : 'last' as const }));
+  const check = (q: VisualQuery) => {
+    const compiled = compileQuery(model, q);
+    if ('unsupported' in compiled) throw new UnsupportedError(compiled.reason);
+    return q;
+  };
+  if (legend) {
+    // The categories, sorted as asked, come from the measure at category level (Power BI sorts a legend chart by the
+    // category's total); the values per category and series are listed by series, then category.
+    if (b.measureFilters.length) fail('visual filter on a measure in a chart with a legend');
+    if (sort.some((x) => x.key === roles.Series[0].key)) fail('sort by the legend field');
+    const y = b.measures.find((m) => m.key === roles.Y[0].key)!;
+    const categoryQuery = check({ groupBy: [b.groupBy[0]], measures: [y], filters: b.filters, measureFilters: [], orderBy });
+    const query = check({
+      groupBy: b.groupBy, measures: b.measures, filters: b.filters, measureFilters: [],
+      orderBy: [{ key: roles.Series[0].key, dir: 'asc', nulls: 'first' }, { key: roles.Category[0].key, dir: 'asc', nulls: 'first' }],
+    });
+    return { query, roles, categoryQuery };
+  }
+  const query = check({
     groupBy: b.groupBy,
     measures: b.measures,
     filters: b.filters,
     measureFilters: b.measureFilters,
-    orderBy: sort.map((x) => ({ key: x.key, dir: x.dir, nulls: x.dir === 'asc' ? 'first' : 'last' })),
+    orderBy,
     ...(visual.type === 'tableEx' ? { totals: true } : {}),
-  };
-  const compiled = compileQuery(model, query);
-  if ('unsupported' in compiled) throw new UnsupportedError(compiled.reason);
+  });
   return { query, roles };
 }
 

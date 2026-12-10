@@ -27,6 +27,8 @@ export function useEvaluator(project: LoadedProject): Evaluator {
   return useContext(EvaluatorContext) ?? projectEvaluator(project);
 }
 
+export type ReadyData = Extract<VisualData, { status: 'ready' }>;
+
 export type VisualData =
   | { status: 'loading' }
   | {
@@ -35,6 +37,8 @@ export type VisualData =
     highlighted?: QueryResult;
     /** Charts that are the highlight's source: their selected category values, drawn emphasised. */
     selected?: Literal[];
+    /** Charts with a legend: the result of spec.categoryQuery (the categories in display order). */
+    categories?: QueryResult;
   }
   | { status: 'unsupported'; reason: string };
 
@@ -65,15 +69,18 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
       if ('unsupported' in spec) return done({ status: 'unsupported', reason: spec.reason });
       const result = await evaluator.evaluate(spec.query);
       if ('unsupported' in result) return done({ status: 'unsupported', reason: result.reason });
-      if (chart && onPage && h!.source === visual.name) return done({ status: 'ready', spec, result, selected: h!.values });
-      if (!split) return done({ status: 'ready', spec, result });
+      const cats = spec.categoryQuery && await evaluator.evaluate(spec.categoryQuery);
+      if (cats && 'unsupported' in cats) return done({ status: 'unsupported', reason: cats.reason });
+      const base = { status: 'ready' as const, spec, result, ...(cats ? { categories: cats } : {}) };
+      if (chart && onPage && h!.source === visual.name) return done({ ...base, selected: h!.values });
+      if (!split) return done(base);
       const hSpec = buildVisualQuery(project.report, page, visual, project.model, state);
       if (hSpec === null || 'unsupported' in hSpec) {
         return done({ status: 'unsupported', reason: hSpec?.reason ?? 'highlight' });
       }
       const highlighted = await evaluator.evaluate(hSpec.query);
       if ('unsupported' in highlighted) return done({ status: 'unsupported', reason: highlighted.reason });
-      done({ status: 'ready', spec, result, highlighted });
+      done({ ...base, highlighted });
     })().catch((e) => done({ status: 'unsupported', reason: message(e) }));
     return () => { live = false; };
   }, [project, page, visual, state, evaluator, chart]);

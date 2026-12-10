@@ -1,0 +1,129 @@
+import { formatWithUnits } from '../../format/format';
+import type { Literal } from '../../report/types';
+import { sameLiteral } from '../interaction';
+import { boolProp, strProp, themeColor } from '../theme';
+import { axisStyle, DIMMED, EChart, escapeHtml, highlightOnClick, SELECTED_BORDER, valueText } from './BarColumn';
+import { Placeholder, Spinner } from './Placeholder';
+import type { VisualProps } from './registry';
+import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type ReadyData } from './useVisualData';
+
+export interface ScatterModel {
+  points: { category: Literal; name: string; x: number; y: number; xLabel: string; yLabel: string; selected: boolean }[];
+  xName: string;
+  yName: string;
+  /** Rows with a BLANK X or Y: they have no position, so they are not drawn (and the chart says so). */
+  blank: number;
+  anySelected: boolean;
+  xAxisLabel: (v: number) => string;
+  yAxisLabel: (v: number) => string;
+  /** Points can be clicked to highlight their Details value. */
+  clickable: boolean;
+}
+
+/** The points of a scatter chart (one per Details value, or one in all), or the reason they cannot be drawn exactly. */
+export function scatterModel(props: VisualProps, data: ReadyData): ScatterModel | { unsupported: string } {
+  const { project, visual, grouping } = props;
+  const [cat] = roleItems(data.spec, 'Category');
+  const [xi] = roleItems(data.spec, 'X');
+  const [yi] = roleItems(data.spec, 'Y');
+  if (!xi || !yi) return { unsupported: 'scatter chart without an X and a Y value' };
+  const fmt = labelFormat(visual.objects, 'labels', grouping);
+  if ('unsupported' in fmt) return fmt;
+  const rows = data.result.rows;
+  const xs = rows.map((r) => r[xi.key] ?? null);
+  const ys = rows.map((r) => r[yi.key] ?? null);
+  if ([...xs, ...ys].some((v) => v !== null && typeof v !== 'number')) return { unsupported: 'scatter chart values that are not numbers' };
+  const xFs = fieldFormat(project.model, xi.field);
+  const yFs = fieldFormat(project.model, yi.field);
+  const catFs = cat && fieldFormat(project.model, cat.field);
+  const xMax = scaleMaxOf(xs);
+  const yMax = scaleMaxOf(ys);
+  const points: ScatterModel['points'] = [];
+  let blank = 0;
+  try {
+    rows.forEach((r, i) => {
+      const x = xs[i];
+      const y = ys[i];
+      if (x === null || y === null) { blank++; return; }
+      const category = cat ? r[cat.key] ?? null : null;
+      points.push({
+        category,
+        name: cat ? valueText(category, catFs, grouping) : '',
+        x: x as number,
+        y: y as number,
+        xLabel: fmt(x, xFs, xMax),
+        yLabel: fmt(y, yFs, yMax),
+        selected: cat !== undefined && (data.selected?.some((s) => sameLiteral(s, category)) ?? false),
+      });
+    });
+    formatWithUnits(xMax, xFs, 'auto', undefined, grouping, xMax);
+    formatWithUnits(yMax, yFs, 'auto', undefined, grouping, yMax);
+  } catch (e) {
+    return { unsupported: e instanceof Error ? e.message : String(e) };
+  }
+  return {
+    points,
+    xName: xi.displayName,
+    yName: yi.displayName,
+    blank,
+    anySelected: points.some((p) => p.selected),
+    xAxisLabel: (v) => formatWithUnits(v, xFs, 'auto', undefined, grouping, xMax),
+    yAxisLabel: (v) => formatWithUnits(v, yFs, 'auto', undefined, grouping, yMax),
+    clickable: cat !== undefined,
+  };
+}
+
+/** Scatter chart: X and Y values per Details value; clicking a point highlights it. */
+export function Scatter(props: VisualProps) {
+  // Another visual's highlight arrives as a filter; the source keeps all points, the selected ones emphasised.
+  const data = useVisualData(props, { chart: 'filter' });
+  if (data.status === 'loading') return <Spinner />;
+  if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
+  const m = scatterModel(props, data);
+  if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
+
+  const objs = props.visual.objects;
+  const st = axisStyle(props);
+  const color = strProp(objs, 'dataPoint', 'fill') ?? themeColor(props.project.report.theme, 0);
+  const valueAxis = (label: (v: number) => string, style: typeof st.valueLabel) => ({
+    type: 'value', scale: true,
+    axisLabel: { ...style, formatter: label },
+    splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
+  });
+  const tip = (p: (typeof m.points)[number]) => [
+    ...(p.name ? [escapeHtml(p.name)] : []),
+    `${escapeHtml(m.xName)}: ${escapeHtml(p.xLabel)}`,
+    `${escapeHtml(m.yName)}: ${escapeHtml(p.yLabel)}`,
+  ].join('<br/>');
+  const option = {
+    animation: false,
+    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+    tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => tip(m.points[p.dataIndex]) },
+    xAxis: valueAxis(m.xAxisLabel, st.categoryLabel),
+    yAxis: valueAxis(m.yAxisLabel, st.valueLabel),
+    series: [{
+      type: 'scatter',
+      symbolSize: 10,
+      data: m.points.map((p) => ({
+        value: [p.x, p.y],
+        itemStyle: { color, opacity: m.anySelected && !p.selected ? DIMMED : 1, ...(p.selected ? SELECTED_BORDER : {}) },
+      })),
+      label: {
+        show: (boolProp(objs, 'labels', 'show') ?? false) && m.clickable, position: 'right', ...st.dataLabel,
+        formatter: (p: { dataIndex: number }) => m.points[p.dataIndex].name,
+      },
+    }],
+  };
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <EChart option={option} onClick={m.clickable ? highlightOnClick(props, data.spec, m.points.map((p) => p.category)) : undefined} />
+      </div>
+      {m.blank > 0 && (
+        <div role="note" style={{ padding: '2px 4px', fontStyle: 'italic', opacity: 0.7, fontSize: 11 }}>
+          {m.blank === 1 ? '1 point has' : `${m.blank} points have`} a blank X or Y value and {m.blank === 1 ? 'is' : 'are'} not shown
+        </div>
+      )}
+    </div>
+  );
+}

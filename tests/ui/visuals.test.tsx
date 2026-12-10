@@ -22,8 +22,8 @@ vi.mock('echarts/core', () => ({
   use: vi.fn(),
   init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), on: vi.fn() })),
 }));
-vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {} }));
-vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {} }));
+vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
+vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
 const files = await fixtureFiles('tests/fixtures/flight');
@@ -167,14 +167,14 @@ describe('visuals', () => {
   });
 
   test('unknownTypeUsesPlaceholder', async () => {
-    const pie: Visual = { ...visualOf(overview, 'overview_kpi_operated'), name: 'pie', type: 'pieChart' };
+    const pie: Visual = { ...visualOf(overview, 'overview_kpi_operated'), name: 'pie', type: 'treemap' };
     const page: Page = { ...overview, visuals: [pie] };
     render(
       <EvaluatorContext.Provider value={stub(() => { throw new Error('an unknown visual runs no query'); })}>
         <Canvas project={project} page={page} state={emptyInteractionState()} dispatch={() => {}} grouping="indian" />
       </EvaluatorContext.Provider>,
     );
-    expect(screen.getByText('Not supported yet: visual type pieChart')).toBeTruthy();
+    expect(screen.getByText('Not supported yet: visual type treemap')).toBeTruthy();
   });
 });
 

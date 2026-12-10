@@ -7,6 +7,8 @@ import type { InteractionAction } from '../interaction';
 import { BarColumn } from './BarColumn';
 import { Card } from './Card';
 import { Line } from './Line';
+import { Pie } from './Pie';
+import { Scatter } from './Scatter';
 import { Slicer } from './Slicer';
 import { TableEx } from './TableEx';
 import { Textbox } from './Textbox';
@@ -27,6 +29,10 @@ export const visualRegistry: Record<string, FC<VisualProps>> = {
   clusteredBarChart: BarColumn,
   clusteredColumnChart: BarColumn,
   lineChart: Line,
+  areaChart: Line,
+  pieChart: Pie,
+  donutChart: Pie,
+  scatterChart: Scatter,
   tableEx: TableEx,
   textbox: Textbox,
 };

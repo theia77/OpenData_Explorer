@@ -31,6 +31,8 @@ interface Props {
   onProjectChange?: (next: LoadedProject) => void;
 }
 
+const NO_PAGES: Page[] = [];
+
 /** Add data always extends the open dataset, so the engine factory is never used. */
 const noEngine = () => Promise.reject(new Error('There is no dataset to add to.'));
 const THEMES: { mode: ThemeMode; label: string }[] = [
@@ -84,7 +86,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [state, dispatch] = useReducer(reduceInteraction, project.report, emptyInteractionState);
-  const { pages } = project.report;
+  // An imported dataset's built report with no visuals yet shows the "No report yet" state, not an empty canvas.
+  const pages = project.dataset && project.report.pages.every((p) => p.visuals.length === 0) ? NO_PAGES : project.report.pages;
   const liveCanvas = useRef<HTMLDivElement>(null);
   const stageTracker = useMemo(createExportTracker, []);
   const [stagePage, setStagePage] = useState<Page>();
