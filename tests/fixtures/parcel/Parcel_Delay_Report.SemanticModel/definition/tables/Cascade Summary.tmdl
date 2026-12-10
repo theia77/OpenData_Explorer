@@ -1,0 +1,59 @@
+table 'Cascade Summary'
+	lineageTag: 0cd3c6b1-fbc1-51a8-bf35-d881528dd569
+
+	measure 'Cascade Delay Rate' =
+			
+			DIVIDE(
+			    SUM('Cascade Summary'[Current Delay Rate]),
+			    100
+			)
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: a3dba205-a61c-583c-93f5-ae2c0e0e505e
+
+	measure 'Potential Cascade Parcels' = 12480
+		formatString: #,0
+		lineageTag: 52e9fc31-06a7-578a-abb8-acc08723b204
+
+	measure 'Delay Rate After Delayed Round' = CALCULATE([Cascade Delay Rate], 'Cascade Summary'[Previous round status] = "Previous round delayed")
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 73ac50c4-16c1-5682-9fb7-42307ac10340
+
+	measure 'Delay Rate After On-time Round' = CALCULATE([Cascade Delay Rate], 'Cascade Summary'[Previous round status] = "Previous round not delayed")
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: a2bd9425-deb1-5609-b99a-a847ef9cc945
+
+	column 'Previous round status'
+		dataType: string
+		lineageTag: 7bc0d545-d3c3-578f-9872-cc6f06f46285
+		summarizeBy: none
+		sourceColumn: Previous round status
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Current delay rate'
+		dataType: double
+		lineageTag: d765e214-195a-5c03-8ed7-bdb9c5d05dd0
+		summarizeBy: sum
+		sourceColumn: Current delay rate
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	partition 'Cascade Summary' = m
+		mode: import
+		source =
+				let
+				    // Made-up values (delay = ARRIVAL_DELAY >= 15)
+				    Source = #table(
+				        type table [#"Previous round status" = text, #"Current delay rate" = number],
+				        {
+				            {"Previous round delayed", 64.20},
+				            {"Previous round not delayed", 9.80}
+				        }
+				    )
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

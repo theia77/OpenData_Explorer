@@ -200,11 +200,11 @@ test('addDataFromTheReportViewOpensTheNewTable', async () => {
 });
 
 test('pbipHasNoShaping', async () => {
-  const base = await fixtureFiles('tests/fixtures/flight');
+  const base = await fixtureFiles('tests/fixtures/parcel');
   const [pbip] = await findPbipProjects(base);
   const engine = await createNodeEngine();
   engines.push(engine);
-  const bytes = new Uint8Array(await fs.readFile('tests/fixtures/flight_sample.csv'));
+  const bytes = new Uint8Array(await fs.readFile('tests/fixtures/parcel_sample.csv'));
   const project = await loadProject(base, pbip, engine, async () => bytes, () => {});
   render(<ReportView project={project} grouping="indian" />);
   fireEvent.click(screen.getByRole('button', { name: 'Data' }));

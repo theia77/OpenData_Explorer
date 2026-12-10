@@ -107,7 +107,7 @@ npm run build      # production build into dist/
 npm run preview    # serve dist/ locally
 ```
 
-Some tests use the reference flight-delay data (an 80 MB CSV) and a local `.pbix`. They are skipped when those files are not present. To point the test at the CSV elsewhere, set `OPENDATA_FLIGHT_CSV`.
+The tests run on a made-up parcel-delivery report in `tests/fixtures`. A check against a real reference report can live in `tests/local/`, which git ignores. One test also reads a local `.pbix` and is skipped when it is not present.
 
 ## Deploying to GitHub Pages
 
@@ -115,7 +115,7 @@ Pushing to `main` runs `.github/workflows/pages.yml`: it installs, tests, builds
 
 ## Acceptance checklist (release 1)
 
-1. Open `C:\Users\HP\flight-delay-diagnostic`. All 3 pages match the screenshots.
+1. Open a Power BI project folder. Its pages match the pages in Power BI Desktop.
 2. Slicers on each page work.
 3. Exports open correctly.
 4. Open the `.pbix`. The banner appears.

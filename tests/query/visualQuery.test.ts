@@ -14,10 +14,10 @@ import {
   buildVisualQuery, conditionToSql, type InteractionState, type VisualSpec,
 } from '../../src/query/visualQuery';
 
-const files = await fixtureFiles('tests/fixtures/flight');
-const flightModel = await loadModel(files, 'Flight_Delay_Diagnostic.SemanticModel');
-const flightReport = await loadReport(files, 'Flight_Delay_Diagnostic.Report');
-const FLIGHTS = 'flights_dec2015_clean';
+const files = await fixtureFiles('tests/fixtures/parcel');
+const parcelModel = await loadModel(files, 'Parcel_Delay_Report.SemanticModel');
+const parcelReport = await loadReport(files, 'Parcel_Delay_Report.Report');
+const PARCELS = 'parcels';
 
 const noState = (): InteractionState => ({ slicers: new Map(), filterOverrides: new Map() });
 const pageOf = (r: Report, name: string) => r.pages.find((p) => p.name === name)!;
@@ -30,73 +30,73 @@ const reason = (x: VisualSpec | Unsupported | null): string | undefined => (x &&
 const sqlOf = (s: VisualSpec) => s.query.filters.map((f) => f.sql('c')).join(' AND ');
 
 describe('buildVisualQuery on the reference report', () => {
-  const overview = pageOf(flightReport, 'overview');
-  const build = (p: Page, v: string, s = noState(), m: Model = flightModel) =>
-    buildVisualQuery(flightReport, p, visualOf(p, v), m, s);
+  const overview = pageOf(parcelReport, 'overview');
+  const build = (p: Page, v: string, s = noState(), m: Model = parcelModel) =>
+    buildVisualQuery(parcelReport, p, visualOf(p, v), m, s);
 
   test('cardQuery', () => {
     const s = spec(build(overview, 'overview_kpi_operated'));
     expect(s.query.groupBy).toEqual([]);
     expect(s.query.measures).toEqual([
-      { key: `${FLIGHTS}.Total Operated Flights`, expr: { k: 'bracket', name: 'Total Operated Flights' } },
+      { key: `${PARCELS}.Total Delivered Parcels`, expr: { k: 'bracket', name: 'Total Delivered Parcels' } },
     ]);
     expect(s.query.filters).toEqual([]);
     expect(s.roles).toEqual({
       Values: [{
-        key: `${FLIGHTS}.Total Operated Flights`,
-        field: { kind: 'measure', table: FLIGHTS, name: 'Total Operated Flights' },
-        displayName: 'Operated flights',
+        key: `${PARCELS}.Total Delivered Parcels`,
+        field: { kind: 'measure', table: PARCELS, name: 'Total Delivered Parcels' },
+        displayName: 'Operated parcels',
       }],
     });
   });
 
-  test('airportsRate', () => {
-    const s = spec(build(pageOf(flightReport, 'airlines_airports'), 'aa_airports_rate'));
-    expect(s.query.groupBy).toEqual([{ table: FLIGHTS, column: 'ORIGIN_AIRPORT' }]);
+  test('depotsRate', () => {
+    const s = spec(build(pageOf(parcelReport, 'carriers_depots'), 'cd_depots_rate'));
+    expect(s.query.groupBy).toEqual([{ table: PARCELS, column: 'ORIGIN_DEPOT' }]);
     expect(s.query.measures.map((m) => [m.key, m.expr, m.hidden ?? false])).toEqual([
-      [`${FLIGHTS}.Delay Rate`, { k: 'bracket', name: 'Delay Rate' }, false],
-      ['filter:aaMinFlights', { k: 'bracket', name: 'Total Flights' }, true],
-      ['filter:aaRankRate', { k: 'bracket', name: 'Airport Rank' }, true],
+      [`${PARCELS}.Delay Rate`, { k: 'bracket', name: 'Delay Rate' }, false],
+      ['filter:aaMinParcels', { k: 'bracket', name: 'Total Parcels' }, true],
+      ['filter:aaRankRate', { k: 'bracket', name: 'Depot Rank' }, true],
     ]);
     expect(s.query.measureFilters.map((f) => [f.key, f.cond('v')])).toEqual([
-      ['filter:aaMinFlights', '(v IS NOT NULL AND (v >= 500))'],
+      ['filter:aaMinParcels', '(v IS NOT NULL AND (v >= 500))'],
       ['filter:aaRankRate', '(v IS NOT NULL AND (v <= 8))'],
     ]);
-    expect(s.query.orderBy).toEqual([{ key: `${FLIGHTS}.Delay Rate`, dir: 'desc', nulls: 'last' }]);
+    expect(s.query.orderBy).toEqual([{ key: `${PARCELS}.Delay Rate`, dir: 'desc', nulls: 'last' }]);
     expect(s.query.totals).toBeUndefined();
     expect(s.roles.Category[0].key).toBe('g0');
   });
 
   test('slicerSelectionAppliesToPage', () => {
     const st = noState();
-    st.slicers.set('overview_slicer_airline', ['Delta Air Lines Inc.']);
+    st.slicers.set('overview_slicer_carrier', ['Beacon Couriers']);
     const card = spec(build(overview, 'overview_kpi_operated', st));
-    expect(card.query.filters.map((f) => f.col)).toEqual([{ table: FLIGHTS, column: 'AIRLINE_NAME' }]);
-    expect(sqlOf(card)).toBe("(COALESCE(lower(c) IN (lower('Delta Air Lines Inc.')), FALSE))");
-    const own = spec(build(overview, 'overview_slicer_airline', st));
+    expect(card.query.filters.map((f) => f.col)).toEqual([{ table: PARCELS, column: 'CARRIER_NAME' }]);
+    expect(sqlOf(card)).toBe("(COALESCE(lower(c) IN (lower('Beacon Couriers')), FALSE))");
+    const own = spec(build(overview, 'overview_slicer_carrier', st));
     expect(own.query.filters).toEqual([]);
     expect(own.query.measures).toEqual([]);
-    expect(own.query.groupBy).toEqual([{ table: FLIGHTS, column: 'AIRLINE_NAME' }]);
+    expect(own.query.groupBy).toEqual([{ table: PARCELS, column: 'CARRIER_NAME' }]);
     // The other slicers of the page do see it.
     const day = spec(build(overview, 'overview_slicer_day', st));
-    expect(day.query.filters.map((f) => f.col.column)).toEqual(['AIRLINE_NAME']);
+    expect(day.query.filters.map((f) => f.col.column)).toEqual(['CARRIER_NAME']);
     // Slicers of other pages do not apply.
-    const other = spec(build(pageOf(flightReport, 'airlines_airports'), 'aa_airline_table', st));
+    const other = spec(build(pageOf(parcelReport, 'carriers_depots'), 'cd_carrier_table', st));
     expect(other.query.filters).toEqual([]);
   });
 
   test('anyUnsupportedMeasureFailsWholeVisual', () => {
-    const m: Model = structuredClone(flightModel);
-    m.tables.find((t) => t.name === FLIGHTS)!.measures.push({ table: FLIGHTS, name: 'Path Check', expression: 'IF(PATHCONTAINS("a|b", "a"), 1, 0)' });
-    const page = pageOf(flightReport, 'airlines_airports');
-    const v = structuredClone(visualOf(page, 'aa_airports_rate'));
-    v.roles.Y.push({ field: { kind: 'measure', table: FLIGHTS, name: 'Path Check' }, queryRef: `${FLIGHTS}.Path Check` });
-    expect(reason(buildVisualQuery(flightReport, page, v, m, noState()))).toMatch(/PATHCONTAINS/);
+    const m: Model = structuredClone(parcelModel);
+    m.tables.find((t) => t.name === PARCELS)!.measures.push({ table: PARCELS, name: 'Path Check', expression: 'IF(PATHCONTAINS("a|b", "a"), 1, 0)' });
+    const page = pageOf(parcelReport, 'carriers_depots');
+    const v = structuredClone(visualOf(page, 'cd_depots_rate'));
+    v.roles.Y.push({ field: { kind: 'measure', table: PARCELS, name: 'Path Check' }, queryRef: `${PARCELS}.Path Check` });
+    expect(reason(buildVisualQuery(parcelReport, page, v, m, noState()))).toMatch(/PATHCONTAINS/);
   });
 
   test('unknownVisualTypeUnsupported', () => {
     const v = { ...visualOf(overview, 'overview_kpi_operated'), type: 'treemap' };
-    expect(reason(buildVisualQuery(flightReport, overview, v, flightModel, noState()))).toBe('visual type treemap');
+    expect(reason(buildVisualQuery(parcelReport, overview, v, parcelModel, noState()))).toBe('visual type treemap');
   });
 
   test('textboxHasNoQuery', () => {
@@ -108,30 +108,30 @@ describe('every reference visual runs on the sample data', () => {
   let engine: Awaited<ReturnType<typeof createNodeEngine>>;
   beforeAll(async () => {
     engine = await createNodeEngine();
-    for (const t of flightModel.tables) {
+    for (const t of parcelModel.tables) {
       const plan = planPartition(t);
       if (!plan.ok) continue;
       const paths = new Map<string, string>();
       for (const n of plan.needs) {
-        const raw = new Uint8Array(await fs.readFile('tests/fixtures/flight_sample.csv'));
+        const raw = new Uint8Array(await fs.readFile('tests/fixtures/parcel_sample.csv'));
         await engine.registerFile(n.fileName, decodeForDuckDb(raw, n.encoding));
         paths.set(n.originalPath, n.fileName);
       }
       for (const s of plan.sql(paths)) await engine.exec(s);
     }
-    await materializeCalculated(engine, flightModel);
+    await materializeCalculated(engine, parcelModel);
   });
   afterAll(async () => engine.close());
 
   test('fixtureVisualsRun', async () => {
-    const ev = new SqlEvaluator(engine, flightModel);
+    const ev = new SqlEvaluator(engine, parcelModel);
     const st = noState();
-    st.slicers.set('overview_slicer_airline', ['delta air lines inc.']);
+    st.slicers.set('overview_slicer_carrier', ['beacon couriers']);
     let ran = 0;
     const results = new Map<string, Record<string, unknown>[]>();
-    for (const page of flightReport.pages) {
+    for (const page of parcelReport.pages) {
       for (const v of page.visuals) {
-        const s = buildVisualQuery(flightReport, page, v, flightModel, st);
+        const s = buildVisualQuery(parcelReport, page, v, parcelModel, st);
         if (s === null) continue;
         const r = await ev.evaluate(spec(s).query);
         if ('unsupported' in r) throw new Error(`${v.name}: ${r.reason}`);
@@ -141,15 +141,15 @@ describe('every reference visual runs on the sample data', () => {
     }
     expect(ran).toBe(27);
 
-    // The card under the Delta selection equals a direct count (the slicer matches case-insensitively).
-    const [{ n }] = await engine.query(`SELECT COUNT(*) AS n FROM "${FLIGHTS}"
-      WHERE lower("AIRLINE_NAME") = 'delta air lines inc.' AND "CANCELLED" = 0 AND "DIVERTED" = 0`);
+    // The card under the Beacon selection equals a direct count (the slicer matches case-insensitively).
+    const [{ n }] = await engine.query(`SELECT COUNT(*) AS n FROM "${PARCELS}"
+      WHERE lower("CARRIER_NAME") = 'beacon couriers' AND "CANCELLED" = 0 AND "RETURNED" = 0`);
     expect(n).toBeGreaterThan(0);
-    expect(results.get('overview_kpi_operated')).toEqual([{ [`${FLIGHTS}.Total Operated Flights`]: n }]);
+    expect(results.get('overview_kpi_operated')).toEqual([{ [`${PARCELS}.Total Delivered Parcels`]: n }]);
 
-    // aa_airports_rate: at most 8 airports, each with a Delay Rate, sorted descending.
-    const rate = results.get('aa_airports_rate')!;
-    const values = rate.map((row) => row[`${FLIGHTS}.Delay Rate`]);
+    // cd_depots_rate: at most 8 depots, each with a Delay Rate, sorted descending.
+    const rate = results.get('cd_depots_rate')!;
+    const values = rate.map((row) => row[`${PARCELS}.Delay Rate`]);
     expect(rate.length).toBeLessThanOrEqual(8);
     expect(values.every((x) => typeof x === 'number')).toBe(true);
     expect(values).toEqual([...values].sort((a, b) => (b as number) - (a as number)));

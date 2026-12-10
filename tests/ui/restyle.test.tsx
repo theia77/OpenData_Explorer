@@ -16,7 +16,7 @@ import { FilterPane } from '../../src/ui/FilterPane';
 import { VisualMenu } from '../../src/ui/VisualMenu';
 import { Placeholder } from '../../src/ui/visuals/Placeholder';
 
-const files = await fixtureFiles('tests/fixtures/flight');
+const files = await fixtureFiles('tests/fixtures/parcel');
 const [pbip] = await findPbipProjects(files);
 const model = await loadModel(files, pbip.modelDir);
 const report = await loadReport(files, pbip.reportDir);
@@ -25,7 +25,7 @@ const noEngine: Engine = {
   registerFile: async () => { throw new Error('none'); }, close: async () => {},
 };
 const project: LoadedProject = { project: pbip, model, report, engine: noEngine, issues: [], layoutOnly: false };
-const airline: FieldRef = { kind: 'column', table: 'flights_dec2015_clean', name: 'AIRLINE_NAME' };
+const carrier: FieldRef = { kind: 'column', table: 'parcels', name: 'CARRIER_NAME' };
 
 afterEach(cleanup);
 
@@ -40,7 +40,7 @@ function renderPane(page: Page, evaluator: Evaluator) {
 }
 
 test('filterSearchNarrowsLongLists', async () => {
-  const page: Page = { ...report.pages[0], filters: [{ name: 'basic', field: airline, condition: null }] };
+  const page: Page = { ...report.pages[0], filters: [{ name: 'basic', field: carrier, condition: null }] };
   const rows = Array.from({ length: 12 }, (_, i) => ({ g0: `Carrier ${i}` })).concat([{ g0: 'Zeta Air' }]);
   renderPane(page, { evaluate: async () => ({ rows }) });
   await screen.findByLabelText('Carrier 3');
@@ -49,14 +49,14 @@ test('filterSearchNarrowsLongLists', async () => {
 });
 
 test('shortListsHaveNoSearchBox', async () => {
-  const page: Page = { ...report.pages[0], filters: [{ name: 'basic', field: airline, condition: null }] };
+  const page: Page = { ...report.pages[0], filters: [{ name: 'basic', field: carrier, condition: null }] };
   renderPane(page, { evaluate: async () => ({ rows: [{ g0: 'A' }, { g0: 'B' }] }) });
   await screen.findByLabelText('A');
   expect(screen.queryByLabelText('Search values')).toBeNull();
 });
 
 test('clearFilterButtonHasLabel', () => {
-  const page: Page = { ...report.pages[0], filters: [{ name: 'f', field: airline, condition: { op: 'cmp', cmp: '>', value: 'A' } }] };
+  const page: Page = { ...report.pages[0], filters: [{ name: 'f', field: carrier, condition: { op: 'cmp', cmp: '>', value: 'A' } }] };
   const dispatch = renderPane(page, { evaluate: async () => ({ rows: [] }) });
   const btn = screen.getByRole('button', { name: 'Clear filter' });
   expect(btn.getAttribute('title')).toBe('Clear filter');
@@ -80,14 +80,14 @@ test('visualMenuOpensFromMoreOptions', () => {
 
 test('visualMenuTriggerNamesTheVisual', () => {
   const frame = createRef<HTMLDivElement>();
-  const titled = { name: 'v', vcObjects: { title: [{ properties: { text: { expr: { Literal: { Value: "'Delay by airline'" } } } } }] } } as unknown as Visual;
+  const titled = { name: 'v', vcObjects: { title: [{ properties: { text: { expr: { Literal: { Value: "'Delay by carrier'" } } } } }] } } as unknown as Visual;
   const { rerender } = render(
     <>
       <div ref={frame} />
       <VisualMenu frame={frame} page={{ name: 'p', displayName: 'P' } as Page} visual={titled} onOpenChange={() => {}} />
     </>,
   );
-  expect(screen.getByRole('button', { name: 'More options for Delay by airline' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'More options for Delay by carrier' })).toBeTruthy();
   rerender(
     <>
       <div ref={frame} />
@@ -101,8 +101,8 @@ test('filterCardBodyIdsNeverContainSpaces', () => {
   const page: Page = {
     ...report.pages[0],
     filters: [
-      { name: 'my filter', field: airline, condition: null },
-      { name: 'other filter', field: airline, condition: null },
+      { name: 'my filter', field: carrier, condition: null },
+      { name: 'other filter', field: carrier, condition: null },
     ],
   };
   renderPane(page, { evaluate: async () => ({ rows: [] }) });

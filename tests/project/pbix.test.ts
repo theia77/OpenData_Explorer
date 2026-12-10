@@ -6,7 +6,7 @@ import { openPbix } from '../../src/project/pbix';
 import { loadReport } from '../../src/report/load';
 import { loadPbixProject, PBIX_LAYOUT_ONLY_MESSAGE } from '../../src/app/loadProject';
 
-const FIXTURE = 'tests/fixtures/flight/Flight_Delay_Diagnostic.Report';
+const FIXTURE = 'tests/fixtures/parcel/Parcel_Delay_Report.Report';
 
 async function pbixOf(entries: Record<string, string | Uint8Array>): Promise<Uint8Array> {
   const zip = new JSZip();
@@ -57,7 +57,7 @@ describe('loadPbixProject', () => {
   it('givesLayoutOnlyProjectWithEmptyModel', async () => {
     const opened = await openPbix(await fixtureDefinitionAsPbix());
     if ('legacy' in opened) throw new Error('expected PBIR');
-    const loaded = await loadPbixProject(opened.files, 'Flights');
+    const loaded = await loadPbixProject(opened.files, 'Parcels');
     expect(loaded.layoutOnly).toBe(true);
     expect(loaded.layoutOnlyReason).toBe(PBIX_LAYOUT_ONLY_MESSAGE);
     expect(PBIX_LAYOUT_ONLY_MESSAGE).toBe(
@@ -65,7 +65,7 @@ describe('loadPbixProject', () => {
     );
     expect(loaded.model.tables).toEqual([]);
     expect(loaded.report.pages).toHaveLength(3);
-    expect(loaded.project.name).toBe('Flights');
+    expect(loaded.project.name).toBe('Parcels');
   });
 });
 

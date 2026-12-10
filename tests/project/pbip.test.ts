@@ -4,9 +4,9 @@ import { memoryProjectFiles } from '../../src/project/files';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 
 test('findsReferenceProject', async () => {
-  const p = await findPbipProjects(await fixtureFiles('tests/fixtures/flight'));
-  expect(p).toEqual([{ name: 'Flight_Delay_Diagnostic', pbipPath: 'Flight_Delay_Diagnostic.pbip',
-    reportDir: 'Flight_Delay_Diagnostic.Report', modelDir: 'Flight_Delay_Diagnostic.SemanticModel' }]);
+  const p = await findPbipProjects(await fixtureFiles('tests/fixtures/parcel'));
+  expect(p).toEqual([{ name: 'Parcel_Delay_Report', pbipPath: 'Parcel_Delay_Report.pbip',
+    reportDir: 'Parcel_Delay_Report.Report', modelDir: 'Parcel_Delay_Report.SemanticModel' }]);
 });
 
 test('findsProjectInSubfolder', async () => {
