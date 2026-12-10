@@ -36,7 +36,7 @@ const engineSpy = () => {
 
 test('aProjectOpensOnceAndAFailedOpenClosesItsEngine', async () => {
   // A project whose model has no TMDL files: loading it fails.
-  const base = await fixtureFiles('tests/fixtures/flight');
+  const base = await fixtureFiles('tests/fixtures/parcel');
   const entries: Record<string, Uint8Array> = {};
   for (const p of base.list()) if (!p.endsWith('.tmdl')) entries[p] = await base.read(p);
   h.files = memoryProjectFiles(entries);
@@ -90,8 +90,8 @@ test('landingLeadsWithTheDropZoneThenProjectsThenWhatYouCanDo', () => {
 
 test('largeDataAsksWithDialog', async () => {
   // The fixture plus its data file, reported as 2 GB.
-  const base = await fixtureFiles('tests/fixtures/flight');
-  const entries: Record<string, Uint8Array> = { 'data/parcels_mar2024.csv': new Uint8Array([1]) };
+  const base = await fixtureFiles('tests/fixtures/parcel');
+  const entries: Record<string, Uint8Array> = { 'data/parcels.csv': new Uint8Array([1]) };
   for (const p of base.list()) entries[p] = await base.read(p);
   const mem = memoryProjectFiles(entries);
   const files: ProjectFiles = { ...mem, size: async (p) => (p.endsWith('.csv') ? 2 * 1024 ** 3 : mem.size(p)) };

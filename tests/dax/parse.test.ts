@@ -3,7 +3,7 @@ import { fixtureFiles } from '../helpers/fixtureFiles';
 import { loadModel } from '../../src/model/load';
 import { parseDax, DaxSyntaxError } from '../../src/dax/parse';
 
-const files = await fixtureFiles('tests/fixtures/flight');
+const files = await fixtureFiles('tests/fixtures/parcel');
 const model = await loadModel(files, 'Parcel_Delay_Report.SemanticModel');
 
 describe('parseDax', () => {
@@ -21,7 +21,7 @@ describe('parseDax', () => {
   });
   test('RANKX empty arg and keywords', () => {
     const e = parseDax(
-      "RANKX(FILTER(ALL('parcels_mar2024'[ORIGIN_AIRPORT]), [Total Flights] >= 500), [Delay Rate], , DESC, DENSE)",
+      "RANKX(FILTER(ALL('parcels'[ORIGIN_DEPOT]), [Total Parcels] >= 500), [Delay Rate], , DESC, DENSE)",
     );
     expect(e.k).toBe('call');
     if (e.k !== 'call') return;
