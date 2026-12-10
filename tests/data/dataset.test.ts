@@ -251,3 +251,133 @@ test('utf16CsvIsDecoded', async () => {
   expect(new TextDecoder().decode(toUtf8(le))).toBe(text);
   expect(new TextDecoder().decode(toUtf8(be))).toBe(text);
 });
+
+const DIGITS_NOTE = (c: string) => `${c} loaded as Text: some values have more digits than a number column can hold.`;
+const DATES_NOTE = (c: string) => `${c} loaded as Text: day and month order is ambiguous.`;
+
+test('csvPaddedAndExponentLongDigitsAsText', async () => {
+  const ds = await newDataset();
+  const p = await importCsv(ds, 'pad.csv', enc('a, b\n1, 12345678901234567890.5\n2, 3.5\n'));
+  expect(p.columns).toEqual([
+    { name: 'a', type: 'int64' },
+    { name: 'b', type: 'string' },
+  ]);
+  expect(await ds.engine.query('SELECT a, b FROM "pad" ORDER BY a')).toEqual([
+    { a: 1, b: '12345678901234567890.5' },
+    { a: 2, b: '3.5' },
+  ]);
+  expect(p.notes).toEqual([DIGITS_NOTE('b')]);
+  const x = await importCsv(ds, 'exp.csv', enc('v,w\n1.234567890123456789e5,1.5e3\n2,2\n'));
+  expect(x.columns).toEqual([
+    { name: 'v', type: 'string' },
+    { name: 'w', type: 'double' },
+  ]);
+  expect(await ds.engine.query('SELECT v, w FROM "exp" ORDER BY w')).toEqual([
+    { v: '2', w: 2 },
+    { v: '1.234567890123456789e5', w: 1500 },
+  ]);
+  expect(x.notes).toEqual([DIGITS_NOTE('v')]);
+});
+
+test('csvLongWholeNumbersAsText', async () => {
+  const ds = await newDataset();
+  const t = await importCsv(ds, 'ids.csv', enc('id,mid,ok\n1234567890123456789,1234567890123456,123456789012345\n42,7,-5\n'));
+  expect(t.columns).toEqual([
+    { name: 'id', type: 'string' },
+    { name: 'mid', type: 'string' },
+    { name: 'ok', type: 'int64' },
+  ]);
+  expect(await ds.engine.query('SELECT id, mid, ok FROM "ids" ORDER BY ok')).toEqual([
+    { id: '42', mid: '7', ok: -5 },
+    { id: '1234567890123456789', mid: '1234567890123456', ok: 123456789012345 },
+  ]);
+  expect(t.notes).toEqual([DIGITS_NOTE('id'), DIGITS_NOTE('mid')]);
+});
+
+test('csvAmbiguousDatesAsText', async () => {
+  const ds = await newDataset();
+  const t = await importCsv(ds, 'd.csv', enc('OrderDate,n\n01/02/2024,1\n05/03/2024,2\n10/11/2024,3\n'));
+  expect(t.columns).toEqual([
+    { name: 'OrderDate', type: 'string' },
+    { name: 'n', type: 'int64' },
+  ]);
+  expect(await ds.engine.query('SELECT OrderDate FROM "d" ORDER BY n')).toEqual([
+    { OrderDate: '01/02/2024' },
+    { OrderDate: '05/03/2024' },
+    { OrderDate: '10/11/2024' },
+  ]);
+  expect(t.notes).toEqual([DATES_NOTE('OrderDate')]);
+  const ts = await importCsv(ds, 'ts.csv', enc('at\n01/02/2024 10:00:00\n05/03/2024 11:00:00\n'));
+  expect(ts.columns).toEqual([{ name: 'at', type: 'string' }]);
+  expect(ts.notes).toEqual([DATES_NOTE('at')]);
+  const yy = await importCsv(ds, 'yy.csv', enc('d\n01/02/24\n05/03/24\n'));
+  expect(yy.columns).toEqual([{ name: 'd', type: 'string' }]);
+  expect(await ds.engine.query('SELECT d FROM "yy" ORDER BY d')).toEqual([{ d: '01/02/24' }, { d: '05/03/24' }]);
+});
+
+test('csvDatesUseTheOrderAValueProves', async () => {
+  const ds = await newDataset();
+  const dm = await importCsv(ds, 'dm.csv', enc('d\n01/02/2024\n13/03/2024\n'));
+  expect(dm.columns).toEqual([{ name: 'd', type: 'dateTime' }]);
+  expect(await ds.engine.query('SELECT d FROM "dm" ORDER BY d')).toEqual([{ d: '2024-02-01T00:00:00' }, { d: '2024-03-13T00:00:00' }]);
+  const md = await importCsv(ds, 'md.csv', enc('d\n01/02/2024\n03/13/2024\n'));
+  expect(md.columns).toEqual([{ name: 'd', type: 'dateTime' }]);
+  expect(await ds.engine.query('SELECT d FROM "md" ORDER BY d')).toEqual([{ d: '2024-01-02T00:00:00' }, { d: '2024-03-13T00:00:00' }]);
+  const iso = await importCsv(ds, 'iso.csv', enc('d,t\n2024-01-02,2024-01-02 10:00:00\n2024-05-03,2024-05-03 11:00:00\n'));
+  expect(iso.columns).toEqual([
+    { name: 'd', type: 'dateTime' },
+    { name: 't', type: 'dateTime' },
+  ]);
+  expect([dm.notes, md.notes, iso.notes]).toEqual([[], [], []]);
+});
+
+test('csvRowCountMismatchFailsLoudly', async () => {
+  const e = await createNodeEngine();
+  engines.push(e);
+  // Simulate the text re-read seeing one more row than the typed read.
+  const skewed = {
+    ...e,
+    exec: async (sql: string) => {
+      await e.exec(sql);
+      const m = /^CREATE OR REPLACE TABLE "(__txt_\d+)"/.exec(sql);
+      if (m) await e.exec(`INSERT INTO "${m[1]}" SELECT * FROM "${m[1]}" LIMIT 1`);
+    },
+  };
+  const ds = createDataset(skewed);
+  await expect(importCsv(ds, 'big.csv', enc('id\n12345678901234567890\n2\n'))).rejects.toThrow(
+    "This file gave 2 rows when read as values but 3 when read as text, so it wasn't imported.",
+  );
+  expect(ds.tables).toEqual([]);
+});
+
+test('importRowsPinsTheCsvDialect', async () => {
+  const e = await createNodeEngine();
+  engines.push(e);
+  const seen: string[] = [];
+  const ds = createDataset({ ...e, exec: async (sql: string) => { seen.push(sql); await e.exec(sql); } });
+  await importRows(ds, 'T', 's', [{ name: 's', type: 'string' }], [['a\\"b'], ['x\\']], []);
+  expect(seen.find((s) => s.includes('read_csv'))).toContain(`delim=',', quote='"', escape='"'`);
+  expect(await ds.engine.query('SELECT s FROM "T" ORDER BY s')).toEqual([{ s: 'a\\"b' }, { s: 'x\\' }]);
+});
+
+test('changeToFixedDecimalRefusesLongDigits', async () => {
+  const ds = await newDataset();
+  await importRows(ds, 'T', 's', [{ name: 'n', type: 'string' }], [['1234567890123.4567'], ['98765432109876.5432'], ['1.5'], [null]], []);
+  expect(await applyStep(ds, 'T', { kind: 'changeType', column: 'n', to: 'decimal' })).toEqual({
+    ok: false,
+    reason: "2 value(s) in column n can't be converted to Fixed decimal number. The type was not changed.",
+  });
+  expect(ds.tables[0].steps).toEqual([]);
+  // 15 significant digits fit; rounding to 4 decimal places is Power BI parity (R8), so it is allowed.
+  await importRows(ds, 'U', 's', [{ name: 'n', type: 'string' }], [['12345678901.2345'], ['1.23456789012345678'], ['-100']], []);
+  expect(await applyStep(ds, 'U', { kind: 'changeType', column: 'n', to: 'decimal' })).toEqual({ ok: true });
+  expect(await ds.engine.query('SELECT n FROM "U" ORDER BY n')).toEqual([{ n: -100 }, { n: 1.2346 }, { n: 12345678901.2345 }]);
+  await importRows(ds, 'V', 's', [{ name: 'x', type: 'double' }], [[0.30000000000000004]], []);
+  expect(await applyStep(ds, 'V', { kind: 'changeType', column: 'x', to: 'decimal' })).toEqual({ ok: true });
+});
+
+test('importRowsHasNoNotes', async () => {
+  const ds = await newDataset();
+  const t = await importRows(ds, 'T', 's', [{ name: 'n', type: 'string' }], [['1']], []);
+  expect(t.notes).toEqual([]);
+});

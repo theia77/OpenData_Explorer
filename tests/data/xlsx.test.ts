@@ -215,3 +215,14 @@ test('importSheetLoads', async () => {
     { id: 2, name: 'Café', w: '1900-03-01 00:00:00', x: 2 },
   ]);
 });
+
+test('formulaWithoutSavedResultIsAProblem', async () => {
+  const d = await one(
+    row(1, str('A1', 'num'), str('B1', 'text'), str('C1', 'empty')) +
+      row(2, '<c r="A2"><f>SUM(1,2)</f></c>', '<c r="B2" t="str"><f>"x"</f></c>', '<c r="C2" t="str"><f>""</f><v></v></c>') +
+      row(3, '<c r="A3"><f t="shared" si="0"/><v></v></c>', str('B3', 'b'), str('C3', 'c')),
+  );
+  expect(d.problems.map((p) => p.column)).toEqual(['num', 'text']);
+  expect(d.problems[0].reason).toContain('2 cell(s) in column num');
+  expect(d.problems[0].reason).toContain('formulas with no saved result');
+});

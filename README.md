@@ -26,7 +26,9 @@ Your tables open in the **Data view**: the tables list on the left, a grid of ro
 
 ![The Data view: the tables list, the grid of a sales table, and three applied steps on the right](docs/screenshots/data-view.jpg)
 
-Each column's menu lets you **Rename**, **Remove** or **Change type** (Whole number, Decimal number, Fixed decimal number, Text, True/False, Date/time). Every change is listed under **Applied steps** on the right, and deleting a step undoes it while the others stay. If some values can't be converted to a new type, the change is refused and the app tells you how many values are the problem. Nothing is converted silently. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) is flagged with a warning.
+Each column's menu lets you **Rename**, **Remove** or **Change type** (Whole number, Decimal number, Fixed decimal number, Text, True/False, Date/time). Every change is listed under **Applied steps** on the right, and deleting a step undoes it while the others stay. If some values can't be converted to a new type, the change is refused and the app tells you how many values are the problem. Changing to Whole number or Fixed decimal number rounds values, as Power BI does.
+
+A column loads as Text, with a note saying why, when its numbers have more digits than a number column can hold or when its dates could be read as either day/month or month/day. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) or formulas with no saved result is flagged with a warning.
 
 Building report pages from your own data is not available yet. It is the next step, and for now imported data can be explored in the Data view. A `.pbip` project's tables can also be browsed from the Data view, read-only.
 

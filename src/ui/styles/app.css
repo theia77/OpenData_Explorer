@@ -402,7 +402,7 @@ body {
 .odx-grid-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--odx-s-3) var(--odx-s-4) var(--odx-s-4); }
 .odx-grid__error { flex: none; padding-bottom: var(--odx-s-2); }
 .odx-grid {
-  flex: 1; min-height: 0; overflow: auto; position: relative;
+  flex: 1; min-height: 0; overflow: auto; position: relative; scrollbar-gutter: stable;
   background: var(--odx-surface); border: 1px solid var(--odx-border); border-radius: var(--odx-r-md);
 }
 .odx-grid__inner { position: relative; width: max-content; min-width: 100%; }

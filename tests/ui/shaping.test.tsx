@@ -232,3 +232,12 @@ test('thrownStepShowsItsMessageAndKeepsFocus', async () => {
   expect(headerNames()).toEqual(['id', 'name']);
   expect(document.activeElement).toBe(del);
 });
+
+test('textLoadedColumnsAreExplained', async () => {
+  const e = await createNodeEngine();
+  engines.push(e);
+  const ds = createDataset(e);
+  await importCsv(ds, 'ids.csv', enc('id\n12345678901234567890\n2\n'));
+  render(<Harness initial={datasetProject(ds, 'ids')} />);
+  expect(await screen.findByText('id loaded as Text: some values have more digits than a number column can hold.')).toBeTruthy();
+});
