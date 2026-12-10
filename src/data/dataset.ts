@@ -2,13 +2,14 @@ import type { Engine, Row } from '../engine/engine';
 import { sqlIdent, sqlString } from '../engine/engine';
 import { registerEngineFile } from '../engine/sandbox';
 import { MODEL_TYPE_MAP } from '../m/toSql';
-import type { Measure, Model, Table } from '../model/types';
+import type { Measure, Model, Relationship, Table } from '../model/types';
 import type { Literal, Report } from '../report/types';
 import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
 import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { toUtf8 } from './text';
 import { normaliseQueryTable } from './queryTypes';
+import { freeName, numbered } from './order';
 
 export interface ColumnProblem { column: string; reason: string }
 export interface ImportedTable {
@@ -26,11 +27,19 @@ export interface ImportedTable {
  * on it. Like `tables`, `report` and `measures` are replaced in place as the user edits (the report itself is
  * immutable: see src/builder/report.ts); shaping keeps the report in step with renamed columns.
  */
-export interface Dataset { engine: Engine; tables: ImportedTable[]; measures: Measure[]; report: Report }
-export type StepResult = { ok: true } | { ok: false; reason: string };
+export interface Dataset {
+  engine: Engine;
+  tables: ImportedTable[];
+  measures: Measure[];
+  report: Report;
+  /** Many-to-one relationships between the tables (src/data/relationships.ts), each active, filtering one way. */
+  relationships: Relationship[];
+}
+/** `notice`: something the change also did that the user should be told (a relationship it removed). */
+export type StepResult = { ok: true; notice?: string } | { ok: false; reason: string };
 
 export function createDataset(engine: Engine): Dataset {
-  return { engine, tables: [], measures: [], report: newBuiltReport() };
+  return { engine, tables: [], measures: [], report: newBuiltReport(), relationships: [] };
 }
 
 const counters = new WeakMap<Dataset, number>();
@@ -58,19 +67,19 @@ async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: Dat
   const plan = planSteps(raw, steps);
   if (!plan.ok) return plan;
   if (plan.columns.length === 0) return { ok: false as const, step: steps.length, reason: 'A table needs at least one column' };
-  await ds.engine.exec(
-    `CREATE OR REPLACE TABLE ${sqlIdent(name)} AS SELECT ${plan.select} FROM ${sqlIdent(rawTable)} ORDER BY rowid`,
-  );
+  // A single-table SELECT keeps the raw table's stored order (see ./order.ts).
+  await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(name)} AS SELECT ${plan.select} FROM ${sqlIdent(rawTable)}`);
   return plan;
 }
 
 const CSV_OPTIONS = 'header=true, auto_detect=true, sample_size=-1';
 
-type TextReason = 'digits' | 'dates' | 'years';
+type TextReason = 'digits' | 'dates' | 'years' | 'fractions';
 const TEXT_NOTES: Record<TextReason, (column: string) => string> = {
   digits: (c) => `${c} loaded as Text: some values have more digits than a number column can hold.`,
   dates: (c) => `${c} loaded as Text: day and month order is ambiguous.`,
   years: (c) => `${c} loaded as Text: two-digit years don't say which century.`,
+  fractions: (c) => `${c} loaded as Text: some times have fractions of a second, which a Date/time column would not show.`,
 };
 const DATE_TYPES = new Set(['DATE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE']);
 
@@ -116,6 +125,14 @@ async function normaliseRaw(
       let formats: Row | undefined;
       for (const c of dates) {
         const v = sqlIdent(c.name);
+        if (c.duck !== 'DATE') {
+          // Date/time values are shown to the second; any fraction would be hidden, so the column keeps its text.
+          const [f] = await engine.query(`SELECT COUNT(*) FILTER (WHERE epoch_us(${v}) % 1000000 <> 0) AS n FROM ${sqlIdent(rawTable)}`);
+          if (Number(f.n) > 0) {
+            c.asText = 'fractions';
+            continue;
+          }
+        }
         const [p] = await engine.query(
           `SELECT COUNT(*) FILTER (WHERE regexp_matches(${strip(v)}, '^[0-9]{1,2}[-/.][0-9]{1,2}[-/.]')) AS n, ${datePart(v, 1)} AS p1, ${datePart(v, 2)} AS p2 FROM ${sqlIdent(txt)}`,
         );
@@ -130,7 +147,7 @@ async function normaliseRaw(
     }
     const usesText = cols.some((c) => c.asText);
     if (usesText) {
-      // The join below pairs typed and text rows by rowid; it is only sound when both reads saw the same rows.
+      // The join below pairs typed and text rows by position; it is only sound when both reads saw the same rows.
       const [counts] = await engine.query(`SELECT (SELECT COUNT(*) FROM ${sqlIdent(rawTable)}) AS a, (SELECT COUNT(*) FROM ${sqlIdent(txt)}) AS b`);
       if (Number(counts.a) !== Number(counts.b)) {
         throw new Error(`This file gave ${Number(counts.a)} rows when read as values but ${Number(counts.b)} when read as text, so it wasn't imported.`);
@@ -144,10 +161,12 @@ async function normaliseRaw(
     });
     const changed = usesText || cols.some((c) => c.duck !== MODEL_TYPE_MAP[c.type] || c.duck === 'TIMESTAMP WITH TIME ZONE');
     if (changed) {
-      const from = usesText
-        ? `${sqlIdent(rawTable)} r JOIN ${sqlIdent(txt)} t ON r.rowid = t.rowid`
-        : `${sqlIdent(rawTable)} r`;
-      await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT ${exprs.join(', ')} FROM ${from} ORDER BY r.rowid`);
+      // Typed and text rows pair up by their position in the file (never by `rowid`, which a column may hide).
+      const ord = freeName('__odx_row', cols.map((c) => c.name));
+      const sql = usesText
+        ? `SELECT ${exprs.join(', ')} FROM ${numbered(rawTable, ord)} r JOIN ${numbered(txt, ord)} t ON r.${sqlIdent(ord)} = t.${sqlIdent(ord)} ORDER BY r.${sqlIdent(ord)}`
+        : `SELECT ${exprs.join(', ')} FROM ${sqlIdent(rawTable)} r`;
+      await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS ${sql}`);
     }
     return {
       columns: cols.map((c) => ({ name: c.name, type: c.type })),
@@ -181,7 +200,7 @@ async function dropQuietly(engine: Engine, ...tables: string[]) {
 
 const queues = new WeakMap<Dataset, Promise<unknown>>();
 /** Runs imports of one dataset one after another, so names and raw tables never collide. */
-function serialised<T>(ds: Dataset, job: () => Promise<T>): Promise<T> {
+export function serialised<T>(ds: Dataset, job: () => Promise<T>): Promise<T> {
   const run = (queues.get(ds) ?? Promise.resolve()).catch(() => {}).then(job);
   queues.set(ds, run);
   return run;
@@ -338,10 +357,47 @@ async function commit(ds: Dataset, t: ImportedTable, steps: Step[], engineErrorP
     t.steps = steps;
     t.columns = plan.columns;
     ds.report = renameColumns(ds.report, t.name, renames);
-    return { ok: true };
+    const notice = pruneRelationships(ds, t, renames);
+    return notice ? { ok: true, notice } : { ok: true };
   } catch (e) {
     return { ok: false, reason: engineErrorPrefix + messageOf(e) };
   }
+}
+
+const relText = (r: Relationship) => `${r.fromTable}[${r.fromColumn}] to ${r.toTable}[${r.toColumn}]`;
+
+/**
+ * Drops the relationships of table `t` that its new columns break: a key column renamed (`renames`, old → new name)
+ * or removed, or a key whose type no longer matches the other side. Returns what it removed, for the user.
+ */
+function pruneRelationships(ds: Dataset, t: ImportedTable, renames: Map<string, string>): string | undefined {
+  const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const columnOf = (table: string, column: string) =>
+    ds.tables.find((x) => eq(x.name, table))?.columns.find((c) => eq(c.name, column));
+  const said: string[] = [];
+  ds.relationships = ds.relationships.filter((r) => {
+    const ends = [{ table: r.fromTable, column: r.fromColumn }, { table: r.toTable, column: r.toColumn }];
+    if (!ends.some((e) => eq(e.table, t.name))) return true;
+    let why: string | undefined;
+    for (const end of ends) {
+      if (!eq(end.table, t.name)) continue;
+      const to = [...renames].find(([from]) => eq(from, end.column))?.[1];
+      if (to === undefined && columnOf(end.table, end.column)) continue; // even a change of case ends it
+      why = `${end.table}[${end.column}] was ${to === undefined ? 'removed' : `renamed to ${to}`}`;
+      break;
+    }
+    if (!why) {
+      const [a, b] = ends.map((e) => columnOf(e.table, e.column)!);
+      if (a.type !== b.type) {
+        const [mine, other] = eq(r.fromTable, t.name) ? [ends[0], ends[1]] : [ends[1], ends[0]];
+        const [mt, ot] = eq(r.fromTable, t.name) ? [a.type, b.type] : [b.type, a.type];
+        why = `${mine.table}[${mine.column}] is now ${TYPE_LABELS[mt]} and ${other.table}[${other.column}] is ${TYPE_LABELS[ot]}`;
+      }
+    }
+    if (why) said.push(`The relationship ${relText(r)} was removed because ${why}.`);
+    return !why;
+  });
+  return said.length ? said.join(' ') : undefined;
 }
 
 export async function applyStep(ds: Dataset, table: string, step: Step): Promise<StepResult> {
@@ -413,7 +469,7 @@ export function datasetModel(ds: Dataset): Model {
     sourceQueryCulture: 'en-US',
     valueFilterBehavior: 'automatic',
     tables,
-    relationships: [],
+    relationships: ds.relationships.map((r) => ({ ...r })),
     unsupported,
     docs: [],
   };

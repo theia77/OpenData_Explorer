@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import {
   ChartColumnBig, ChevronDown, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, Database, Filter, Merge, SquareTerminal, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, Database, Filter, Merge, Network, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from 'lucide-react';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -43,6 +43,7 @@ import { ViewRail } from './shell/ViewRail';
 import { AppendDialog } from './queries/AppendDialog';
 import { MergeDialog } from './queries/MergeDialog';
 import { initialSql, SqlView, type SqlState } from './sql/SqlView';
+import { ModelView } from './model/ModelView';
 
 interface Props {
   project: LoadedProject;
@@ -116,10 +117,11 @@ const noop = () => {};
 const VIEWS = [
   { id: 'report', label: 'Report', icon: <ChartColumnBig size={20} aria-hidden="true" /> },
   { id: 'data', label: 'Data', icon: <Table2 size={20} aria-hidden="true" /> },
+  { id: 'model', label: 'Model', icon: <Network size={20} aria-hidden="true" /> },
 ];
 /** Imported datasets also have the SQL view. */
 const DATASET_VIEWS = [...VIEWS, { id: 'sql', label: 'SQL', icon: <SquareTerminal size={20} aria-hidden="true" /> }];
-type ViewId = 'report' | 'data' | 'sql';
+type ViewId = 'report' | 'data' | 'model' | 'sql';
 
 /**
  * The opened project in the app shell: header (Home, theme; export for a .pbip), the ribbon for an imported dataset,
@@ -130,6 +132,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [view, setView] = useState<ViewId>('report');
   const [sql, setSql] = useState<SqlState>(() => initialSql(project));
   const [queryDialog, setQueryDialog] = useState<'merge' | 'append'>();
+  /** Asks the Model view to open New relationship (the ribbon's command); a new number asks again. */
+  const [relationshipRequest, setRelationshipRequest] = useState(0);
   const [dataStatus, setDataStatus] = useState<string>();
   const [handoff, setHandoff] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -190,13 +194,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const page = pages[pageIndex];
   const onData = view === 'data';
   const onSql = view === 'sql';
+  const onModel = view === 'model';
   /** Away from the Report view (Data or SQL): report editing, export and the report panes are off. */
   const offReport = view !== 'report';
   // "Go to Data view" unmounts the button that had focus; the Data view takes it (`handoff`) when it mounts.
   const selectView = (id: string) => {
     setHandoff(false);
     setReveal(undefined);
-    setView(id === 'data' ? 'data' : id === 'sql' && ds ? 'sql' : 'report');
+    setView(id === 'data' ? 'data' : id === 'model' ? 'model' : id === 'sql' && ds ? 'sql' : 'report');
   };
   /** A table made by Merge or Append opens in the Data view, selected. */
   const showNewTable = (table: string) => {
@@ -555,7 +560,18 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         },
       ],
     },
-    { id: 'modeling', label: 'Modeling', groups: [{ id: 'calculations', label: 'Calculations', commands: [measureCommand] }] },
+    {
+      id: 'modeling', label: 'Modeling', groups: [
+        {
+          id: 'relationships', label: 'Relationships', commands: [{
+            id: 'new-relationship', label: 'New relationship', icon: <Network size={20} aria-hidden="true" />,
+            title: 'Relate a column of one table to the matching column of another, in the Model view',
+            onSelect: () => { selectView('model'); setRelationshipRequest((n) => n + 1); },
+          }],
+        },
+        { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
+      ],
+    },
     {
       id: 'view', label: 'View', groups: [{
         id: 'theme', label: 'Theme', commands: THEMES.map(({ mode, label }) => {
@@ -575,6 +591,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       }],
     },
   ];
+  const relCount = project.model.relationships.length;
+  const modelStatus = `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}, ${relCount} ${relCount === 1 ? 'relationship' : 'relationships'}`;
   const issueCount = `${project.issues.length} issue${project.issues.length === 1 ? '' : 's'} while loading`;
 
   return (
@@ -630,7 +648,9 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
               </Banner>
             </div>
           )}
-          {onSql ? (
+          {onModel ? (
+            <ModelView project={project} onChange={onProjectChange} newRequest={relationshipRequest} />
+          ) : onSql ? (
             <SqlView
               project={project} state={sql} onState={setSql}
               onSaved={() => { if (ds) onProjectChange?.(datasetProject(ds, project.project.name)); }}
@@ -687,7 +707,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         )}
       </div>
       <StatusBar
-        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : onSql ? `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}` : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
+        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : onModel ? modelStatus : onSql ? `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}` : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
         right={offReport ? undefined : ds ? (visual ? `${describe(visual)} \u00b7 ${visual.width} \u00d7 ${visual.height} at ${visual.x}, ${visual.y}` : undefined) : visualTitle}
       />
       {imp.dialog}

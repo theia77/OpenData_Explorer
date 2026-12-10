@@ -42,6 +42,8 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
   const stepBusy = useRef(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState('');
+  /** What a shaping change also did (a relationship it removed). */
+  const [info, setInfo] = useState('');
   const [stepError, setStepError] = useState('');
   const [stepsOpen, setStepsOpen] = useState(() => !isNarrow());
 
@@ -103,6 +105,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
   const select = (name: string) => {
     setSelected(name);
     setNotice('');
+    setInfo('');
     setStepError('');
   };
   /** One shaping action at a time per view: a second one started meanwhile is ignored (a dialog shows why). */
@@ -113,6 +116,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
     try {
       const result = await job();
       if (!result.ok) pendingFocus.current = null;
+      setInfo(result.ok && result.notice ? result.notice : '');
       return result;
     } catch (e) {
       pendingFocus.current = null;
@@ -193,6 +197,11 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
         {notice && (
           <div className="odx-dataview__banner">
             <Banner tone="error" onDismiss={() => setNotice('')}>{notice}</Banner>
+          </div>
+        )}
+        {info && (
+          <div className="odx-dataview__banner">
+            <Banner tone="info" title="Relationship removed" onDismiss={() => setInfo('')}>{info}</Banner>
           </div>
         )}
         {table && reasons.length > 0 && (
