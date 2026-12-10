@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LoadedProject } from '../../app/loadProject';
 import { BuilderError } from '../../builder/report';
 import type { InteractionState } from '../../query/visualQuery';
-import type { Report, Visual } from '../../report/types';
+import type { Model } from '../../model/types';
+import type { FieldRef, Report, Visual } from '../../report/types';
 import type { InteractionAction } from '../interaction';
 
 const HISTORY = 100;
@@ -10,16 +11,57 @@ const HISTORY = 100;
 /** The slicer field (or none) and fields of a visual, to tell whether a slicer's selection still means anything. */
 const fieldsKey = (v: Visual) => `${v.type}|${JSON.stringify(v.roles)}`;
 
+const low = (x: string) => x.toLowerCase();
+/** The filters of a report by name, each with its field. */
+function filtersByName(r: Report): Map<string, string> {
+  const all = [...r.filters, ...r.pages.flatMap((p) => [...p.filters, ...p.visuals.flatMap((v) => v.filters)])];
+  return new Map(all.map((f) => [f.name, JSON.stringify(f.field)] as const));
+}
+/** Whether the model has the column a field reads (a measure: the measure). */
+function inModel(model: Model, f: FieldRef): boolean {
+  const t = model.tables.find((x) => low(x.name) === low(f.table));
+  if (!t) return false;
+  return f.kind === 'measure'
+    ? t.measures.some((m) => low(m.name) === low(f.name))
+    : t.columns.some((c) => low(c.name) === low(f.name));
+}
+
 /**
- * The interaction-state clean-up an edit needs: a slicer that is gone or whose field or type changed drops its
- * selection (its values would filter another field), and a highlight whose source changed is cleared.
+ * The interaction-state clean-up a change of the report or model needs, so that no selection or condition picked
+ * for one thing ever applies to another:
+ * - a slicer that is gone or whose field or type changed drops its selection (its values would filter another
+ *   field), and so does one whose field is no longer in the model (its selection would block the page);
+ * - the condition picked in a filter card is forgotten when that filter is gone, now filters another field, or its
+ *   field is no longer in the model (a later filter or column of the same name must not inherit it);
+ * - a highlight whose source changed is cleared.
  */
-export function staleInteractions(prev: Report, next: Report, state: InteractionState): InteractionAction[] {
+export function staleInteractions(prev: Report, next: Report, state: InteractionState, model?: Model): InteractionAction[] {
   const before = new Map(prev.pages.flatMap((p) => p.visuals.map((v) => [v.name, fieldsKey(v)] as const)));
-  const after = new Map(next.pages.flatMap((p) => p.visuals.map((v) => [v.name, fieldsKey(v)] as const)));
-  const changed = (name: string) => before.get(name) !== after.get(name);
+  const nextVisuals = new Map(next.pages.flatMap((p) => p.visuals.map((v) => [v.name, v] as const)));
+  const changed = (name: string) => {
+    const v = nextVisuals.get(name);
+    return v === undefined || before.get(name) !== fieldsKey(v);
+  };
+  const lost = (v: Visual | undefined) =>
+    model !== undefined && v !== undefined && Object.values(v.roles).flat().some((p) => !p.unsupported && !inModel(model, p.field));
   const out: InteractionAction[] = [];
-  for (const [name, values] of state.slicers) if (values.length > 0 && changed(name)) out.push({ type: 'slicer', visual: name, values: [] });
+  for (const [name, values] of state.slicers) {
+    if (values.length > 0 && (changed(name) || lost(nextVisuals.get(name)))) out.push({ type: 'slicer', visual: name, values: [] });
+  }
+  const oldFilters = filtersByName(prev);
+  const newFilters = filtersByName(next);
+  const fieldOf = (name: string): FieldRef | undefined => {
+    const key = newFilters.get(name);
+    return key === undefined ? undefined : (JSON.parse(key) as FieldRef);
+  };
+  for (const name of state.filterOverrides.keys()) {
+    const now = newFilters.get(name);
+    const was = oldFilters.get(name);
+    const field = fieldOf(name);
+    if (now === undefined || (was !== undefined && was !== now) || (model !== undefined && field !== undefined && !inModel(model, field))) {
+      out.push({ type: 'forgetFilter', name });
+    }
+  }
   if (state.highlight && changed(state.highlight.source)) out.push({ type: 'clearHighlight' });
   return out;
 }
@@ -63,6 +105,17 @@ export function useReportEditor(
 
   const ds = project.dataset;
   if (ds && history.current.base !== ds.report) history.current = { base: ds.report, past: [], future: [] };
+
+  // A report or model changed by something else (shaping in the Data view, measures, relationships) gets the same
+  // clean-up as an edit here; an edit here does it at once (see `apply`) and is not cleaned up twice.
+  const seen = useRef({ report: project.report, model: project.model });
+  useEffect(() => {
+    const was = seen.current;
+    if (was.report === project.report && was.model === project.model) return;
+    seen.current = { report: project.report, model: project.model };
+    const { state: s, dispatch: d } = latest.current;
+    for (const a of staleInteractions(was.report, project.report, s, project.model)) d(a);
+  }, [project.report, project.model]);
   // A different kind of edit ends a merge run (see EditOptions); so does any edit without a key.
 
   const apply = useCallback((next: Report) => {
@@ -72,7 +125,8 @@ export function useReportEditor(
     const prev = set.report;
     set.report = next;
     history.current.base = next;
-    for (const a of staleInteractions(prev, next, s)) d(a);
+    for (const a of staleInteractions(prev, next, s, p.model)) d(a);
+    seen.current = { report: next, model: p.model };
     change?.({ ...p, report: next });
     rerender((n) => n + 1);
   }, []);

@@ -9,6 +9,7 @@ import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
 import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { toUtf8 } from './text';
 import { normaliseQueryTable } from './queryTypes';
+import { daxReferences } from '../dax/parse';
 import { freeName, numbered } from './order';
 
 export interface ColumnProblem { column: string; reason: string }
@@ -340,22 +341,84 @@ function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
 }
 
 /**
+ * The raw column each removed column of a table came from, by its (lower-case) name when it was removed: a measure
+ * that still refers to that name may only come back to life on that same raw column (the Remove step deleted).
+ */
+const removedColumns = new WeakMap<ImportedTable, Map<string, string>>();
+
+/**
+ * The measures with their references to table `t` following its columns from `before` to `after` (raw name →
+ * shaped name), or why the change is refused: it would make a measure use a different column than the one it was
+ * written for (another column taking the name of a removed one).
+ */
+function followColumns(
+  ds: Dataset,
+  t: ImportedTable,
+  before: Map<string, string>,
+  after: Map<string, string>,
+): { measures: Measure[] } | { reason: string } {
+  const low = (x: string) => x.toLowerCase();
+  const rawOf = (names: Map<string, string>, name: string) => [...names].find(([, n]) => low(n) === low(name))?.[0];
+  const lost = removedColumns.get(t);
+  const refused: { measure: string; column: string }[] = [];
+  const measures = ds.measures.map((m) => {
+    let refs;
+    try {
+      refs = daxReferences(m.expression).columns;
+    } catch {
+      return m; // can't be in the dataset: measures are checked when saved
+    }
+    let text = m.expression;
+    for (const ref of [...refs].reverse()) {
+      if (low(ref.table) !== low(t.name)) continue;
+      const was = rawOf(before, ref.column);
+      const name = was !== undefined && after.has(was) ? after.get(was)! : ref.column;
+      const now = rawOf(after, name);
+      // A reference that resolved before must stay on its column; one that didn't only revives on the column it lost.
+      const switches = now !== undefined && (was !== undefined ? now !== was : lost?.get(low(name)) !== now);
+      if (switches) refused.push({ measure: m.name, column: `${t.name}[${ref.column}]` });
+      if (name !== ref.column) text = `${text.slice(0, ref.start)}[${name.replace(/]/g, ']]')}]${text.slice(ref.end)}`;
+    }
+    return text === m.expression ? m : { ...m, expression: text };
+  });
+  if (refused.length > 0) {
+    const names = [...new Set(refused.map((r) => r.measure))];
+    const cols = [...new Set(refused.map((r) => r.column))];
+    return {
+      reason: `${names.length === 1 ? `Measure ${names[0]} refers` : `Measures ${names.join(', ')} refer`} to ${cols.join(', ')}, `
+        + `a column that was removed. This change would make ${names.length === 1 ? 'it' : 'them'} use a different column, so it was not made. `
+        + `Edit or delete ${names.length === 1 ? 'the measure' : 'those measures'} first, or choose another name.`,
+    };
+  }
+  return { measures };
+}
+
+/**
  * Rebuilds the shaped table for `steps`; commits steps and columns to `t` only when that works. Columns whose name
- * changes (a rename added, or removed) are renamed in the dataset's report too.
+ * changes (a rename added, or removed) are renamed in the dataset's report and in measure formulas too. A change that
+ * would make a measure use another column than its own is refused before anything is rebuilt.
  */
 async function commit(ds: Dataset, t: ImportedTable, steps: Step[], engineErrorPrefix = ''): Promise<StepResult> {
   try {
-    const plan = await buildShaped(ds, t.name, t.rawTable, t.raw, steps);
-    if (!plan.ok) return { ok: false, reason: plan.reason };
+    const planned = planSteps(t.raw, steps);
+    if (!planned.ok) return { ok: false, reason: planned.reason };
     const before = shapedNames(t.raw, t.steps);
     const after = shapedNames(t.raw, steps);
+    const followed = followColumns(ds, t, before, after);
+    if ('reason' in followed) return { ok: false, reason: followed.reason };
+    const plan = await buildShaped(ds, t.name, t.rawTable, t.raw, steps);
+    if (!plan.ok) return { ok: false, reason: plan.reason };
     const renames = new Map<string, string>();
+    const lost = removedColumns.get(t) ?? new Map<string, string>();
     for (const [raw, name] of before) {
       const next = after.get(raw);
-      if (next !== undefined && next !== name) renames.set(name, next);
+      if (next === undefined) lost.set(name.toLowerCase(), raw);
+      else if (next !== name) renames.set(name, next);
     }
+    removedColumns.set(t, lost);
     t.steps = steps;
     t.columns = plan.columns;
+    ds.measures = followed.measures;
     ds.report = renameColumns(ds.report, t.name, renames);
     const notice = pruneRelationships(ds, t, renames);
     return notice ? { ok: true, notice } : { ok: true };

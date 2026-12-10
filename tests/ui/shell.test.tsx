@@ -157,6 +157,23 @@ const makeDatasetProject = () => {
   return { project: datasetProject(ds, 'shop'), close: project.engine.close as ReturnType<typeof vi.fn> };
 };
 
+test('refreshingOrClosingTheTabAsksWhileImportedDataIsOpen', () => {
+  const leave = () => {
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  // A .pbip project is only read from disk: nothing to lose.
+  render(<ReportView project={makeProject().project} grouping="indian" />);
+  expect(leave()).toBe(false);
+  cleanup();
+  render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
+  expect(leave()).toBe(true);
+  // Once the project is closed (Home, or the view unmounts), leaving is free again.
+  cleanup();
+  expect(leave()).toBe(false);
+});
+
 test('leavingAnImportedDatasetAsksFirst', async () => {
   const { project, close } = makeDatasetProject();
   h.project = project;

@@ -574,17 +574,20 @@ const allFilters = (r: Report): FilterDef[] =>
 export function addFilter(r: Report, scope: FilterScope, field: FieldRef, model: Model): { report: Report; name: string } {
   if (field.kind === 'measure') fail(`A filter here takes a column: ${field.name} is a measure`);
   const c = resolveField(model, { kind: 'column', table: field.table, name: field.name });
-  const name = `f${nextNumber(allFilters(r).map((f) => f.name), /^f(\d+)$/)}`;
+  // Never the name of a filter removed earlier: a condition picked for that one must not apply to this one.
+  const n = Math.max(nextNumber(allFilters(r).map((f) => f.name), /^f(\d+)$/), (r.lastFilterNumber ?? 0) + 1);
+  const name = `f${n}`;
   const add = (fs: FilterDef[]) => {
     if (fs.some((f) => sameFieldRef(f.field, c))) fail(`This ${scope === 'report' ? 'report' : 'page' in scope ? 'page' : 'visual'} already filters on ${c.name}`);
     return [...fs, { name, field: c, condition: null }];
   };
-  if (scope === 'report') return { report: { ...r, filters: add(r.filters) }, name };
+  const counted = { ...r, lastFilterNumber: n };
+  if (scope === 'report') return { report: { ...counted, filters: add(r.filters) }, name };
   if ('page' in scope) {
     const p = pageOf(r, scope.page);
-    return { report: { ...r, pages: r.pages.map((x) => (x === p ? { ...x, filters: add(x.filters) } : x)) }, name };
+    return { report: { ...counted, pages: r.pages.map((x) => (x === p ? { ...x, filters: add(x.filters) } : x)) }, name };
   }
-  return { report: mapVisual(r, scope.visual, (v) => ({ ...v, filters: add(v.filters) })), name };
+  return { report: mapVisual(counted, scope.visual, (v) => ({ ...v, filters: add(v.filters) })), name };
 }
 
 /** Removes the filter with this name, wherever it is. */

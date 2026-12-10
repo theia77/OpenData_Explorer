@@ -5,8 +5,9 @@ import { relateColumns, relationshipText, removeRelationship, type ColumnRef } f
 import { TYPE_LABELS } from '../../data/steps';
 import { datasetProject } from '../../data/workspace';
 import { relationshipProblem } from '../../dax/context';
-import type { Relationship } from '../../model/types';
-import { Banner, Button, IconButton } from '../kit';
+import { daxReferences } from '../../dax/parse';
+import type { Model, Relationship } from '../../model/types';
+import { Banner, Button, confirmDialog, IconButton } from '../kit';
 import { isNarrow } from '../shell/narrow';
 import { SidePane } from '../shell/SidePane';
 import { layoutTables, relationshipLine } from './layout';
@@ -27,6 +28,35 @@ let dragging: ColumnRef | undefined;
 
 const usesColumn = (r: Relationship, table: string, column: string) =>
   (eq(r.fromTable, table) && eq(r.fromColumn, column)) || (eq(r.toTable, table) && eq(r.toColumn, column));
+
+/**
+ * The measures whose formula uses both tables, itself or through the measures it calls: those are the ones a
+ * relationship between the two can change.
+ */
+export function measuresAcross(model: Model, a: string, b: string): string[] {
+  const all = model.tables.flatMap((t) => t.measures);
+  const direct = new Map<string, { tables: string[]; calls: string[] }>(all.map((m) => {
+    try {
+      const r = daxReferences(m.expression);
+      return [m.name.toLowerCase(), { tables: [...r.tables, ...r.columns.map((c) => c.table)], calls: r.measures }];
+    } catch {
+      return [m.name.toLowerCase(), { tables: [], calls: [] }];
+    }
+  }));
+  const tablesOf = (name: string, seen: Set<string>): Set<string> => {
+    const key = name.toLowerCase();
+    const d = direct.get(key);
+    if (!d || seen.has(key)) return new Set();
+    seen.add(key);
+    const out = new Set(d.tables.map((t) => t.toLowerCase()));
+    for (const c of d.calls) for (const t of tablesOf(c, seen)) out.add(t);
+    return out;
+  };
+  return all.filter((m) => {
+    const ts = tablesOf(m.name, new Set());
+    return ts.has(a.toLowerCase()) && ts.has(b.toLowerCase());
+  }).map((m) => m.name);
+}
 
 /**
  * The Model view: every table as a box listing its columns, and the relationships as lines from the many side (*)
@@ -56,8 +86,16 @@ export function ModelView({ project, onChange, newRequest }: Props) {
     setNotice({ tone: 'success', text: `Relationship ${relationshipText(r)} created. Visuals can now use fields of both tables together.` });
     changed();
   };
-  const remove = (r: Relationship) => {
-    if (!ds || !removeRelationship(ds, r.name)) return;
+  const remove = async (r: Relationship) => {
+    if (!ds) return;
+    const uses = measuresAcross(model, r.fromTable, r.toTable);
+    const ok = await confirmDialog(
+      `Visuals and measures that use ${r.fromTable} and ${r.toTable} together may change value or show a placeholder.`
+        + (uses.length > 0 ? ` Measures that use both tables: ${uses.join(', ')}.` : '')
+        + " You can't undo deleting a relationship.",
+      { title: 'Delete this relationship?', confirmLabel: 'Delete', danger: true },
+    );
+    if (!ok || !removeRelationship(ds, r.name)) return;
     if (selected === r.name) setSelected(undefined);
     setNotice({ tone: 'success', text: `Relationship ${relationshipText(r)} deleted.` });
     changed();
@@ -214,7 +252,7 @@ export function ModelView({ project, onChange, newRequest }: Props) {
                       {notes.length > 0 && <span className="odx-model__relnote">{notes.join(', ')}</span>}
                     </button>
                     {ds && (
-                      <IconButton label={`Delete relationship ${text}`} icon={<Trash2 size={14} aria-hidden="true" />} onClick={() => remove(r)} />
+                      <IconButton label={`Delete relationship ${text}`} icon={<Trash2 size={14} aria-hidden="true" />} onClick={() => void remove(r)} />
                     )}
                   </li>
                 );
