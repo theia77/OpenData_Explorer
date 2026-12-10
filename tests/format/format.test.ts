@@ -8,16 +8,16 @@ import {
 
 describe('formatValue (owner screenshots)', () => {
   test('grouping', () => {
-    expect(formatValue(469717, '#,0', 'indian')).toBe('4,69,717');
-    expect(formatValue(105569, '#,0', 'indian')).toBe('1,05,569');
-    expect(formatValue(469717, '#,0', 'international')).toBe('469,717');
-    expect(formatValue(35151, '#,0', 'indian')).toBe('35,151');
+    expect(formatValue(482615, '#,0', 'indian')).toBe('4,82,615');
+    expect(formatValue(104236, '#,0', 'indian')).toBe('1,04,236');
+    expect(formatValue(482615, '#,0', 'international')).toBe('482,615');
+    expect(formatValue(12480, '#,0', 'indian')).toBe('12,480');
     expect(formatValue(123456789, '#,0', 'indian')).toBe('12,34,56,789');
   });
   test('percent and decimals', () => {
-    expect(formatValue(0.20597, '0.00%;-0.00%;0.00%', 'indian')).toBe('20.60%');
+    expect(formatValue(0.18403, '0.00%;-0.00%;0.00%', 'indian')).toBe('18.40%');
     expect(formatValue(0.7045, '0.0%;-0.0%;0.0%', 'indian')).toBe('70.5%');
-    expect(formatValue(62.61, '0.0', 'indian')).toBe('62.6');
+    expect(formatValue(62.61, '0.0', 'indian')).toBe('54.3');
     expect(formatValue(-0.05, '0.0%;(0.0%);-', 'indian')).toBe('(5.0%)');
     expect(formatValue(0, '0.0%;(0.0%);-', 'indian')).toBe('-');
   });
@@ -61,7 +61,7 @@ describe('format string features', () => {
 
 describe('general format', () => {
   test('no formatString', () => {
-    expect(formatValue(469717, undefined, 'indian')).toBe('469717');
+    expect(formatValue(482615, undefined, 'indian')).toBe('482615');
     expect(formatValue(0.1 + 0.2, undefined, 'indian')).toBe('0.3');
     expect(formatValue(62.61, undefined, 'indian')).toBe('62.61');
     expect(formatValue(true, undefined, 'indian')).toBe('True');
@@ -83,7 +83,7 @@ describe('formatWithUnits', () => {
     expect(formatWithUnits(-5512, '0', 'auto', undefined, 'international', 5512)).toBe('-5.5K');
   });
   test('none and small scale use the format string', () => {
-    expect(formatWithUnits(469717, '#,0', 'none', undefined, 'indian', 0)).toBe('4,69,717');
+    expect(formatWithUnits(482615, '#,0', 'none', undefined, 'indian', 0)).toBe('4,82,615');
     expect(formatWithUnits(42, '0.0', 'auto', undefined, 'indian', 42)).toBe('42.0');
     expect(formatWithUnits(null, '0', 'auto', undefined, 'indian', 5)).toBe('');
   });
@@ -102,7 +102,7 @@ describe('formatWithUnits with literal text', () => {
     expect(() => formatWithUnits(1.5e6, '"$"#,0', 'auto', undefined, 'indian', 1.5e6)).toThrow(/Unsupported/);
     expect(() => formatWithUnits(1.5e6, '$#,0', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
     expect(() => formatWithUnits(2500, '0.0%', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
-    expect(() => formatWithUnits(2500, '#,0 "flights"', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
+    expect(() => formatWithUnits(2500, '#,0 "parcels"', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
     expect(formatWithUnits(null, '0.0%', 'K', undefined, 'indian', 0)).toBe(''); // BLANK shows as nothing
   });
   test('unscaledOrPlainFormatsStillFormat', () => {
@@ -141,7 +141,7 @@ describe('trailing-comma scaling and General', () => {
   });
   test('General section', () => {
     expect(formatValue(62.61, 'General', 'indian')).toBe('62.61');
-    expect(formatValue(469717, 'general', 'indian')).toBe('469717');
+    expect(formatValue(482615, 'general', 'indian')).toBe('482615');
     expect(formatValue(-5, 'General', 'indian')).toBe('-5');
     expect(formatValue(-5, '0;General', 'indian')).toBe('5');
   });

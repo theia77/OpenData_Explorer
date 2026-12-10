@@ -61,8 +61,8 @@ describe('visuals', () => {
   const overview = pageOf('overview');
 
   test('cardShowsFormattedValue', async () => {
-    renderVisual(overview, visualOf(overview, 'overview_kpi_operated'), stub((q) => ({ rows: [{ [shownKeys(q)[0]]: 469717 }] })));
-    expect(await screen.findByText('4,69,717')).toBeTruthy();
+    renderVisual(overview, visualOf(overview, 'overview_kpi_operated'), stub((q) => ({ rows: [{ [shownKeys(q)[0]]: 482615 }] })));
+    expect(await screen.findByText('4,82,615')).toBeTruthy();
     expect(screen.getByText('Operated parcels')).toBeTruthy();
   });
 
@@ -92,7 +92,7 @@ describe('visuals', () => {
           { g0: 'Harbor Parcel', [parcels]: 6255, [rate]: 0.0694, [avg]: 42.9, [cancel]: 0.0008 },
           { g0: 'Beacon Couriers', [parcels]: 70288, [rate]: 0.1603, [avg]: 69.1, [cancel]: 0.0026 },
         ],
-        totals: { [parcels]: 469717, [rate]: 0.206, [avg]: 62.6, [cancel]: 0.0168 },
+        totals: { [parcels]: 482615, [rate]: 0.184, [avg]: 54.3, [cancel]: 0.0214 },
       };
     }));
     const table = await screen.findByRole('table');
@@ -102,7 +102,7 @@ describe('visuals', () => {
     expect(cells(rows[1])).toEqual(['Harbor Parcel', '6,255', '6.94%', '42.9', '0.08%']);
     expect(cells(rows[2])).toEqual(['Beacon Couriers', '70,288', '16.03%', '69.1', '0.26%']);
     expect(rows).toHaveLength(4);
-    expect(cells(rows[3])).toEqual(['Total', '4,69,717', '20.60%', '62.6', '1.68%']);
+    expect(cells(rows[3])).toEqual(['Total', '4,82,615', '18.40%', '54.3', '2.14%']);
     expect(rows[3].style.fontWeight).toBe('bold');
   });
 
