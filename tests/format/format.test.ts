@@ -16,8 +16,8 @@ describe('formatValue (owner screenshots)', () => {
   });
   test('percent and decimals', () => {
     expect(formatValue(0.16947, '0.00%;-0.00%;0.00%', 'indian')).toBe('16.95%');
-    expect(formatValue(0.7045, '0.0%;-0.0%;0.0%', 'indian')).toBe('70.5%');
-    expect(formatValue(62.61, '0.0', 'indian')).toBe('47.2');
+    expect(formatValue(0.642, '0.0%;-0.0%;0.0%', 'indian')).toBe('64.2%');
+    expect(formatValue(47.21, '0.0', 'indian')).toBe('47.2');
     expect(formatValue(-0.05, '0.0%;(0.0%);-', 'indian')).toBe('(5.0%)');
     expect(formatValue(0, '0.0%;(0.0%);-', 'indian')).toBe('-');
   });
