@@ -8,6 +8,7 @@ import { loadReport } from '../report/load';
 import { decodeForDuckDb, emptyTableSql, planPartition, type FileNeed, type LoadPlan } from '../m/toSql';
 import { PBIX_LAYOUT_ONLY_MESSAGE } from '../project/pbix';
 import { materializeCalculated } from '../dax/calculated';
+import type { Dataset } from '../data/dataset';
 
 /** A located data file: its size is known without reading it. */
 export interface ResolvedFile { size: number; read(): Promise<Uint8Array> }
@@ -28,6 +29,8 @@ export interface LoadedProject {
   layoutOnly: boolean;
   /** Replaces the default layout-only wording in placeholders and the banner (a known state, not an unsupported feature). */
   layoutOnlyReason?: string;
+  /** Set for a workspace built from imported Excel/CSV files. */
+  dataset?: Dataset;
 }
 
 export interface LoadOptions {
@@ -80,7 +83,7 @@ const isOutOfMemory = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
   return OOM_PATTERNS.some((re) => re.test(m));
 };
-const messageOf = (e: unknown) => (isOutOfMemory(e) ? OUT_OF_MEMORY_MESSAGE : e instanceof Error ? e.message : String(e));
+export const messageOf = (e: unknown) => (isOutOfMemory(e) ? OUT_OF_MEMORY_MESSAGE : e instanceof Error ? e.message : String(e));
 
 /**
  * Loads a project into `engine`: model, report, one DuckDB table per M partition, then calculated tables/columns.

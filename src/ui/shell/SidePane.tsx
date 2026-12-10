@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react';
 import { ChevronLeft, PanelRightClose } from 'lucide-react';
 import { IconButton } from '../kit';
 
@@ -7,10 +7,12 @@ interface Props {
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
+  /** The title element, focusable programmatically (tabIndex -1). */
+  titleRef?: Ref<HTMLHeadingElement>;
 }
 
 /** A collapsible pane on the right. Collapsed, it is a 32px strip with its title written vertically. */
-export function SidePane({ title, open, onToggle, children }: Props) {
+export function SidePane({ title, open, onToggle, children, titleRef }: Props) {
   const bodyId = useId();
   const collapseRef = useRef<HTMLButtonElement>(null);
   const expandRef = useRef<HTMLButtonElement>(null);
@@ -36,7 +38,7 @@ export function SidePane({ title, open, onToggle, children }: Props) {
   return (
     <aside className="odx-sidepane odx-sidepane--open" aria-label={title}>
       <div className="odx-sidepane__header">
-        <h2 className="odx-sidepane__title">{title}</h2>
+        <h2 ref={titleRef} tabIndex={-1} className="odx-sidepane__title">{title}</h2>
         <IconButton
           ref={collapseRef} label={`Collapse ${title}`} icon={<PanelRightClose size={16} aria-hidden="true" />} onClick={onToggle}
           aria-expanded aria-controls={bodyId}
