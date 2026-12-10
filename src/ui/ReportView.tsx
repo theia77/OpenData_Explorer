@@ -179,6 +179,18 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     setView('data');
     setReveal((r) => ({ table: result.added[0].name, seq: (r?.seq ?? 0) + 1 }));
   };
+  // Imported data lives only in this tab: a refresh, Back or closing the tab asks first, as Home does. The guard goes
+  // when the view does (leaving through Home unmounts it).
+  const hasData = ds !== undefined;
+  useEffect(() => {
+    if (!hasData) return undefined;
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [hasData]);
   const goHome = async () => {
     if (!onHome) return;
     if (ds) {

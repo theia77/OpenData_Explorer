@@ -76,4 +76,6 @@ export interface Report {
   pages: Page[];
   filters: FilterDef[];
   theme: Theme;
+  /** The highest number a built filter (`f<n>`) has had in this report, so a removed filter's name is not reused. */
+  lastFilterNumber?: number;
 }

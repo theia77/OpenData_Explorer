@@ -4,6 +4,9 @@ import type { FieldRef, Report, Visual } from '../../src/report/types';
 import type { InteractionState } from '../../src/query/visualQuery';
 import { emptyInteractionState, reduceInteraction, type InteractionAction } from '../../src/ui/interaction';
 import { fixtureFiles } from '../helpers/fixtureFiles';
+import type { Model } from '../../src/model/types';
+import { addField, addFilter, addVisual, newBuiltReport, removeVisual } from '../../src/builder/report';
+import { staleInteractions } from '../../src/ui/builder/useReportEditor';
 
 const cause: FieldRef = { kind: 'column', table: 'Delay Causes', name: 'Cause' };
 const airline: FieldRef = { kind: 'column', table: 'flights_dec2015_clean', name: 'AIRLINE_NAME' };
@@ -88,5 +91,66 @@ describe('reduceInteraction', () => {
     const s3 = run(emptyInteractionState(withLone), { type: 'slicer', visual: 'overview_slicer_airline', values: ['Y'] });
     expect(s3.slicers.has('other')).toBe(false);
     expect(s3.slicers.has('lone')).toBe(false);
+  });
+});
+
+describe('interaction state an edit leaves behind', () => {
+  const T = 'sales';
+  const c = (name: string, dataType: 'string' | 'double') => ({ table: T, name, dataType, summarizeBy: dataType === 'double' ? 'sum' : 'none', isHidden: false });
+  const modelOf = (...names: string[]): Model => ({
+    culture: 'en-US', sourceQueryCulture: 'en-US', valueFilterBehavior: 'automatic',
+    tables: [{
+      name: T,
+      columns: names.map((n) => c(n, n === 'amount' ? 'double' : 'string')),
+      measures: [],
+      partitions: [],
+    }],
+    relationships: [], unsupported: [], docs: [],
+  });
+  const full = modelOf('region', 'product', 'amount');
+  const col = (name: string): FieldRef => ({ kind: 'column', table: T, name });
+  const settle = (prev: Report, next: Report, s: InteractionState, model: Model) =>
+    run(s, ...staleInteractions(prev, next, s, model));
+
+  test('aFilterNeverInheritsTheConditionOfARemovedFilter', () => {
+    // A visual filter on region with East ticked.
+    const table = addVisual(newBuiltReport(), 'page1', 'tableEx');
+    const withFilter = addFilter(table.report, { visual: table.visual }, col('region'), full);
+    const east = run(emptyInteractionState(withFilter.report), { type: 'filter', name: withFilter.name, condition: { op: 'in', values: ['East'] } });
+    expect(east.filterOverrides.get(withFilter.name)).toEqual({ op: 'in', values: ['East'] });
+
+    // Deleting the visual (or undoing the filter) takes its condition with it.
+    const deleted = removeVisual(withFilter.report, table.visual);
+    const after = settle(withFilter.report, deleted, east, full);
+    expect(after.filterOverrides.has(withFilter.name)).toBe(false);
+    // The next filter gets a name of its own anyway.
+    const next = addFilter(deleted, { page: 'page1' }, col('product'), full);
+    expect(next.name).not.toBe(withFilter.name);
+
+    // Undo or redo can put a filter of the same name on another column: the old condition doesn't carry over.
+    const sameName = addFilter(table.report, { page: 'page1' }, col('product'), full);
+    expect(sameName.name).toBe(withFilter.name);
+    expect(settle(withFilter.report, sameName.report, east, full).filterOverrides.has(withFilter.name)).toBe(false);
+
+    // An edit that keeps the filter keeps its condition.
+    const moved = addVisual(withFilter.report, 'page1', 'card').report;
+    expect(settle(withFilter.report, moved, east, full).filterOverrides.get(withFilter.name)).toEqual({ op: 'in', values: ['East'] });
+  });
+
+  test('aSlicerOnARemovedColumnLetsGoOfItsSelection', () => {
+    const a = addVisual(newBuiltReport(), 'page1', 'slicer');
+    const report = addField(a.report, a.visual, 'Values', col('product'), full);
+    const filtered = addFilter(report, 'report', col('product'), full);
+    const s = run(
+      emptyInteractionState(filtered.report),
+      { type: 'slicer', visual: a.visual, values: ['Tea'] },
+      { type: 'filter', name: filtered.name, condition: { op: 'in', values: ['Tea'] } },
+    );
+    // The model still has the column: nothing changes.
+    expect(settle(filtered.report, filtered.report, s, full)).toEqual(s);
+    // product is removed in the Data view (the report itself doesn't change): the selection and condition go.
+    const after = settle(filtered.report, filtered.report, s, modelOf('region', 'amount'));
+    expect(after.slicers.get(a.visual)).toEqual([]);
+    expect(after.filterOverrides.has(filtered.name)).toBe(false);
   });
 });

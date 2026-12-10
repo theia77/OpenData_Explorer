@@ -133,4 +133,54 @@ describe('measures', () => {
     expect(await removeMeasure(ds, 'shop', 'Twice')).toEqual({ ok: false, reason: expect.stringMatching(/no measure/i) });
     r = ds.report;
   });
+
+  test('measuresFollowColumnRenamesAndNeverSwitchToAnotherColumn', async () => {
+    const e = await createNodeEngine();
+    engines.push(e);
+    const ds = createDataset(e);
+    await importCsv(ds, 'sales.csv', enc('amount,cost\n10,1\n5,2\n'));
+    const sales = (name: string): FieldRef => ({ kind: 'measure', table: 'sales', name });
+    const card = addVisual(ds.report, 'page1', 'card');
+    const value = async (name: string) => {
+      const p = datasetProject(ds, 'sales');
+      const r = addField(card.report, card.visual, 'Values', sales(name), p.model);
+      const v = findVisual(r, card.visual)!;
+      const spec = buildVisualQuery(r, v.page, v.visual, p.model, { slicers: new Map(), filterOverrides: new Map() });
+      if (spec === null || 'unsupported' in spec) return spec === null ? null : `unsupported: ${JSON.stringify(spec)}`;
+      const out = await new SqlEvaluator(ds.engine, p.model).evaluate(spec.query);
+      return 'rows' in out ? Object.values(out.rows[0])[0] : `unsupported: ${JSON.stringify(out)}`;
+    };
+    expect(await addMeasure(ds, { table: 'sales', name: 'Revenue', expression: "SUM(sales[amount]) + SUM('sales'[ Amount ]) * 0" }))
+      .toMatchObject({ ok: false }); // [ Amount ] (with spaces) is no column
+    expect(await addMeasure(ds, { table: 'sales', name: 'Revenue', expression: "SUM(sales[amount]) + SUM('SALES'[Amount]) * 0 // amount" }))
+      .toEqual({ ok: true, value: 15 });
+    expect(await addMeasure(ds, { table: 'sales', name: 'Spend', expression: 'SUM(sales[cost])' })).toEqual({ ok: true, value: 3 });
+
+    // A rename is followed in the formula, every reference to the column and nothing else (the comment stays).
+    expect(await applyStep(ds, 'sales', { kind: 'rename', column: 'amount', to: 'gross]' })).toEqual({ ok: true });
+    expect(ds.measures[0].expression).toBe("SUM(sales[gross]]]) + SUM('SALES'[gross]]]) * 0 // amount");
+    expect(await value('Revenue')).toBe(15);
+    // Another column can then take the old name; the measure stays on its own column.
+    expect(await applyStep(ds, 'sales', { kind: 'rename', column: 'cost', to: 'amount' })).toEqual({ ok: true });
+    expect(ds.measures[1].expression).toBe('SUM(sales[amount])');
+    expect(await value('Revenue')).toBe(15);
+    expect(await value('Spend')).toBe(3);
+    // Removing the steps renames back, in the measures too.
+    expect(await removeStep(ds, 'sales', 1)).toEqual({ ok: true });
+    expect(await removeStep(ds, 'sales', 0)).toEqual({ ok: true });
+    expect(ds.measures.map((m) => m.expression)).toEqual(["SUM(sales[amount]) + SUM('SALES'[amount]) * 0 // amount", 'SUM(sales[cost])']);
+
+    // A removed column leaves its measures showing why; another column can't take its name while they refer to it.
+    expect(await applyStep(ds, 'sales', { kind: 'remove', column: 'amount' })).toEqual({ ok: true });
+    expect(await value('Revenue')).toMatch(/unsupported: .*amount/);
+    const refused = await applyStep(ds, 'sales', { kind: 'rename', column: 'cost', to: 'AMOUNT' });
+    expect(refused).toEqual({ ok: false, reason: expect.stringMatching(/Revenue/) });
+    expect(ds.tables[0].steps).toHaveLength(1);
+    expect(ds.measures[1].expression).toBe('SUM(sales[cost])');
+    expect(await value('Spend')).toBe(3);
+    expect(await value('Revenue')).toMatch(/unsupported/);
+    // Bringing the same column back (deleting the Remove step) is fine.
+    expect(await removeStep(ds, 'sales', 0)).toEqual({ ok: true });
+    expect(await value('Revenue')).toBe(15);
+  });
 });

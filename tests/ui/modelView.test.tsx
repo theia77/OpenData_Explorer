@@ -6,6 +6,8 @@ import { createNodeEngine } from '../helpers/nodeEngine';
 import type { LoadedProject } from '../../src/app/loadProject';
 import { createDataset, importCsv, type Dataset } from '../../src/data/dataset';
 import { datasetProject } from '../../src/data/workspace';
+import { relateColumns } from '../../src/data/relationships';
+import { addMeasure } from '../../src/data/measures';
 import { layoutTables, relationshipLine } from '../../src/ui/model/layout';
 
 vi.mock('echarts/core', () => ({
@@ -34,12 +36,13 @@ function Harness({ initial }: { initial: LoadedProject }) {
   return <ReportView project={project} grouping="international" onProjectChange={setProject} />;
 }
 
-async function open(): Promise<Dataset> {
+async function open(prepare?: (ds: Dataset) => Promise<void>): Promise<Dataset> {
   const e = await createNodeEngine();
   engines.push(e);
   const ds = createDataset(e);
   await importCsv(ds, 'sales.csv', enc('region,product,amount\nNorth,Tea,100\nSouth,Tea,200\nNorth,Coffee,300\n'));
   await importCsv(ds, 'regions.csv', enc('region,manager\nNorth,Ann\nSouth,Bob\nEast,Cy\n'));
+  await prepare?.(ds);
   render(<Harness initial={datasetProject(ds, 'sales')} />);
   await screen.findByRole('region', { name: 'Get started' });
   fireEvent.click(screen.getByRole('button', { name: 'Model' }));
@@ -82,7 +85,8 @@ test('theModelViewShowsTablesAndCreatesARelationshipInTheDialog', async () => {
 
   // Delete it from the pane.
   fireEvent.click(pane().getByRole('button', { name: 'Delete relationship sales[region] to regions[region]' }));
-  expect(ds.relationships).toEqual([]);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Delete this relationship?' })).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(ds.relationships).toEqual([]));
   expect(lines()).toHaveLength(0);
   expect(pane().getByText('No relationships yet.')).toBeTruthy();
 });
@@ -188,4 +192,30 @@ test('aPbipModelIsShownReadOnly', () => {
   expect(pane().getByText('inactive, filters both ways')).toBeTruthy();
   expect(pane().queryByRole('button', { name: /^Delete/ })).toBeNull();
   expect(document.querySelector('.odx-model__line--inactive')).not.toBeNull();
+});
+
+test('deletingARelationshipAsksFirstAndNamesTheMeasuresThatMayChange', async () => {
+  const ds = await open(async (ds) => {
+    expect((await relateColumns(ds, { table: 'sales', column: 'region' }, { table: 'regions', column: 'region' })).ok).toBe(true);
+    expect((await addMeasure(ds, { table: 'sales', name: 'Ann sales', expression: 'CALCULATE(SUM(sales[amount]), regions[manager] = "Ann")' })).ok).toBe(true);
+    expect((await addMeasure(ds, { table: 'sales', name: 'Total', expression: 'SUM(sales[amount])' })).ok).toBe(true);
+    expect((await addMeasure(ds, { table: 'regions', name: 'Via', expression: 'CALCULATE([Total], regions[manager] = "Bob")' })).ok).toBe(true);
+    expect((await addMeasure(ds, { table: 'regions', name: 'Managers', expression: 'COUNTROWS(regions)' })).ok).toBe(true);
+  });
+  const del = await pane().findByRole('button', { name: 'Delete relationship sales[region] to regions[region]' });
+
+  fireEvent.click(del);
+  const dialog = await screen.findByRole('dialog', { name: 'Delete this relationship?' });
+  expect(dialog.textContent).toMatch(/visuals/i);
+  expect(dialog.textContent).toMatch(/measures/i);
+  expect(dialog.textContent).toMatch(/Ann sales, Via/); // they use both tables; Total and Managers use one
+  expect(dialog.textContent).not.toMatch(/Total|Managers/);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(ds.relationships).toHaveLength(1);
+
+  fireEvent.click(del);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Delete this relationship?' })).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(ds.relationships).toEqual([]));
+  expect(pane().getByText('No relationships yet.')).toBeTruthy();
 });
