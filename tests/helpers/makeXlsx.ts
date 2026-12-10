@@ -7,6 +7,7 @@ export interface XlsxSpec {
   numFmts?: Record<number, string>;
   xfs?: number[]; // numFmtId per cellXfs entry; default [0, 14, 22]
   date1904?: boolean;
+  fullCalcOnLoad?: boolean;
 }
 
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -21,7 +22,7 @@ export async function makeXlsx(spec: XlsxSpec): Promise<Uint8Array> {
     .join('');
   zip.file(
     'xl/workbook.xml',
-    `<?xml version="1.0"?><workbook xmlns="${NS}" xmlns:r="${REL}">${spec.date1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${sheets}</sheets></workbook>`,
+    `<?xml version="1.0"?><workbook xmlns="${NS}" xmlns:r="${REL}">${spec.date1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${sheets}</sheets>${spec.fullCalcOnLoad ? '<calcPr fullCalcOnLoad="1"/>' : ''}</workbook>`,
   );
   const rels = spec.sheets
     .map((s, i) => {

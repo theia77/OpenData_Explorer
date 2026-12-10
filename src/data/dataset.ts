@@ -58,21 +58,25 @@ async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: Dat
 
 const CSV_OPTIONS = 'header=true, auto_detect=true, sample_size=-1';
 
-type TextReason = 'digits' | 'dates';
+type TextReason = 'digits' | 'dates' | 'years';
 const TEXT_NOTES: Record<TextReason, (column: string) => string> = {
   digits: (c) => `${c} loaded as Text: some values have more digits than a number column can hold.`,
   dates: (c) => `${c} loaded as Text: day and month order is ambiguous.`,
+  years: (c) => `${c} loaded as Text: two-digit years don't say which century.`,
 };
 const DATE_TYPES = new Set(['DATE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE']);
 
+/** SQL for text `v` without leading or trailing whitespace. `trim` alone keeps tabs. */
+const strip = (v: string) => `regexp_replace(${v}, '^\\s+|\\s+$', '', 'g')`;
+
 /** SQL counting values of text column `v` that look like numbers with more than 15 significant digits (padding and exponents allowed). */
 const longDigits = (v: string) =>
-  `COUNT(*) FILTER (WHERE regexp_matches(trim(${v}), '^[+-]?[0-9]*[.]?[0-9]*([eE][+-]?[0-9]+)?$') AND ` +
-  `length(ltrim(regexp_replace(regexp_extract(trim(${v}), '^[+-]?([0-9]*[.]?[0-9]*)', 1), '[^0-9]', '', 'g'), '0')) > 15)`;
+  `COUNT(*) FILTER (WHERE regexp_matches(${strip(v)}, '^[+-]?[0-9]*[.]?[0-9]*([eE][+-]?[0-9]+)?$') AND ` +
+  `length(ltrim(regexp_replace(regexp_extract(${strip(v)}, '^[+-]?([0-9]*[.]?[0-9]*)', 1), '[^0-9]', '', 'g'), '0')) > 15)`;
 
 /** SQL for the largest first or second part of numeric dates like 01/02/2024 in text column `v`. */
 const datePart = (v: string, part: 1 | 2) =>
-  `max(TRY_CAST(regexp_extract(trim(${v}), '^([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]', ${part}) AS INTEGER))`;
+  `max(TRY_CAST(regexp_extract(${strip(v)}, '^([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]', ${part}) AS INTEGER))`;
 
 /**
  * Casts every raw column to the type the model holds exactly. Zone-aware timestamps become UTC wall-clock via
@@ -105,13 +109,14 @@ async function normaliseRaw(
       for (const c of dates) {
         const v = sqlIdent(c.name);
         const [p] = await engine.query(
-          `SELECT COUNT(*) FILTER (WHERE regexp_matches(trim(${v}), '^[0-9]{1,2}[-/.][0-9]{1,2}[-/.]')) AS n, ${datePart(v, 1)} AS p1, ${datePart(v, 2)} AS p2 FROM ${sqlIdent(txt)}`,
+          `SELECT COUNT(*) FILTER (WHERE regexp_matches(${strip(v)}, '^[0-9]{1,2}[-/.][0-9]{1,2}[-/.]')) AS n, ${datePart(v, 1)} AS p1, ${datePart(v, 2)} AS p2 FROM ${sqlIdent(txt)}`,
         );
         if (Number(p.n) === 0) continue; // year-first (ISO) dates: no day/month order to guess
         formats ??= (await engine.query(`SELECT DateFormat, TimestampFormat FROM sniff_csv(${sqlString(file)}, ${CSV_OPTIONS})`))[0];
         const format = String((c.duck === 'DATE' ? formats.DateFormat : formats.TimestampFormat) ?? '');
         const proven = format.startsWith('%d') ? Number(p.p1) > 12 : format.startsWith('%m') ? Number(p.p2) > 12 : false;
         if (!proven) c.asText = 'dates';
+        else if (format.includes('%y')) c.asText = 'years'; // DuckDB would pick the century itself
       }
       for (const c of cols) if (c.asText) c.type = 'string';
     }
@@ -125,7 +130,7 @@ async function normaliseRaw(
     }
     const exprs = cols.map((c) => {
       const id = sqlIdent(c.name);
-      if (c.asText) return `trim(t.${id}) AS ${id}`;
+      if (c.asText) return `${strip(`t.${id}`)} AS ${id}`;
       if (c.duck === 'TIMESTAMP WITH TIME ZONE') return `make_timestamp(epoch_us(r.${id})) AS ${id}`;
       return `CAST(r.${id} AS ${MODEL_TYPE_MAP[c.type]}) AS ${id}`;
     });
@@ -275,12 +280,15 @@ export async function applyStep(ds: Dataset, table: string, step: Step): Promise
       const col = sqlIdent(step.column);
       const cast = `TRY_CAST(${col} AS ${MODEL_TYPE_MAP[step.to]})`;
       // A Fixed decimal number with more than 15 significant digits can't be shown exactly, so it counts as not converted.
-      const tooLong =
+      const tooBig =
         step.to === 'decimal'
           ? ` OR length(ltrim(regexp_replace(rtrim(CAST(${cast} AS VARCHAR), '0'), '[^0-9]', '', 'g'), '0')) > 15`
-          : '';
+          : step.to === 'int64'
+            ? // Beyond 2^53 the grid can't hold a whole number exactly.
+              ` OR ${cast} > ${Number.MAX_SAFE_INTEGER} OR ${cast} < -${Number.MAX_SAFE_INTEGER}`
+            : '';
       const rows = await ds.engine.query(
-        `SELECT COUNT(*) FILTER (WHERE ${col} IS NOT NULL AND (${cast} IS NULL${tooLong})) AS n FROM ${sqlIdent(t.name)}`,
+        `SELECT COUNT(*) FILTER (WHERE ${col} IS NOT NULL AND (${cast} IS NULL${tooBig})) AS n FROM ${sqlIdent(t.name)}`,
       );
       const bad = Number(rows[0].n);
       if (bad > 0) {

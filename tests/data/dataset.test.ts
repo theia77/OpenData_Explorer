@@ -381,3 +381,27 @@ test('importRowsHasNoNotes', async () => {
   const t = await importRows(ds, 'T', 's', [{ name: 'n', type: 'string' }], [['1']], []);
   expect(t.notes).toEqual([]);
 });
+
+test('csvTwoDigitYearsAsText', async () => {
+  const ds = await newDataset();
+  const t = await importCsv(ds, 'born.csv', enc('d\n13/02/45\n01/03/52\n'));
+  expect(t.columns).toEqual([{ name: 'd', type: 'string' }]);
+  expect(await ds.engine.query('SELECT d FROM "born" ORDER BY d')).toEqual([{ d: '01/03/52' }, { d: '13/02/45' }]);
+  expect(t.notes).toEqual(["d loaded as Text: two-digit years don't say which century."]);
+});
+
+test('csvTabPaddedLongDigitsAsText', async () => {
+  const ds = await newDataset();
+  const t = await importCsv(ds, 'tab.csv', enc('a,b\n1,\t12345678901234567890.5\n2,3.5\n'));
+  expect(t.columns[1]).toEqual({ name: 'b', type: 'string' });
+  expect(await ds.engine.query('SELECT b FROM "tab" ORDER BY a')).toEqual([{ b: '12345678901234567890.5' }, { b: '3.5' }]);
+});
+
+test('changeToWholeNumberRefusesUnsafeIntegers', async () => {
+  const ds = await newDataset();
+  await importRows(ds, 'T', 's', [{ name: 'n', type: 'string' }], [['1234567890123456789'], ['-9007199254740992'], ['9007199254740991']], []);
+  expect(await applyStep(ds, 'T', { kind: 'changeType', column: 'n', to: 'int64' })).toEqual({
+    ok: false,
+    reason: "2 value(s) in column n can't be converted to Whole number. The type was not changed.",
+  });
+});

@@ -226,3 +226,10 @@ test('formulaWithoutSavedResultIsAProblem', async () => {
   expect(d.problems[0].reason).toContain('2 cell(s) in column num');
   expect(d.problems[0].reason).toContain('formulas with no saved result');
 });
+
+test('placeholderZeroFormulaResultsAreAProblem', async () => {
+  const rows = row(1, str('A1', 'total')) + row(2, '<c r="A2"><f>1+1</f><v>0</v></c>') + row(3, n('A3', 0));
+  const d = await one(rows, { fullCalcOnLoad: true });
+  expect(d.problems[0].reason).toContain('1 cell(s) in column total are formulas with no saved result');
+  expect((await one(rows)).problems).toEqual([]);
+});

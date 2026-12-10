@@ -104,14 +104,15 @@ function parseRef(ref: string): { col: number; row: number } {
   return { col, row };
 }
 
-interface Context { shared: string[]; xfIsDate: boolean[]; date1904: boolean }
+interface Context { shared: string[]; xfIsDate: boolean[]; date1904: boolean; recalcOnLoad: boolean }
 
 function readCell(c: Element, ctx: Context): Cell | null {
   const t = c.getAttribute('t') ?? 'n';
   const v = kid(c, 'v');
   const raw = v ? (v.textContent ?? '') : null;
   // A formula saved without its result would otherwise load as a blank. An empty text result ("") is a real value.
-  if (kid(c, 'f') && (raw === null || (raw === '' && t !== 'str'))) return NO_RESULT;
+  // Writers such as XlsxWriter save 0 as a placeholder and ask Excel to recalculate on open.
+  if (kid(c, 'f') && (raw === null || (raw === '' && t !== 'str') || (ctx.recalcOnLoad && t === 'n' && raw === '0'))) return NO_RESULT;
   switch (t) {
     case 's': {
       if (raw === null || raw === '') return null;
@@ -311,6 +312,8 @@ export async function readWorkbook(
   const pr = wb.getElementsByTagNameNS('*', 'workbookPr')[0];
   const d1904 = pr?.getAttribute('date1904');
   const date1904 = d1904 === '1' || d1904 === 'true';
+  const full = wb.getElementsByTagNameNS('*', 'calcPr')[0]?.getAttribute('fullCalcOnLoad');
+  const recalcOnLoad = full === '1' || full === 'true';
 
   const shared: string[] = [];
   const ssXml = await text('xl/sharedStrings.xml');
@@ -334,7 +337,7 @@ export async function readWorkbook(
       }
     }
   }
-  const ctx: Context = { shared, xfIsDate, date1904 };
+  const ctx: Context = { shared, xfIsDate, date1904, recalcOnLoad };
 
   const sheets: SheetInfo[] = [];
   const data = new Map<string, SheetData>();
