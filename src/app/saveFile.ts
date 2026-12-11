@@ -1,0 +1,34 @@
+import { downloadBlob } from '../export/export';
+
+/** Where a report will be written. */
+export interface SaveTarget { write(bytes: Uint8Array): Promise<void> }
+
+interface Writable { write(data: Blob): Promise<void>; close(): Promise<void> }
+type SaveWindow = Window & {
+  showSaveFilePicker?: (o: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) =>
+    Promise<{ createWritable(): Promise<Writable> }>;
+};
+
+const asBlob = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type: 'application/zip' });
+
+/**
+ * Asks where to save: the browser's save dialog where it has one, otherwise a download. Call it straight from the
+ * click, before any slow work, or the browser refuses to show the dialog. Rejects with an AbortError when cancelled.
+ */
+export async function pickSaveTarget(suggestedName: string): Promise<SaveTarget> {
+  const w = window as SaveWindow;
+  if (typeof w.showSaveFilePicker !== 'function') {
+    return { write: async (bytes) => downloadBlob(asBlob(bytes), suggestedName) };
+  }
+  const handle = await w.showSaveFilePicker({
+    suggestedName,
+    types: [{ description: 'OpenData Explorer report', accept: { 'application/zip': ['.odx'] } }],
+  });
+  return {
+    async write(bytes) {
+      const out = await handle.createWritable();
+      await out.write(asBlob(bytes));
+      await out.close(); // the file is replaced only here
+    },
+  };
+}

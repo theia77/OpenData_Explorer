@@ -10,6 +10,7 @@ import { decodeForDuckDb, emptyTableSql, planPartition, type FileNeed, type Load
 import { PBIX_LAYOUT_ONLY_MESSAGE } from '../project/pbix';
 import { materializeCalculated } from '../dax/calculated';
 import type { Dataset } from '../data/dataset';
+import type { SavedView } from '../data/odx';
 
 /** A located data file: its size is known without reading it. */
 export interface ResolvedFile { size: number; read(): Promise<Uint8Array> }
@@ -32,6 +33,8 @@ export interface LoadedProject {
   layoutOnlyReason?: string;
   /** Set for a workspace built from imported Excel/CSV files. */
   dataset?: Dataset;
+  /** Set when opened from a saved report: the choices it was saved with. */
+  saved?: SavedView;
 }
 
 export interface LoadOptions {
