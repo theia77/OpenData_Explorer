@@ -30,6 +30,19 @@ export async function createBrowserEngine(): Promise<Engine> {
       await db.registerFileBuffer(sandboxedPath(name), bytes);
     },
     filePath: sandboxedPath,
+    async exportFile(name, copySql) {
+      const path = sandboxedPath(name);
+      await db.registerEmptyFileBuffer(path);
+      try {
+        await conn.query(copySql(path));
+        return await db.copyFileToBuffer(path);
+      } finally {
+        await db.dropFile(path);
+      }
+    },
+    async dropFile(name) {
+      await db.dropFile(sandboxedPath(name));
+    },
     async close() {
       try {
         await conn.close();

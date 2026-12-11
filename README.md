@@ -2,17 +2,17 @@
 
 OpenData Explorer turns your own CSV and Excel files into interactive reports, in your browser: import tables, shape them, relate them, write measures, query them with SQL and build report pages of charts, cards, tables and slicers. It also opens a Power BI project folder (`.pbip`) and draws its report pages, with numbers and text meant to match what Power BI shows; that is read-only and never writes to your files. It opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
 
-Nothing you build is saved yet: imported data and the report built on it last until you leave the project or close the tab.
+You can save imported data and its report together in one `.odx` file on your computer and open it again later.
 
 Try it: https://theia77.github.io/OpenData_Explorer/
 
 ## Getting started
 
-The start page leads with a large drop zone, **Import a CSV or Excel file**: drop `.csv` or `.xlsx` files on it (or anywhere on the page), or click it to choose files. Below it are **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below).
+The start page leads with a large drop zone, **Import a CSV or Excel file**: drop `.csv` or `.xlsx` files on it (or anywhere on the page), or click it to choose files. Below it are **Open a saved report** (an `.odx` file; you can also drop it on the page), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below).
 
 Inside a project, the brand name at the top left and the **Home** button at the top right both go back to the start page. The view rail on the left switches between the **Report**, **Data** and **Model** views, and, for imported data, the **SQL** view. The header has a light, dark or system theme toggle. Pages are tabs at the bottom of the Report view.
 
-Imported data is not saved, so leaving it asks first: the Home button, the ribbon's **Start page**, and also a refresh, the browser's Back button or closing the tab. A `.pbip` project closes without asking.
+Work you haven't saved is only in the browser tab, so leaving it asks first: the Home button, the ribbon's **Start page**, and also a refresh, the browser's Back button or closing the tab. A `.pbip` project closes without asking.
 
 ## Your own data
 
@@ -20,7 +20,7 @@ A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load
 
 Imported data opens in the Report view, ready to build on. It gets a ribbon under the header with four tabs:
 
-- **Home**: **Add data** (imports more files into the same set of tables), **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure**; **Undo** and **Redo**; **Export**; and **Start page**.
+- **Home**: **Add data** (imports more files into the same set of tables), **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure**; **Undo** and **Redo**; **Export**; **Save** and **Start page**.
 - **Insert**: each visual type, and **New page**.
 - **Modeling**: **New relationship** and **New measure**.
 - **View**: the theme, and the **Filters**, **Visualizations** and **Data** panes.
@@ -60,6 +60,10 @@ A table made by Merge, Append or SQL is a copy of the result when it was made: i
 ### Relationships in the Model view
 
 The Model view shows each table with its columns, and its relationships as lines from the many side (*) to the one side (1). Drag a column onto the matching column of another table, or use **New relationship**, to relate them. A relationship is many-to-one and filters one way; the one side's values must be unique and not blank, both columns must have the same type, and two tables can be related along one path only. The **Relationships** pane lists them, each with a delete button that asks first and names the measures that may change. A `.pbip` model is shown read-only.
+
+### Saving and opening
+
+**Save** (Ctrl+S) writes your tables, their applied steps, measures, relationships, report pages and slicer and filter choices to one `.odx` file. Where the browser has no save dialog, the file is downloaded. Each table is read back and compared while saving; if it would not come back the same, nothing is saved. The header shows **Saved** or **Not saved**. Open the file from the start page. Undo history is not kept. The file holds a copy of your data, so share it only with people who may see the data.
 
 ## Privacy
 
