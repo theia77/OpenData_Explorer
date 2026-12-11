@@ -89,7 +89,7 @@ function csvColumns(raw: DataColumn[]) {
 
 const selectCsv = (path: string, raw: DataColumn[]) => {
   const { ids, types } = csvColumns(raw);
-  return `SELECT ${ids} FROM read_csv(${sqlString(path)}, columns={${types}}, header=true, auto_detect=false, delim=',', quote='"', `
+  return `SELECT ${ids} FROM read_csv(${sqlString(path)}, columns={${types}}, header=false, auto_detect=false, delim=',', quote='"', `
     + `escape='"', new_line='\\n', nullstr='\\N', allow_quoted_nulls=false, max_line_size=33554432)`;
 };
 
@@ -101,7 +101,7 @@ async function exportTable(engine: Engine, name: string, rawTable: string, raw: 
   const { marker, ids } = csvColumns(raw);
   const bytes = await engine.exportFile(`save_${i}.csv`, (path) =>
     `COPY (SELECT ${ids}, 1 AS ${sqlIdent(marker)} FROM ${sqlIdent(rawTable)}) TO ${sqlString(path)} `
-    + `(FORMAT CSV, HEADER true, NULLSTR '\\N', USE_TMP_FILE false)`);
+    + `(FORMAT CSV, HEADER false, NULLSTR '\\N', USE_TMP_FILE false)`);
   const check = `check_${i}.csv`;
   let same = false;
   try {

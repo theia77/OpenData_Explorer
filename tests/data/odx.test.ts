@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import { afterEach, expect, test } from 'vitest';
 import type { Engine } from '../../src/engine/engine';
 import { sqlIdent } from '../../src/engine/engine';
-import { applyStep, createDataset, importCsv, importRows, removeStep, type Dataset } from '../../src/data/dataset';
+import { addDerivedTable, applyStep, createDataset, importCsv, importRows, removeStep, type Dataset } from '../../src/data/dataset';
 import { addMeasure } from '../../src/data/measures';
 import { addRelationship } from '../../src/data/relationships';
 import { openOdx, saveOdx, savedSignature, type SavedView } from '../../src/data/odx';
@@ -158,9 +158,9 @@ test('aFileWhoseDataDoesNotMatchIsRefusedAndTheEngineClosed', async () => {
     const e = await createEngine();
     return { ...e, close: async () => { closed++; await e.close(); } };
   };
-  const short = await tampered((_m, zip) => { zip.file('data/0.csv', 'a,b,__odx_end\n1,x,1\n'); });
+  const short = await tampered((_m, zip) => { zip.file('data/0.csv', '1,x,1\n'); });
   await expect(openOdx(short, counting)).rejects.toThrow(/has 1 rows, not the 2 that were saved/);
-  const bad = await tampered((_m, zip) => { zip.file('data/0.csv', 'a,b,__odx_end\noops,x,1\n2,y,1\n'); });
+  const bad = await tampered((_m, zip) => { zip.file('data/0.csv', 'oops,x,1\n2,y,1\n'); });
   await expect(openOdx(bad, counting)).rejects.toThrow(/couldn't be opened/);
   expect(closed).toBe(2);
 });
@@ -173,8 +173,21 @@ test('aSaveThatWouldNotReadBackTheSameIsRefused', async () => {
     ...real,
     exportFile: async (name, copy) => {
       const bytes = await real.exportFile!(name, copy);
-      return enc(new TextDecoder().decode(bytes).replace('\n1,1', '\n7,1'));
+      return enc(new TextDecoder().decode(bytes).replace('1,1', '7,1'));
     },
   };
   await expect(saveOdx(ds, NO_VIEW)).rejects.toThrow(/Nothing was saved/);
+});
+
+test('tablesMadeByAQueryAndLoneLineBreaksSaveAndReopen', async () => {
+  const ds = await dataset();
+  await importCsv(ds, 't.csv', enc('g,v,d\na,1.5,2024-03-01\na,2,2024-03-02\nb,,\n'));
+  const made = await addDerivedTable(ds, 'totals', 'SQL query',
+    'SELECT g, SUM(v) AS s, AVG(v) AS a, COUNT(*) AS n, MAX(d) AS last, SUM(CAST(v AS DECIMAL(10,2))) AS money, '
+    + "CAST('12:30:00' AS TIME) AS at FROM t GROUP BY g ORDER BY g");
+  expect(made.ok).toBe(true);
+  await importRows(ds, 'breaks', 'b.xlsx', [{ name: 'two\nlines', type: 'string' }, { name: 'x\ry', type: 'string' }],
+    [['a\rb', '\r'], ['\n', 'tab\there'], ['"', ',']], []);
+  const { ds: back } = await reopen(ds);
+  for (const name of ['t', 'totals', 'breaks']) expect(await values(back, name)).toEqual(await values(ds, name));
 });

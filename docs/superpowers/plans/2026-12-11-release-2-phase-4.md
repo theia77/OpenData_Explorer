@@ -14,7 +14,7 @@ the manifest. The manifest has a `version`, so a later format can still change t
 
 Zip: `manifest.json` plus `data/<i>.csv` (one per table, the raw unshaped rows).
 
-- CSV: header row, `NULLSTR '\N'`, a trailing marker column `__odx_end` (so a one-column row is never an empty line).
+- CSV: no header row, `NULLSTR '\N'`, a trailing marker column `__odx_end` (so a one-column row is never an empty line).
 - Manifest: `format: "opendata-explorer-report"`, `version: 1`, `tables[]` (name, source, file, rows, raw, steps,
   problems, notes, removed), `measures`, `relationships`, `report`, `view` (slicer selections and filter choices).
 

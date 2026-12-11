@@ -263,7 +263,9 @@ async function importRowsNow(
       const defs = columns.map((c) => `${sqlIdent(c.name)} ${MODEL_TYPE_MAP[c.type]}`).join(', ');
       await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} (${defs})`);
     } else {
-      const text = [columns.map((c) => csvCell(c.name)).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))].join('\r\n') + '\r\n';
+      // The heading row is a placeholder (the names are given below; DuckDB can't read a heading with a line break).
+      // It must stay: without it, an empty first line of a one-column table is skipped.
+      const text = [columns.map((_, i) => `c${i}`).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))].join('\r\n') + '\r\n';
       const file = await registerEngineFile(ds.engine, `import_${n}_rows.csv`, new TextEncoder().encode(text));
       const types = columns.map((c) => `${sqlString(c.name)}: ${sqlString(MODEL_TYPE_MAP[c.type])}`).join(', ');
       await ds.engine.exec(

@@ -21,7 +21,7 @@ import { MeasureDialog } from './builder/MeasureDialog';
 import { useReportEditor } from './builder/useReportEditor';
 import { VisualizationsPane } from './builder/VisualizationsPane';
 import type { CanvasEditing } from './Canvas';
-import type { LoadedProject } from '../app/loadProject';
+import { messageOf, type LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
 import { exportNodePng, exportReportPdf } from '../export/export';
 import { Canvas } from './Canvas';
@@ -213,7 +213,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       await target.write(await saveOdx(ds, view));
       setSavedAs(signature);
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setSaveError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setSaveError(messageOf(e));
     } finally {
       savingNow.current = false;
       setSaving(false);
