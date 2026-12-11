@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
-  ChartColumnBig, ChevronRight, DatabaseZap, FileChartColumn, FileInput, FileSpreadsheet, FolderOpen, LockKeyhole, Upload, Wand2,
+  ChartColumnBig, ChevronRight, DatabaseZap, FileArchive, FileChartColumn, FileInput, FileSpreadsheet, FolderOpen, LockKeyhole, Upload, Wand2,
 } from 'lucide-react';
 import { openFolderWithPicker, openPbixWithPicker, rememberedResolver } from '../app/fileAccess';
 import { formatGb, loadPbixProject, loadProject, type LoadedProject } from '../app/loadProject';
@@ -13,6 +13,7 @@ import { AppHeader } from './shell/AppHeader';
 import { LocateFileDialog } from './LocateFileDialog';
 import { useImport } from './data/ImportFlow';
 import { datasetProject } from '../data/workspace';
+import { openOdx } from '../data/odx';
 
 interface Props {
   /** Creates a fresh engine for each opened project. */
@@ -48,7 +49,9 @@ const FEATURES: { icon: ReactNode; title: string; text: string }[] = [
   { icon: <DatabaseZap size={18} />, title: 'Query with SQL', text: 'Ask questions in SQL and keep the answers as new tables.' },
 ];
 
-/** The landing page: import CSV or Excel files (the main way in), or open a Power BI project folder or .pbix file. */
+const isReportFile = (f: File) => f.name.toLowerCase().endsWith('.odx');
+
+/** The landing page: import CSV or Excel files (the main way in), or open a saved report, a Power BI project folder or a .pbix file. */
 export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const [projects, setProjects] = useState<PbipProject[]>([]);
@@ -60,6 +63,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
+  const reportPicker = useRef<HTMLInputElement>(null);
   const dropZone = useRef<HTMLButtonElement>(null);
   const [refocus, setRefocus] = useState(false);
   const busy = status !== '' || imp.status !== '';
@@ -77,9 +81,27 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     setLegacy(false);
   };
 
+  const openReport = async (file: File) => {
+    // Busy before anything is read, so a second click cannot open it twice.
+    setStatus('Reading the report file');
+    try {
+      const { ds, view } = await openOdx(new Uint8Array(await file.arrayBuffer()), createEngine, setStatus);
+      onLoaded({ ...datasetProject(ds, file.name.replace(/\.odx$/i, '') || file.name), saved: view });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStatus('');
+    }
+  };
+
   const importFiles = async (list: File[]) => {
     if (busy || list.length === 0) return;
     reset();
+    if (list.some(isReportFile)) {
+      if (list.length === 1) await openReport(list[0]);
+      else setError('Open a saved report on its own, not together with other files.');
+      return;
+    }
     const done = await imp.run(list);
     if (!done) {
       setRefocus(true);
@@ -200,8 +222,15 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             </button>
 
             <section className="odx-landing__open" aria-labelledby="odx-open-title">
-              <h2 id="odx-open-title" className="odx-landing__label">Or open a Power BI project</h2>
+              <h2 id="odx-open-title" className="odx-landing__label">Or open a saved report or a Power BI project</h2>
               <div className="odx-landing__options">
+                <OpenOption
+                  icon={<FileArchive size={18} />}
+                  title="Open a saved report"
+                  description="An .odx file saved here: data and report."
+                  disabled={busy}
+                  onClick={() => reportPicker.current?.click()}
+                />
                 <OpenOption
                   icon={<FolderOpen size={18} />}
                   title="Open a project folder"
@@ -226,6 +255,18 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             hidden
             multiple
             accept=".csv,.xlsx"
+            onChange={(e) => {
+              const picked = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void importFiles(picked);
+            }}
+          />
+
+          <input
+            ref={reportPicker}
+            type="file"
+            hidden
+            accept=".odx"
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';
@@ -307,7 +348,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
         <div className="odx-dropzone" aria-hidden="true">
           <div className="odx-dropzone__box">
             <Upload size={32} aria-hidden="true" />
-            <span>Drop .xlsx or .csv files to import</span>
+            <span>Drop .xlsx or .csv files to import, or a saved .odx report</span>
           </div>
         </div>
       )}

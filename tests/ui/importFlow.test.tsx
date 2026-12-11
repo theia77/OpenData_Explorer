@@ -106,7 +106,7 @@ test('dropImports', async () => {
   const { view, onLoaded } = setup();
   const root = view.container.querySelector('.open-screen') as HTMLElement;
   fireEvent.dragEnter(root, { dataTransfer: { types: ['Files'], files: [csv()] } });
-  expect(screen.getByText('Drop .xlsx or .csv files to import')).toBeTruthy();
+  expect(screen.getByText('Drop .xlsx or .csv files to import, or a saved .odx report')).toBeTruthy();
   fireEvent.drop(root, { dataTransfer: { types: ['Files'], files: [csv()] } });
   await waitFor(() => expect(onLoaded).toHaveBeenCalled());
   expect(onLoaded.mock.calls[0][0].dataset.tables.length).toBe(1);
@@ -195,7 +195,7 @@ test('dragEventsAreIgnoredWhileBusy', async () => {
   await screen.findByText(/Starting the engine/);
   const root = view.container.querySelector('.open-screen') as HTMLElement;
   fireEvent.dragEnter(root, { dataTransfer: { types: ['Files'], files: [csv('two.csv')] } });
-  expect(screen.queryByText('Drop .xlsx or .csv files to import')).toBeNull();
+  expect(screen.queryByText('Drop .xlsx or .csv files to import, or a saved .odx report')).toBeNull();
   fireEvent.drop(root, { dataTransfer: { types: ['Files'], files: [csv('two.csv')] } });
   release();
   await waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1));

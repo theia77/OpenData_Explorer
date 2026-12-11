@@ -9,6 +9,10 @@ export interface Engine {
    * `registerEngineFile` (src/engine/sandbox.ts), which registers and returns this path.
    */
   filePath?(name: string): string;
+  /** Runs `copySql`, a COPY writing to the path it is given, and returns the written bytes. */
+  exportFile?(name: string, copySql: (path: string) => string): Promise<Uint8Array>;
+  /** Frees a file registered as `name`. */
+  dropFile?(name: string): Promise<void>;
   /** Releases the engine (its worker and database); it is not used afterwards. */
   close(): Promise<void>;
 }

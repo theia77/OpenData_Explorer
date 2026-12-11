@@ -263,7 +263,9 @@ async function importRowsNow(
       const defs = columns.map((c) => `${sqlIdent(c.name)} ${MODEL_TYPE_MAP[c.type]}`).join(', ');
       await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} (${defs})`);
     } else {
-      const text = [columns.map((c) => csvCell(c.name)).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))].join('\r\n') + '\r\n';
+      // The heading row is a placeholder (the names are given below; DuckDB can't read a heading with a line break).
+      // It must stay: without it, an empty first line of a one-column table is skipped.
+      const text = [columns.map((_, i) => `c${i}`).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))].join('\r\n') + '\r\n';
       const file = await registerEngineFile(ds.engine, `import_${n}_rows.csv`, new TextEncoder().encode(text));
       const types = columns.map((c) => `${sqlString(c.name)}: ${sqlString(MODEL_TYPE_MAP[c.type])}`).join(', ');
       await ds.engine.exec(
@@ -328,6 +330,36 @@ function findTable(ds: Dataset, name: string): ImportedTable {
   const t = ds.tables.find((x) => x.name === name);
   if (!t) throw new Error(`Table ${name} not found`);
   return t;
+}
+
+/** A table as a saved report holds it, without its rows. */
+export interface SavedTable {
+  name: string;
+  source: string;
+  raw: DataColumn[];
+  steps: Step[];
+  problems: ColumnProblem[];
+  notes: string[];
+  /** (lower-case name, raw column) of every column a step removed: see `removedColumns`. */
+  removed: [string, string][];
+}
+
+export const removedColumnsOf = (t: ImportedTable): [string, string][] => [...(removedColumns.get(t) ?? [])];
+
+/** Adds a saved table: `fill` creates its raw table under the given name, then the saved steps are applied to it. */
+export function adoptTable(ds: Dataset, spec: SavedTable, fill: (rawTable: string) => Promise<void>): Promise<ImportedTable> {
+  return serialised(ds, async () => {
+    let rawTable = `__raw_${nextId(ds)}`;
+    while (rawTable.toLowerCase() === spec.name.toLowerCase()) rawTable = `__raw_${nextId(ds)}`;
+    await fill(rawTable);
+    const plan = await buildShaped(ds, spec.name, rawTable, spec.raw, spec.steps);
+    if (!plan.ok) throw new Error(plan.reason);
+    const { name, source, raw, steps, problems, notes, removed } = spec;
+    const table: ImportedTable = { name, source, rawTable, raw, steps, columns: plan.columns, problems, notes };
+    removedColumns.set(table, new Map(removed));
+    ds.tables.push(table);
+    return table;
+  });
 }
 
 /** Raw column name → its name after the steps, for the raw columns the steps keep. */
