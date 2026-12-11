@@ -31,11 +31,11 @@ describe('csvSource', () => {
   const field = { kind: 'column', table: 'T', name: 'x' } as const;
   const ready = {
     status: 'ready', result: { rows: [{ k0: 'a', k1: 2 }] },
-    spec: { query: {}, roles: { Category: [{ key: 'k0', field, displayName: 'Carrier' }], Y: [{ key: 'k1', field, displayName: 'Flights' }, { key: 'k0', field, displayName: 'dup' }] } },
+    spec: { query: {}, roles: { Category: [{ key: 'k0', field, displayName: 'Carrier' }], Y: [{ key: 'k1', field, displayName: 'Parcels' }, { key: 'k0', field, displayName: 'dup' }] } },
   } as unknown as VisualData;
   test('columns from role items in order (no duplicates), rows from the shown result', () => {
     expect(csvSource(ready)).toEqual({
-      columns: [{ key: 'k0', header: 'Carrier' }, { key: 'k1', header: 'Flights' }], rows: [{ k0: 'a', k1: 2 }],
+      columns: [{ key: 'k0', header: 'Carrier' }, { key: 'k1', header: 'Parcels' }], rows: [{ k0: 'a', k1: 2 }],
     });
   });
   test('none for loading, unsupported, or no rows', () => {

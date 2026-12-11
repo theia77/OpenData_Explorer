@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { parseTmdl, printTmdl } from '../../src/tmdl/parse';
 
-const FIXTURE = path.resolve('tests/fixtures/flight');
+const FIXTURE = path.resolve('tests/fixtures/parcel');
 
 async function tmdlPaths(dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -28,14 +28,14 @@ describe('tmdl parser', () => {
   });
 
   test('parsesMultilineMeasure', async () => {
-    const p = path.join(FIXTURE, 'Flight_Delay_Diagnostic.SemanticModel/definition/tables/flights_dec2015_clean.tmdl');
+    const p = path.join(FIXTURE, 'Parcel_Delay_Report.SemanticModel/definition/tables/parcels.tmdl');
     const text = await fs.readFile(p, 'utf8');
     const doc = parseTmdl(p, text);
     const table = doc.roots.find((n) => n.kind === 'table')!;
-    expect(table.name).toBe('flights_dec2015_clean');
-    const m = table.children.find((n) => n.kind === 'measure' && n.name === 'Total Operated Flights')!;
+    expect(table.name).toBe('parcels');
+    const m = table.children.find((n) => n.kind === 'measure' && n.name === 'Total Delivered Parcels')!;
     expect(m.expression!.startsWith('CALCULATE(')).toBe(true);
-    expect(m.expression).toContain('[DIVERTED] = 0');
+    expect(m.expression).toContain('[RETURNED] = 0');
     expect(m.props.formatString).toBe('#,0');
     expect(text.slice(m.start, m.end)).toContain('measure');
   });

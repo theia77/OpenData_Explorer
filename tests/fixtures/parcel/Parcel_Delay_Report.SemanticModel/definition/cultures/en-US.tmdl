@@ -1,0 +1,388 @@
+cultureInfo en-US
+
+	linguisticMetadata =
+			{
+			  "Version": "2.0.0",
+			  "Language": "en-US",
+			  "Entities": {
+			    "parcels.avg_delayed_arrival": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "Avg Delayed Arrival"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Avg delay when delayed (min)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.carrier_name": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "CARRIER_NAME"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Carrier": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.delay_rate": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "Delay Rate"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Delay rate": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.day": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "DAY"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Day of March": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.cancellation_rate": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "Cancellation Rate"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Cancellation rate": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.delayed_parcels": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "Delayed Parcels"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Delayed parcels (15+ min)": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Delayed parcels": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.total_operated_parcels": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "Total Delivered Parcels"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Operated parcels": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        },
+			        {
+			          "Parcels": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.origin_depot": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "ORIGIN_DEPOT"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Origin depot": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.late_van_share": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "Late Van Share"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Late-van share of delay minutes": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "parcels.dep_hour": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "parcels",
+			          "ConceptualProperty": "DEP_HOUR"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Scheduled dispatch hour": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "delay_causes.cause": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Delay Causes",
+			          "ConceptualProperty": "Cause"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Cause": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "delay_causes.delay_minutes": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Delay Causes",
+			          "ConceptualProperty": "Delay Minutes"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Delay minutes": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "cascade_summary.delay_rate_after_delayed_round": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Cascade Summary",
+			          "ConceptualProperty": "Delay Rate After Delayed Round"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Delay rate after a delayed round": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "cascade_summary.delay_rate_after_ontime_round": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Cascade Summary",
+			          "ConceptualProperty": "Delay Rate After On-time Round"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Delay rate after an on-time round": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "cascade_summary.potential_cascade_parcels": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Cascade Summary",
+			          "ConceptualProperty": "Potential Cascade Parcels"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Potential cascade parcels": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "cascade_summary.previous_round_status": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Cascade Summary",
+			          "ConceptualProperty": "Previous round status"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Previous round": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "cascade_summary.cascade_delay_rate": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "Cascade Summary",
+			          "ConceptualProperty": "Cascade Delay Rate"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "Delay rate of next round": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    }
+			  }
+			}
+		contentType: json
+

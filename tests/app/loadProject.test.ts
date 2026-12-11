@@ -21,30 +21,30 @@ async function newEngine() {
 
 /** The reference fixture plus extra files (e.g. a data file in a folder). */
 async function withExtra(extra: Record<string, Uint8Array>): Promise<ProjectFiles> {
-  const base = await fixtureFiles('tests/fixtures/flight');
+  const base = await fixtureFiles('tests/fixtures/parcel');
   const entries: Record<string, Uint8Array> = { ...extra };
   for (const p of base.list()) entries[p] = await base.read(p);
   return memoryProjectFiles(entries);
 }
-const sample = async () => new Uint8Array(await fs.readFile('tests/fixtures/flight_sample.csv'));
+const sample = async () => new Uint8Array(await fs.readFile('tests/fixtures/parcel_sample.csv'));
 const noProgress = () => {};
 
 test('autoMatchesByFileName', async () => {
-  const files = await withExtra({ 'data/FLIGHTS_DEC2015_CLEAN.csv': await sample() });
+  const files = await withExtra({ 'data/PARCELS.csv': await sample() });
   const [project] = await findPbipProjects(files);
   const dialog = vi.fn<FileResolver>(async () => null);
   const loaded = await loadProject(files, project, await newEngine(), dialog, noProgress);
   expect(dialog).not.toHaveBeenCalled();
   expect(loaded.layoutOnly).toBe(false);
-  expect(Number((await loaded.engine.query('SELECT COUNT(*) AS n FROM flights_dec2015_clean'))[0].n)).toBe(2000);
+  expect(Number((await loaded.engine.query('SELECT COUNT(*) AS n FROM parcels'))[0].n)).toBe(2000);
 });
 
 test('skippedFileGivesEmptyTable', async () => {
   const files = await withExtra({});
   const [project] = await findPbipProjects(files);
   const loaded = await loadProject(files, project, await newEngine(), async () => null, noProgress);
-  expect(Number((await loaded.engine.query('SELECT COUNT(*) AS n FROM flights_dec2015_clean'))[0].n)).toBe(0);
-  expect(loaded.issues.some((i) => i.reason.includes('flights_dec2015_clean.csv'))).toBe(true);
+  expect(Number((await loaded.engine.query('SELECT COUNT(*) AS n FROM parcels'))[0].n)).toBe(0);
+  expect(loaded.issues.some((i) => i.reason.includes('parcels.csv'))).toBe(true);
   expect(loaded.layoutOnly).toBe(true);
 });
 
@@ -82,7 +82,7 @@ test('outOfMemoryGivesFriendlyIssue', async () => {
   const engine: Engine = {
     ...real,
     exec: async (sql) => {
-      if (sql.includes('flights_dec2015_clean') && sql.startsWith('CREATE OR REPLACE TABLE "__stage')) {
+      if (sql.includes('parcels') && sql.startsWith('CREATE OR REPLACE TABLE "__stage')) {
         throw new Error('Out of Memory Error: could not allocate block');
       }
       return real.exec(sql);
@@ -96,7 +96,7 @@ test('outOfMemoryGivesFriendlyIssue', async () => {
 });
 
 test('noBytesAreReadBeforeConfirmLargeAnswers', async () => {
-  const base = await withExtra({ 'data/FLIGHTS_DEC2015_CLEAN.csv': await sample() });
+  const base = await withExtra({ 'data/PARCELS.csv': await sample() });
   const reads: string[] = [];
   let answered = false;
   const files: ProjectFiles = {
@@ -141,7 +141,7 @@ test('errorMentioningRoomKeepsItsOwnMessage', async () => {
   const engine: Engine = {
     ...real,
     exec: async (sql) => {
-      if (sql.includes('flights_dec2015_clean') && sql.startsWith('CREATE OR REPLACE TABLE "__stage')) {
+      if (sql.includes('parcels') && sql.startsWith('CREATE OR REPLACE TABLE "__stage')) {
         throw new Error('Binder Error: column "Room" not found; zoom level unknown');
       }
       return real.exec(sql);
@@ -162,17 +162,17 @@ test('autoResolveIsCaseInsensitiveAndNullWhenAbsent', async () => {
 });
 
 test('autoResolveTieBetweenSameNamedFilesAsksTheUser', async () => {
-  const files = memoryProjectFiles({ 'a/2015/flights.csv': 'x', 'b/2016/flights.csv': 'y' });
-  const need = { originalPath: 'C:\\data\\2017\\flights.csv', fileName: 'flights.csv', encoding: 65001 };
+  const files = memoryProjectFiles({ 'a/2015/parcels.csv': 'x', 'b/2016/parcels.csv': 'y' });
+  const need = { originalPath: 'C:\\data\\2017\\parcels.csv', fileName: 'parcels.csv', encoding: 65001 };
   expect(await autoResolve(files, need)).toBeNull();
 });
 
 test('autoResolvePrefersTheDeeperPathMatch', async () => {
-  const files = memoryProjectFiles({ 'backup/flights.csv': 'old', 'data/2015/flights.csv': 'a', 'data/2016/flights.csv': 'b' });
+  const files = memoryProjectFiles({ 'backup/parcels.csv': 'old', 'data/2015/parcels.csv': 'a', 'data/2016/parcels.csv': 'b' });
   const text = async (need: { originalPath: string }) =>
-    new TextDecoder().decode(await (await autoResolve(files, { ...need, fileName: 'flights.csv', encoding: 65001 }))!.read());
-  expect(await text({ originalPath: 'C:\\proj\\data\\2015\\flights.csv' })).toBe('a');
-  expect(await text({ originalPath: 'C:\\proj\\data\\2016\\FLIGHTS.csv' })).toBe('b');
+    new TextDecoder().decode(await (await autoResolve(files, { ...need, fileName: 'parcels.csv', encoding: 65001 }))!.read());
+  expect(await text({ originalPath: 'C:\\proj\\data\\2015\\parcels.csv' })).toBe('a');
+  expect(await text({ originalPath: 'C:\\proj\\data\\2016\\PARCELS.csv' })).toBe('b');
 });
 
 test('joinPathAcceptsBackslashesAndRefusesToEscapeRoot', () => {
@@ -202,7 +202,7 @@ async function withEdited(path: string, edit: (text: string) => string, extra: R
   entries[path] = new TextEncoder().encode(edit(new TextDecoder().decode(entries[path])));
   return memoryProjectFiles(entries);
 }
-const MODEL_DEF = 'Flight_Delay_Diagnostic.SemanticModel/definition';
+const MODEL_DEF = 'Parcel_Delay_Report.SemanticModel/definition';
 
 /** Builds and evaluates one visual of the loaded project, as the UI does. */
 async function runVisual(loaded: Awaited<ReturnType<typeof loadProject>>, pageName: string, visualName: string) {
@@ -231,7 +231,7 @@ test('commaDecimalSourceCultureMakesTheTableUnsupported', async () => {
   const files = await withEdited(`${MODEL_DEF}/model.tmdl`, (t) => t.replace('sourceQueryCulture: en-IN', 'sourceQueryCulture: de-DE'));
   const [project] = await findPbipProjects(files);
   const loaded = await loadProject(files, project, await newEngine(), async () => await sample(), noProgress);
-  expect(loaded.model.unsupported.some((u) => u.where === 'table flights_dec2015_clean')).toBe(true);
+  expect(loaded.model.unsupported.some((u) => u.where === 'table parcels')).toBe(true);
   expect(await runVisual(loaded, 'overview', 'overview_kpi_operated')).toMatchObject({ unsupported: true });
   // The inline #table partition does not parse text, so it still loads.
   expect(await runVisual(loaded, 'delay_propagation', 'delay_propagation_kpi_after_delayed')).toMatchObject({ rows: [expect.anything()] });

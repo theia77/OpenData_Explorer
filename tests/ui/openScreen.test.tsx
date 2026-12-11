@@ -36,7 +36,7 @@ const engineSpy = () => {
 
 test('aProjectOpensOnceAndAFailedOpenClosesItsEngine', async () => {
   // A project whose model has no TMDL files: loading it fails.
-  const base = await fixtureFiles('tests/fixtures/flight');
+  const base = await fixtureFiles('tests/fixtures/parcel');
   const entries: Record<string, Uint8Array> = {};
   for (const p of base.list()) if (!p.endsWith('.tmdl')) entries[p] = await base.read(p);
   h.files = memoryProjectFiles(entries);
@@ -47,7 +47,7 @@ test('aProjectOpensOnceAndAFailedOpenClosesItsEngine', async () => {
   const onLoaded = vi.fn();
   render(<OpenScreen createEngine={createEngine} onLoaded={onLoaded} />);
   fireEvent.click(screen.getByRole('button', { name: /Open a project folder/ }));
-  const button = await screen.findByText('Flight_Delay_Diagnostic');
+  const button = await screen.findByText('Parcel_Delay_Report');
   fireEvent.click(button);
   fireEvent.click(button); // a second click while the engine starts does nothing
   release();
@@ -90,8 +90,8 @@ test('landingLeadsWithTheDropZoneThenProjectsThenWhatYouCanDo', () => {
 
 test('largeDataAsksWithDialog', async () => {
   // The fixture plus its data file, reported as 2 GB.
-  const base = await fixtureFiles('tests/fixtures/flight');
-  const entries: Record<string, Uint8Array> = { 'data/flights_dec2015_clean.csv': new Uint8Array([1]) };
+  const base = await fixtureFiles('tests/fixtures/parcel');
+  const entries: Record<string, Uint8Array> = { 'data/parcels.csv': new Uint8Array([1]) };
   for (const p of base.list()) entries[p] = await base.read(p);
   const mem = memoryProjectFiles(entries);
   const files: ProjectFiles = { ...mem, size: async (p) => (p.endsWith('.csv') ? 2 * 1024 ** 3 : mem.size(p)) };
@@ -100,7 +100,7 @@ test('largeDataAsksWithDialog', async () => {
   const onLoaded = vi.fn();
   render(<OpenScreen createEngine={async () => engine} onLoaded={onLoaded} />);
   fireEvent.click(screen.getByRole('button', { name: /Open a project folder/ }));
-  fireEvent.click(await screen.findByText('Flight_Delay_Diagnostic'));
+  fireEvent.click(await screen.findByText('Parcel_Delay_Report'));
   const dialog = await screen.findByRole('dialog');
   expect(dialog.textContent).toContain('2.0 GB');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

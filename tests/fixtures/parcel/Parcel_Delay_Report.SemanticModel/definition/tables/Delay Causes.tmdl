@@ -1,0 +1,61 @@
+table 'Delay Causes'
+	lineageTag: a04fc29b-0106-5521-99eb-54c043e1ad06
+
+	measure 'Delay Minutes' =
+			
+			SWITCH(
+			    SELECTEDVALUE('Delay Causes'[Cause]),
+			    "Network",
+			        CALCULATE(
+			            SUM('parcels'[NETWORK_DELAY]),
+			            'parcels'[IS_DELAYED] = 1
+			        ),
+			    "Customs",
+			        CALCULATE(
+			            SUM('parcels'[CUSTOMS_DELAY]),
+			            'parcels'[IS_DELAYED] = 1
+			        ),
+			    "Carrier",
+			        CALCULATE(
+			            SUM('parcels'[CARRIER_DELAY]),
+			            'parcels'[IS_DELAYED] = 1
+			        ),
+			    "Late Van",
+			        CALCULATE(
+			            SUM('parcels'[LATE_VAN_DELAY]),
+			            'parcels'[IS_DELAYED] = 1
+			        ),
+			    "Weather",
+			        CALCULATE(
+			            SUM('parcels'[WEATHER_DELAY]),
+			            'parcels'[IS_DELAYED] = 1
+			        )
+			)
+		formatString: 0
+		lineageTag: de848a8a-df7f-545a-96e5-e42fd59bfdc3
+
+	column Cause
+		lineageTag: 8dd7085f-c8d3-5690-b0e7-2a9420875835
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Cause]
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Delay Causes' = calculated
+		mode: import
+		source =
+				
+				DATATABLE(
+				    "Cause", STRING,
+				    {
+				        {"Network"},
+				        {"Customs"},
+				        {"Carrier"},
+				        {"Late Van"},
+				        {"Weather"}
+				    }
+				)
+
+	annotation PBI_Id = 3f927abe15fe490cbba8735152f36797
+

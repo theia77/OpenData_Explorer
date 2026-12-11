@@ -3,13 +3,13 @@ import { loadReport, objectProp, parseLiteral } from '../../src/report/load';
 import { memoryProjectFiles } from '../../src/project/files';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 
-const DIR = 'tests/fixtures/flight/Flight_Delay_Diagnostic.Report';
+const DIR = 'tests/fixtures/parcel/Parcel_Delay_Report.Report';
 const load = async () => loadReport(await fixtureFiles(DIR), '');
 
 describe('loadReport', () => {
   test('referenceReportShape', async () => {
     const r = await load();
-    expect(r.pages.map((p) => p.name)).toEqual(['overview', 'airlines_airports', 'delay_propagation']);
+    expect(r.pages.map((p) => p.name)).toEqual(['overview', 'carriers_depots', 'delay_propagation']);
     const visuals = r.pages.flatMap((p) => p.visuals);
     expect(visuals).toHaveLength(31);
     const counts: Record<string, number> = {};
@@ -23,13 +23,13 @@ describe('loadReport', () => {
 
   test('parsesMeasureFilters', async () => {
     const r = await load();
-    const v = r.pages.find((p) => p.name === 'airlines_airports')!.visuals.find((x) => x.name === 'aa_airports_rate')!;
+    const v = r.pages.find((p) => p.name === 'carriers_depots')!.visuals.find((x) => x.name === 'cd_depots_rate')!;
     expect(v.filters.map((f) => [f.field.name, f.condition])).toEqual([
-      ['Total Flights', { op: 'cmp', cmp: '>=', value: 500 }],
-      ['Airport Rank', { op: 'cmp', cmp: '<=', value: 8 }],
+      ['Total Parcels', { op: 'cmp', cmp: '>=', value: 500 }],
+      ['Depot Rank', { op: 'cmp', cmp: '<=', value: 8 }],
     ]);
-    expect(v.roles.Category[0].field).toEqual({ kind: 'column', table: 'flights_dec2015_clean', name: 'ORIGIN_AIRPORT' });
-    expect(v.sort).toEqual([{ field: { kind: 'measure', table: 'flights_dec2015_clean', name: 'Delay Rate' }, dir: 'desc' }]);
+    expect(v.roles.Category[0].field).toEqual({ kind: 'column', table: 'parcels', name: 'ORIGIN_DEPOT' });
+    expect(v.sort).toEqual([{ field: { kind: 'measure', table: 'parcels', name: 'Delay Rate' }, dir: 'desc' }]);
     expect(v.x).toBe(646);
     expect(objectProp(v.vcObjects, 'border', 'radius')).toBe(6);
     expect(objectProp(v.vcObjects, 'title', 'fontColor')).toBe('#1F2328');
@@ -49,8 +49,8 @@ describe('loadReport', () => {
 
   test('mergesTheme', async () => {
     const t = (await load()).theme;
-    expect(t.dataColors[0]).toBe('#2A78D6');
-    expect(t.textClasses.callout.color).toBe('#0D366B');
+    expect(t.dataColors[0]).toBe('#0F766E');
+    expect(t.textClasses.callout.color).toBe('#134E4A');
     expect(t.textClasses.callout.fontFace).toBe('Segoe UI Semibold');
   });
 
@@ -100,7 +100,7 @@ describe('loadReport', () => {
   test('parsesSlicerSyncGroup', async () => {
     const r = await load();
     const slicer = (page: string, name: string) => r.pages.find((p) => p.name === page)!.visuals.find((v) => v.name === name)!;
-    expect(slicer('overview', 'overview_slicer_airline').syncGroup).toBe('Airline');
+    expect(slicer('overview', 'overview_slicer_carrier').syncGroup).toBe('Carrier');
     expect(slicer('delay_propagation', 'delay_propagation_slicer_day').syncGroup).toBe('Day');
     expect(slicer('overview', 'overview_kpi_rate').syncGroup).toBeUndefined();
 

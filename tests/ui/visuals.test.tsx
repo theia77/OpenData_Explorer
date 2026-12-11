@@ -26,7 +26,7 @@ vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, Sc
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
-const files = await fixtureFiles('tests/fixtures/flight');
+const files = await fixtureFiles('tests/fixtures/parcel');
 const [pbip] = await findPbipProjects(files);
 const model = await loadModel(files, pbip.modelDir);
 const report = await loadReport(files, pbip.reportDir);
@@ -61,16 +61,16 @@ describe('visuals', () => {
   const overview = pageOf('overview');
 
   test('cardShowsFormattedValue', async () => {
-    renderVisual(overview, visualOf(overview, 'overview_kpi_operated'), stub((q) => ({ rows: [{ [shownKeys(q)[0]]: 469717 }] })));
-    expect(await screen.findByText('4,69,717')).toBeTruthy();
-    expect(screen.getByText('Operated flights')).toBeTruthy();
+    renderVisual(overview, visualOf(overview, 'overview_kpi_operated'), stub((q) => ({ rows: [{ [shownKeys(q)[0]]: 482615 }] })));
+    expect(await screen.findByText('4,82,615')).toBeTruthy();
+    expect(screen.getByText('Operated parcels')).toBeTruthy();
   });
 
   test('cardBlankIsEmpty', async () => {
     const { container } = renderVisual(
       overview, visualOf(overview, 'overview_kpi_operated'), stub((q) => ({ rows: [{ [shownKeys(q)[0]]: null }] })),
     );
-    await screen.findByText('Operated flights');
+    await screen.findByText('Operated parcels');
     const value = container.querySelector('[data-role="callout"]')!;
     expect(value.textContent).toBe('');
     expect(container.textContent).not.toMatch(/NaN|\b0\b/);
@@ -84,31 +84,31 @@ describe('visuals', () => {
   });
 
   test('tableShowsTotalsRow', async () => {
-    const page = pageOf('airlines_airports');
-    renderVisual(page, visualOf(page, 'aa_airline_table'), stub((q) => {
-      const [flights, rate, avg, cancel] = shownKeys(q);
+    const page = pageOf('carriers_depots');
+    renderVisual(page, visualOf(page, 'cd_carrier_table'), stub((q) => {
+      const [parcels, rate, avg, cancel] = shownKeys(q);
       return {
         rows: [
-          { g0: 'Hawaiian Airlines Inc.', [flights]: 6255, [rate]: 0.0694, [avg]: 42.9, [cancel]: 0.0008 },
-          { g0: 'Delta Air Lines Inc.', [flights]: 70288, [rate]: 0.1603, [avg]: 69.1, [cancel]: 0.0026 },
+          { g0: 'Harbor Parcel', [parcels]: 6255, [rate]: 0.0694, [avg]: 42.9, [cancel]: 0.0008 },
+          { g0: 'Beacon Couriers', [parcels]: 70288, [rate]: 0.1603, [avg]: 69.1, [cancel]: 0.0026 },
         ],
-        totals: { [flights]: 469717, [rate]: 0.206, [avg]: 62.6, [cancel]: 0.0168 },
+        totals: { [parcels]: 482615, [rate]: 0.184, [avg]: 54.3, [cancel]: 0.0214 },
       };
     }));
     const table = await screen.findByRole('table');
     const rows = within(table).getAllByRole('row');
     const cells = (r: HTMLElement) => [...r.querySelectorAll('th, td')].map((c) => c.textContent);
-    expect(cells(rows[0])).toEqual(['Airline', 'Flights', 'Delay rate', 'Avg delay when delayed (min)', 'Cancellation rate']);
-    expect(cells(rows[1])).toEqual(['Hawaiian Airlines Inc.', '6,255', '6.94%', '42.9', '0.08%']);
-    expect(cells(rows[2])).toEqual(['Delta Air Lines Inc.', '70,288', '16.03%', '69.1', '0.26%']);
+    expect(cells(rows[0])).toEqual(['Carrier', 'Parcels', 'Delay rate', 'Avg delay when delayed (min)', 'Cancellation rate']);
+    expect(cells(rows[1])).toEqual(['Harbor Parcel', '6,255', '6.94%', '42.9', '0.08%']);
+    expect(cells(rows[2])).toEqual(['Beacon Couriers', '70,288', '16.03%', '69.1', '0.26%']);
     expect(rows).toHaveLength(4);
-    expect(cells(rows[3])).toEqual(['Total', '4,69,717', '20.60%', '62.6', '1.68%']);
+    expect(cells(rows[3])).toEqual(['Total', '4,82,615', '18.40%', '54.3', '2.14%']);
     expect(rows[3].style.fontWeight).toBe('bold');
   });
 
   test('tableRendersAtMost1000RowsWithANote', async () => {
-    const page = pageOf('airlines_airports');
-    renderVisual(page, visualOf(page, 'aa_airline_table'), stub((q) => {
+    const page = pageOf('carriers_depots');
+    renderVisual(page, visualOf(page, 'cd_carrier_table'), stub((q) => {
       const keys = shownKeys(q);
       const row = (i: number) => Object.fromEntries([['g0', `A${i}`], ...keys.map((k) => [k, i])]);
       return { rows: Array.from({ length: 1500 }, (_, i) => row(i)), totals: Object.fromEntries(keys.map((k) => [k, 99999])) };
@@ -121,21 +121,21 @@ describe('visuals', () => {
   });
 
   test('slicerRendersAtMost1000ItemsWithANote', async () => {
-    renderVisual(overview, visualOf(overview, 'overview_slicer_airline'),
-      stub(() => ({ rows: Array.from({ length: 1200 }, (_, i) => ({ g0: `Airline ${i}` })) })));
+    renderVisual(overview, visualOf(overview, 'overview_slicer_carrier'),
+      stub(() => ({ rows: Array.from({ length: 1200 }, (_, i) => ({ g0: `Carrier ${i}` })) })));
     fireEvent.click(await screen.findByRole('button'));
     expect(screen.getAllByRole('option')).toHaveLength(1 + 1000); // All, then the capped items
     expect(screen.getByText('Showing first 1,000 of 1,200 items')).toBeTruthy();
   });
 
   test('slicerSelectionMatchesTextIgnoringCase', async () => {
-    const visual = visualOf(overview, 'overview_slicer_airline');
+    const visual = visualOf(overview, 'overview_slicer_carrier');
     const state = emptyInteractionState();
-    state.slicers.set(visual.name, ['delta air lines inc.']);
-    renderVisual(overview, visual, stub(() => ({ rows: [{ g0: 'Delta Air Lines Inc.' }, { g0: 'Spirit Air Lines' }] })), state);
+    state.slicers.set(visual.name, ['beacon couriers']);
+    renderVisual(overview, visual, stub(() => ({ rows: [{ g0: 'Beacon Couriers' }, { g0: 'Falcon Haulage' }] })), state);
     fireEvent.click(await screen.findByRole('button'));
     const on = screen.getAllByRole('option').filter((o) => o.getAttribute('aria-selected') === 'true');
-    expect(on.map((o) => o.textContent)).toEqual(['Delta Air Lines Inc.']);
+    expect(on.map((o) => o.textContent)).toEqual(['Beacon Couriers']);
   });
 
   test('cardWithDisplayUnitsOnAPercentFormatShowsPlaceholder', async () => {
@@ -147,20 +147,20 @@ describe('visuals', () => {
   });
 
   test('chartWithDisplayUnitsOnAPercentFormatShowsPlaceholder', async () => {
-    const aa = pageOf('airlines_airports');
-    const chart = visualOf(aa, 'aa_airports_rate');
+    const aa = pageOf('carriers_depots');
+    const chart = visualOf(aa, 'cd_depots_rate');
     const objects = { ...structuredClone(chart.objects) as Record<string, unknown>, labels: [{ properties: { labelDisplayUnits: { expr: { Literal: { Value: '1000D' } } } } }] };
-    renderVisual(aa, { ...chart, objects }, stub((q) => ({ rows: [{ g0: 'ATL', [shownKeys(q)[0]]: 0.2 }] })));
+    renderVisual(aa, { ...chart, objects }, stub((q) => ({ rows: [{ g0: 'KOR', [shownKeys(q)[0]]: 0.2 }] })));
     expect((await screen.findByText(/Not supported yet/)).textContent).toMatch(/display units/);
   });
 
   test('textboxRendersRuns', () => {
     renderVisual(overview, visualOf(overview, 'overview_header'), stub(() => { throw new Error('a textbox runs no query'); }));
-    const run = screen.getByText('FLIGHT DELAY DIAGNOSTIC');
+    const run = screen.getByText('PARCEL DELAY REPORT');
     expect(run.style.fontWeight).toBe('bold');
     expect(run.style.fontSize).toBe('9pt');
     expect(run.style.color).toBe('rgb(158, 197, 244)');
-    const plain = screen.getByText(/U\.S\. domestic flights/);
+    const plain = screen.getByText(/Made-up parcel deliveries/);
     expect(plain.style.fontWeight).toBe('');
     expect(plain.style.color).toBe('rgb(205, 226, 251)');
     expect(screen.getByText('Overview').style.fontSize).toBe('16pt');
@@ -232,7 +232,7 @@ describe('pbix layout-only project', () => {
 
   test('filterPaneShowsTheLayoutOnlyMessageForAColumnTheEmptyModelLacks', async () => {
     const empty: LoadedProject = { ...pbix, model: { ...model, tables: [] } };
-    const field = { kind: 'column' as const, table: 'flights_dec2015_clean', name: 'AIRLINE_NAME' };
+    const field = { kind: 'column' as const, table: 'parcels', name: 'CARRIER_NAME' };
     const visual: Visual = { ...visualOf(overview, 'overview_kpi_operated'), filters: [{ name: 'f', field, condition: { op: 'in', values: ['X'] } }] };
     render(<FilterPane project={empty} page={{ ...overview, filters: [] }} visual={visual} state={emptyInteractionState()} dispatch={() => {}} grouping="indian" />);
     expect(await screen.findByText(new RegExp(`Values unavailable: ${PBIX_LAYOUT_ONLY_MESSAGE.slice(0, 20)}`))).toBeTruthy();

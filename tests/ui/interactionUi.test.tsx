@@ -27,7 +27,7 @@ vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, Sc
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
-const files = await fixtureFiles('tests/fixtures/flight');
+const files = await fixtureFiles('tests/fixtures/parcel');
 const [pbip] = await findPbipProjects(files);
 const model = await loadModel(files, pbip.modelDir);
 const report = await loadReport(files, pbip.reportDir);
@@ -71,7 +71,7 @@ const lastOption = async () => {
 
 describe('cross-highlight drawing', () => {
   const highlighted = reduceInteraction(emptyInteractionState(report),
-    { type: 'highlight', source: 'overview_causes', field: cause, value: 'Late Aircraft', additive: false });
+    { type: 'highlight', source: 'overview_causes', field: cause, value: 'Late Van', additive: false });
 
   test('chartOverlaysHighlightOnDimmedBase', async () => {
     const queries: VisualQuery[] = [];
@@ -81,11 +81,11 @@ describe('cross-highlight drawing', () => {
         const k = shownKey(q);
         // The highlighted query has the extra Cause filter, and returns a subset of the categories.
         return queries.length === 1
-          ? { rows: [{ g0: 'Spirit Air Lines', [k]: 0.3 }, { g0: 'Delta Air Lines Inc.', [k]: 0.16 }] }
-          : { rows: [{ g0: 'Delta Air Lines Inc.', [k]: 0.1 }] } as QueryResult;
+          ? { rows: [{ g0: 'Falcon Haulage', [k]: 0.3 }, { g0: 'Beacon Couriers', [k]: 0.16 }] }
+          : { rows: [{ g0: 'Beacon Couriers', [k]: 0.1 }] } as QueryResult;
       },
     };
-    renderVisual(overview, visualOf(overview, 'overview_airlines'), highlighted, evaluator);
+    renderVisual(overview, visualOf(overview, 'overview_carriers'), highlighted, evaluator);
     const opt = await lastOption();
     expect(queries).toHaveLength(2);
     expect(queries[1].filters.length).toBe(queries[0].filters.length + 1);
@@ -100,26 +100,26 @@ describe('cross-highlight drawing', () => {
 
   test('highlightMatchesCategoriesIgnoringCase', async () => {
     // Text groups ignore case and take MIN(v) as their label, so the base and highlighted queries can label one group
-    // differently (DELTA vs Delta).
+    // differently (BEACON vs Beacon).
     let n = 0;
     const evaluator: Evaluator = {
       evaluate: async (q) => {
         const k = shownKey(q);
         return ++n === 1
-          ? { rows: [{ g0: 'DELTA Air Lines Inc.', [k]: 0.16 }, { g0: 'Spirit Air Lines', [k]: 0.3 }] }
-          : { rows: [{ g0: 'Delta Air Lines Inc.', [k]: 0.1 }, { g0: 'spirit air lines', [k]: 0.2 }] };
+          ? { rows: [{ g0: 'BEACON Couriers', [k]: 0.16 }, { g0: 'Falcon Haulage', [k]: 0.3 }] }
+          : { rows: [{ g0: 'Beacon Couriers', [k]: 0.1 }, { g0: 'falcon haulage', [k]: 0.2 }] };
       },
     };
-    renderVisual(overview, visualOf(overview, 'overview_airlines'), highlighted, evaluator);
+    renderVisual(overview, visualOf(overview, 'overview_carriers'), highlighted, evaluator);
     const opt = await lastOption();
     expect(opt.series[1].data).toEqual([0.1, 0.2]);
   });
 
   test('sourceSelectionMatchesIgnoringCase', async () => {
     const lower = reduceInteraction(emptyInteractionState(report),
-      { type: 'highlight', source: 'overview_causes', field: cause, value: 'late aircraft', additive: false });
+      { type: 'highlight', source: 'overview_causes', field: cause, value: 'late van', additive: false });
     const evaluator: Evaluator = {
-      evaluate: async (q) => ({ rows: [{ g0: 'Late Aircraft', [shownKey(q)]: 2.5e6 }, { g0: 'Airline', [shownKey(q)]: 1.9e6 }] }),
+      evaluate: async (q) => ({ rows: [{ g0: 'Late Van', [shownKey(q)]: 2.5e6 }, { g0: 'Carrier', [shownKey(q)]: 1.9e6 }] }),
     };
     renderVisual(overview, visualOf(overview, 'overview_causes'), lower, evaluator);
     const opt = await lastOption();
@@ -152,7 +152,7 @@ describe('cross-highlight drawing', () => {
 
   test('sourceLineKeepsAllPointsWithSelectedEmphasised', async () => {
     const own = reduceInteraction(emptyInteractionState(report),
-      { type: 'highlight', source: 'overview_daily_trend', field: { kind: 'column', table: 'flights_dec2015_clean', name: 'DAY' }, value: 1, additive: false });
+      { type: 'highlight', source: 'overview_daily_trend', field: { kind: 'column', table: 'parcels', name: 'DAY' }, value: 1, additive: false });
     const queries: VisualQuery[] = [];
     const evaluator: Evaluator = {
       evaluate: async (q) => {
@@ -173,7 +173,7 @@ describe('cross-highlight drawing', () => {
     const evaluator: Evaluator = {
       evaluate: async (q) => {
         queries.push(q);
-        return { rows: [{ g0: 'Late Aircraft', [shownKey(q)]: 2.5e6 }, { g0: 'Airline', [shownKey(q)]: 1.9e6 }] };
+        return { rows: [{ g0: 'Late Van', [shownKey(q)]: 2.5e6 }, { g0: 'Carrier', [shownKey(q)]: 1.9e6 }] };
       },
     };
     renderVisual(overview, visualOf(overview, 'overview_causes'), highlighted, evaluator);
@@ -187,22 +187,22 @@ describe('cross-highlight drawing', () => {
 
   test('clickDispatchesHighlight', async () => {
     const evaluator: Evaluator = {
-      evaluate: async (q) => ({ rows: [{ g0: 'Late Aircraft', [shownKey(q)]: 2.5e6 }, { g0: 'Airline', [shownKey(q)]: 1.9e6 }] }),
+      evaluate: async (q) => ({ rows: [{ g0: 'Late Van', [shownKey(q)]: 2.5e6 }, { g0: 'Carrier', [shownKey(q)]: 1.9e6 }] }),
     };
     const dispatch = renderVisual(overview, visualOf(overview, 'overview_causes'), emptyInteractionState(report), evaluator);
     await lastOption();
     charts[0].handlers.click({ dataIndex: 0, event: { event: { ctrlKey: false } } });
     charts[0].handlers.click({ dataIndex: 1, event: { event: { ctrlKey: true } } });
     expect(dispatch.mock.calls.map((c) => c[0])).toEqual([
-      { type: 'highlight', source: 'overview_causes', field: cause, value: 'Late Aircraft', additive: false },
-      { type: 'highlight', source: 'overview_causes', field: cause, value: 'Airline', additive: true },
+      { type: 'highlight', source: 'overview_causes', field: cause, value: 'Late Van', additive: false },
+      { type: 'highlight', source: 'overview_causes', field: cause, value: 'Carrier', additive: true },
     ] satisfies InteractionAction[]);
   });
 });
 
 describe('filter pane', () => {
-  const aa = report.pages.find((p) => p.name === 'airlines_airports')!;
-  const airline: FieldRef = { kind: 'column', table: 'flights_dec2015_clean', name: 'AIRLINE_NAME' };
+  const aa = report.pages.find((p) => p.name === 'carriers_depots')!;
+  const carrier: FieldRef = { kind: 'column', table: 'parcels', name: 'CARRIER_NAME' };
 
   function renderPane(page: Page, visual: Visual | undefined, state: InteractionState, evaluator: Evaluator = { evaluate: async () => ({ rows: [] }) }) {
     const dispatch = vi.fn();
@@ -215,7 +215,7 @@ describe('filter pane', () => {
   }
 
   test('listsVisualFiltersAndEditsAdvanced', () => {
-    const visual = visualOf(aa, 'aa_airports_rate');
+    const visual = visualOf(aa, 'cd_depots_rate');
     const dispatch = renderPane(aa, visual, emptyInteractionState(report));
     const cards = screen.getAllByRole('listitem').filter((li) => li.classList.contains('filter-card'));
     expect(cards.map((c) => within(c).getByText((_, el) => el?.getAttribute('data-role') === 'condition').textContent))
@@ -227,7 +227,7 @@ describe('filter pane', () => {
   });
 
   test('showsOverriddenCondition', () => {
-    const visual = visualOf(aa, 'aa_airports_rate');
+    const visual = visualOf(aa, 'cd_depots_rate');
     const s = reduceInteraction(emptyInteractionState(report), { type: 'filter', name: visual.filters[1].name, condition: null });
     renderPane(aa, visual, s);
     expect(screen.getByText('is (All)')).toBeTruthy();
@@ -237,20 +237,20 @@ describe('filter pane', () => {
     const page: Page = {
       ...overview,
       filters: [
-        { name: 'basic', field: airline, condition: { op: 'in', values: ['Delta Air Lines Inc.'] } },
-        { name: 'odd', field: airline, condition: null, unsupported: 'Between' },
-        { name: 'both', field: airline, condition: { op: 'and', left: { op: 'cmp', cmp: '>', value: 'A' }, right: { op: 'cmp', cmp: '<', value: 'M' } } },
+        { name: 'basic', field: carrier, condition: { op: 'in', values: ['Beacon Couriers'] } },
+        { name: 'odd', field: carrier, condition: null, unsupported: 'Between' },
+        { name: 'both', field: carrier, condition: { op: 'and', left: { op: 'cmp', cmp: '>', value: 'A' }, right: { op: 'cmp', cmp: '<', value: 'M' } } },
       ],
     };
-    const evaluator: Evaluator = { evaluate: async () => ({ rows: [{ g0: null }, { g0: 'Delta Air Lines Inc.' }, { g0: 'JetBlue Airways' }] }) };
+    const evaluator: Evaluator = { evaluate: async () => ({ rows: [{ g0: null }, { g0: 'Beacon Couriers' }, { g0: 'Ember Post' }] }) };
     const dispatch = renderPane(page, undefined, emptyInteractionState(report), evaluator);
-    const jet = await screen.findByLabelText('JetBlue Airways');
-    expect((screen.getByLabelText('Delta Air Lines Inc.') as HTMLInputElement).checked).toBe(true);
+    const jet = await screen.findByLabelText('Ember Post');
+    expect((screen.getByLabelText('Beacon Couriers') as HTMLInputElement).checked).toBe(true);
     expect((jet as HTMLInputElement).checked).toBe(false);
     expect(screen.getByLabelText('(Blank)')).toBeTruthy();
     fireEvent.click(jet);
-    expect(dispatch).toHaveBeenLastCalledWith({ type: 'filter', name: 'basic', condition: { op: 'in', values: ['Delta Air Lines Inc.', 'JetBlue Airways'] } });
-    fireEvent.click(screen.getByLabelText('Delta Air Lines Inc.'));
+    expect(dispatch).toHaveBeenLastCalledWith({ type: 'filter', name: 'basic', condition: { op: 'in', values: ['Beacon Couriers', 'Ember Post'] } });
+    fireEvent.click(screen.getByLabelText('Beacon Couriers'));
     expect(dispatch).toHaveBeenLastCalledWith({ type: 'filter', name: 'basic', condition: null });
     // Conditions the pane cannot edit are shown with their description, never dropped.
     expect(screen.getByText('Not supported yet: Between')).toBeTruthy();
