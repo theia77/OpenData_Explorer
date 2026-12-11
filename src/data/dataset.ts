@@ -330,6 +330,36 @@ function findTable(ds: Dataset, name: string): ImportedTable {
   return t;
 }
 
+/** A table as a saved report holds it, without its rows. */
+export interface SavedTable {
+  name: string;
+  source: string;
+  raw: DataColumn[];
+  steps: Step[];
+  problems: ColumnProblem[];
+  notes: string[];
+  /** (lower-case name, raw column) of every column a step removed: see `removedColumns`. */
+  removed: [string, string][];
+}
+
+export const removedColumnsOf = (t: ImportedTable): [string, string][] => [...(removedColumns.get(t) ?? [])];
+
+/** Adds a saved table: `fill` creates its raw table under the given name, then the saved steps are applied to it. */
+export function adoptTable(ds: Dataset, spec: SavedTable, fill: (rawTable: string) => Promise<void>): Promise<ImportedTable> {
+  return serialised(ds, async () => {
+    let rawTable = `__raw_${nextId(ds)}`;
+    while (rawTable.toLowerCase() === spec.name.toLowerCase()) rawTable = `__raw_${nextId(ds)}`;
+    await fill(rawTable);
+    const plan = await buildShaped(ds, spec.name, rawTable, spec.raw, spec.steps);
+    if (!plan.ok) throw new Error(plan.reason);
+    const { name, source, raw, steps, problems, notes, removed } = spec;
+    const table: ImportedTable = { name, source, rawTable, raw, steps, columns: plan.columns, problems, notes };
+    removedColumns.set(table, new Map(removed));
+    ds.tables.push(table);
+    return table;
+  });
+}
+
 /** Raw column name → its name after the steps, for the raw columns the steps keep. */
 function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
   let cols = raw.map((c) => ({ name: c.name, raw: c.name }));
