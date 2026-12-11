@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import {
   ChartColumnBig, ChevronDown, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, Database, Filter, Merge, Network, SquareTerminal, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, Database, Filter, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from 'lucide-react';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -9,6 +9,8 @@ import {
   visualTypeForField, type BuilderVisualType, type Rect,
 } from '../builder/report';
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
+import { saveOdx, savedSignature, type SavedView } from '../data/odx';
+import { pickSaveTarget } from '../app/saveFile';
 import type { Measure } from '../model/types';
 import type { FieldRef, Report, Visual } from '../report/types';
 import { EmptyCanvas, showsGhost, Toast, VisualGhost } from './builder/canvasParts';
@@ -114,6 +116,18 @@ function ExportStage({ project, page, state, grouping, tracker, onReady }: {
 }
 const noop = () => {};
 
+/** The interaction state a project starts with: the report's own, then what a saved file recorded. */
+function startState(project: LoadedProject): InteractionState {
+  const state = emptyInteractionState(project.report);
+  if (!project.saved) return state;
+  return {
+    ...state,
+    slicers: new Map([...state.slicers, ...project.saved.slicers]),
+    filterOverrides: new Map(project.saved.filters),
+  };
+}
+const viewOf = (s: InteractionState): SavedView => ({ slicers: [...s.slicers], filters: [...s.filterOverrides] });
+
 const VIEWS = [
   { id: 'report', label: 'Report', icon: <ChartColumnBig size={20} aria-hidden="true" /> },
   { id: 'data', label: 'Data', icon: <Table2 size={20} aria-hidden="true" /> },
@@ -138,7 +152,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [handoff, setHandoff] = useState(false);
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<string>();
-  const [state, dispatch] = useReducer(reduceInteraction, project.report, emptyInteractionState);
+  const [state, dispatch] = useReducer(reduceInteraction, project, startState);
   const pages = project.report.pages;
   const liveCanvas = useRef<HTMLDivElement>(null);
   const stageTracker = useMemo(createExportTracker, []);
@@ -179,23 +193,61 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     setView('data');
     setReveal((r) => ({ table: result.added[0].name, seq: (r?.seq ?? 0) + 1 }));
   };
-  // Imported data lives only in this tab: a refresh, Back or closing the tab asks first, as Home does. The guard goes
-  // when the view does (leaving through Home unmounts it).
-  const hasData = ds !== undefined;
+  // Saving: the report is "Saved" while saving again would write the same thing.
+  const [savedAs, setSavedAs] = useState(() => (ds && project.saved ? savedSignature(ds, project.saved) : undefined));
+  const unsaved = ds !== undefined && savedSignature(ds, viewOf(state)) !== savedAs;
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
+  const stateNow = useRef(state);
+  stateNow.current = state;
+  const savingNow = useRef(false);
+  const save = async () => {
+    if (!ds || savingNow.current) return;
+    savingNow.current = true;
+    setSaveError(undefined);
+    try {
+      const target = await pickSaveTarget(`${fileSafe(project.project.name)}.odx`); // first, while the click still counts
+      setSaving(true);
+      const view = viewOf(stateNow.current);
+      const signature = savedSignature(ds, view);
+      await target.write(await saveOdx(ds, view));
+      setSavedAs(signature);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setSaveError(e instanceof Error ? e.message : String(e));
+    } finally {
+      savingNow.current = false;
+      setSaving(false);
+    }
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const canSave = ds !== undefined;
   useEffect(() => {
-    if (!hasData) return undefined;
+    if (!canSave) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return;
+      e.preventDefault(); // never the browser's "save page"
+      if (!document.querySelector('[role="dialog"]')) void saveRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [canSave]);
+  // Unsaved work lives only in this tab: a refresh, Back or closing the tab asks first, as Home does. The guard goes
+  // when the view does (leaving through Home unmounts it).
+  useEffect(() => {
+    if (!unsaved) return undefined;
     const ask = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
-  }, [hasData]);
+  }, [unsaved]);
   const goHome = async () => {
     if (!onHome) return;
-    if (ds) {
+    if (unsaved) {
       const leave = await confirmDialog(
-        'Your imported data and the changes you made to it are not saved. If you leave, they are gone.',
+        'Your data and the changes you made to it are not saved. If you leave, they are gone.',
         { title: 'Leave this project?', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true },
       );
       if (!leave) return;
@@ -547,6 +599,9 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         },
         {
           id: 'project', label: 'Project', commands: [{
+            id: 'save', label: 'Save', icon: <Save size={20} aria-hidden="true" />, busy: saving, busyLabel: 'Saving',
+            title: 'Save this report and its data to a file (Ctrl+S)', onSelect: () => void save(),
+          }, {
             id: 'start-page', label: 'Start page', icon: <House size={20} aria-hidden="true" />,
             title: 'Close this project and go back to the start page', onSelect: () => void goHome(),
           }],
@@ -610,7 +665,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   return (
     <div className="report-view odx-shell">
       <AppHeader
-        title="OpenData Explorer" subtitle={project.project.name} badge={ds ? 'Not saved' : 'Read-only'}
+        title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : 'Saved') : 'Read-only'}
         actions={ds ? undefined : exportMenu} onHome={onHome ? () => void goHome() : undefined}
       />
       {ds && (
@@ -633,6 +688,11 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
           {imp.error && (
             <div className="odx-shell__banner">
               <Banner tone="error" title="Could not add data" onDismiss={imp.clearError}>{imp.error}</Banner>
+            </div>
+          )}
+          {saveError && (
+            <div className="odx-shell__banner">
+              <Banner tone="error" title="Could not save" onDismiss={() => setSaveError(undefined)}>{saveError}</Banner>
             </div>
           )}
           {exportError && (
