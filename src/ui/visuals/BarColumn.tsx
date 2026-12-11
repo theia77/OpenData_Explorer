@@ -7,6 +7,7 @@ import { formatValue, formatWithUnits } from '../../format/format';
 import type { Literal } from '../../report/types';
 import type { VisualSpec } from '../../query/visualQuery';
 import { pivotLookup, pivotSeries } from '../../query/series';
+import { cellText } from '../data/cell';
 import { literalKey, sameLiteral } from '../interaction';
 import { boolProp, numProp, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
@@ -66,7 +67,7 @@ export const DIMMED = 0.4;
 
 /** "(Blank)" for BLANK, else the value in the field's format. */
 export const valueText = (v: Literal, fs: string | undefined, grouping: VisualProps['grouping']) =>
-  (v === null ? '(Blank)' : formatValue(v, fs, grouping));
+  (v === null ? '(Blank)' : typeof v === 'string' && fs === undefined ? cellText(v) : formatValue(v, fs, grouping));
 
 /** Builds the chart model from the query result(s), or the reason the chart cannot be drawn exactly. */
 export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { unsupported: string } {

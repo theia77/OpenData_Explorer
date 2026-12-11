@@ -7,7 +7,7 @@ import type { Literal, Report } from '../report/types';
 import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
 import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
-import { toUtf8 } from './text';
+import { normaliseLineEnds, toUtf8 } from './text';
 import { normaliseQueryTable } from './queryTypes';
 import { daxReferences } from '../dax/parse';
 import { freeName, numbered } from './order';
@@ -217,7 +217,7 @@ async function importCsvNow(ds: Dataset, fileName: string, bytes: Uint8Array): P
   const base = fileName.replace(/\.[^.]*$/, '') || fileName;
   const name = uniqueTableName(ds, base);
   try {
-    const file = await registerEngineFile(ds.engine, `import_${n}_${fileName.replace(/[\\/]/g, '_')}`, toUtf8(bytes));
+    const file = await registerEngineFile(ds.engine, `import_${n}_${fileName.replace(/[\\/]/g, '_')}`, normaliseLineEnds(toUtf8(bytes)));
     await ds.engine.exec(
       `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS})`,
     );
