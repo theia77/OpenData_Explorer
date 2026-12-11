@@ -7,12 +7,12 @@ import type { Table } from '../../src/model/types';
 import { decodeForDuckDb, emptyTableSql, planPartition } from '../../src/m/toSql';
 import { MSyntaxError, parseM } from '../../src/m/parse';
 
-const files = await fixtureFiles('tests/fixtures/flight');
+const files = await fixtureFiles('tests/fixtures/parcel');
 const model = await loadModel(files, 'Parcel_Delay_Report.SemanticModel');
 const engine = await createNodeEngine();
 afterAll(() => engine.close());
 
-const FLIGHT_PATH = 'C:\\Users\\HP\\parcel-report\\data\\parcels_mar2024.csv';
+const PARCEL_PATH = 'C:\\data\\parcel-report\\parcels.csv';
 
 function mTable(expression: string, cols: Array<[string, 'int64' | 'string' | 'double']>, name = 'T'): Table {
   return {
@@ -25,25 +25,25 @@ function mTable(expression: string, cols: Array<[string, 'int64' | 'string' | 'd
 
 describe('M partitions to DuckDB', () => {
   test('fileNeedFromAbsolutePath', () => {
-    const plan = planPartition(findTable(model, 'parcels_mar2024')!);
+    const plan = planPartition(findTable(model, 'parcels')!);
     if (!plan.ok) throw new Error(plan.reason);
-    expect(plan.needs).toEqual([{ originalPath: FLIGHT_PATH, fileName: 'parcels_mar2024.csv', encoding: 1252 }]);
+    expect(plan.needs).toEqual([{ originalPath: PARCEL_PATH, fileName: 'parcels.csv', encoding: 1252 }]);
   });
 
   test('loadsReferenceCsvSample', async () => {
-    const table = findTable(model, 'parcels_mar2024')!;
+    const table = findTable(model, 'parcels')!;
     const plan = planPartition(table);
     if (!plan.ok) throw new Error(plan.reason);
-    const raw = new Uint8Array(await fs.readFile('tests/fixtures/flight_sample.csv'));
-    await engine.registerFile('parcels_mar2024.csv', decodeForDuckDb(raw, plan.needs[0].encoding));
-    for (const s of plan.sql(new Map([[FLIGHT_PATH, 'parcels_mar2024.csv']]))) await engine.exec(s);
-    const [{ n }] = await engine.query('SELECT COUNT(*) AS n FROM "parcels_mar2024"');
+    const raw = new Uint8Array(await fs.readFile('tests/fixtures/parcel_sample.csv'));
+    await engine.registerFile('parcels.csv', decodeForDuckDb(raw, plan.needs[0].encoding));
+    for (const s of plan.sql(new Map([[PARCEL_PATH, 'parcels.csv']]))) await engine.exec(s);
+    const [{ n }] = await engine.query('SELECT COUNT(*) AS n FROM "parcels"');
     expect(n).toBe(2000);
-    const cols = await engine.query('PRAGMA table_info("parcels_mar2024")');
+    const cols = await engine.query('PRAGMA table_info("parcels")');
     expect(cols.map((c) => c.name)).toEqual(table.columns.filter((c) => !c.expression).map((c) => c.name));
-    const [row] = await engine.query('SELECT "DAY", "AIRLINE_NAME" FROM "parcels_mar2024" LIMIT 1');
+    const [row] = await engine.query('SELECT "DAY", "CARRIER_NAME" FROM "parcels" LIMIT 1');
     expect(typeof row.DAY).toBe('number');
-    expect(typeof row.AIRLINE_NAME).toBe('string');
+    expect(typeof row.CARRIER_NAME).toBe('string');
   });
 
   test('loadsHashTable', async () => {
@@ -53,8 +53,8 @@ describe('M partitions to DuckDB', () => {
     for (const s of plan.sql(new Map())) await engine.exec(s);
     const rows = await engine.query('SELECT * FROM "Cascade Summary" ORDER BY 2 DESC');
     expect(rows).toEqual([
-      { 'Previous flight status': 'Previous flight delayed', 'Current delay rate': 70.45 },
-      { 'Previous flight status': 'Previous flight not delayed', 'Current delay rate': 11.43 },
+      { 'Previous round status': 'Previous round delayed', 'Current delay rate': 64.2 },
+      { 'Previous round status': 'Previous round not delayed', 'Current delay rate': 9.8 },
     ]);
     const types = await engine.query('PRAGMA table_info("Cascade Summary")');
     expect(types.map((t) => t.type)).toEqual(['VARCHAR', 'DOUBLE']);
@@ -107,7 +107,7 @@ describe('M partitions to DuckDB', () => {
   });
 
   test('calculatedColumnsAreNotLoaded', () => {
-    const f = findTable(model, 'parcels_mar2024')!;
+    const f = findTable(model, 'parcels')!;
     const sql = emptyTableSql(f);
     expect(sql).toContain('"DAY" BIGINT');
     expect(sql).not.toContain('Day Name');

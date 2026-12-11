@@ -17,7 +17,7 @@ const visual = { name: 'v1' } as Visual;
 const field = { kind: 'column', table: 'T', name: 'x' } as const;
 const ready = {
   status: 'ready', result: { rows: [{ k0: 'AA', k1: 3 }] },
-  spec: { query: {}, roles: { Category: [{ key: 'k0', field, displayName: 'Carrier' }], Y: [{ key: 'k1', field, displayName: 'Flights' }] } },
+  spec: { query: {}, roles: { Category: [{ key: 'k0', field, displayName: 'Carrier' }], Y: [{ key: 'k1', field, displayName: 'Parcels' }] } },
 } as unknown as VisualData;
 
 function mount(data: VisualData, placeholder = false) {

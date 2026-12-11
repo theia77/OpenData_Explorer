@@ -401,12 +401,12 @@ describe('format', () => {
 
   test('textbox', () => {
     const { r, v } = withVisual('textbox');
-    const x = setTextboxText(r, v, 'Flight report\nDecember 2015');
+    const x = setTextboxText(r, v, 'Parcel report\nDecember 2015');
     const vis = only(x, v);
     expect((vis.objects as any).general[0].properties.paragraphs).toEqual([
-      { textRuns: [{ value: 'Flight report' }] }, { textRuns: [{ value: 'December 2015' }] },
+      { textRuns: [{ value: 'Parcel report' }] }, { textRuns: [{ value: 'December 2015' }] },
     ]);
-    expect(textboxText(vis)).toBe('Flight report\nDecember 2015');
+    expect(textboxText(vis)).toBe('Parcel report\nDecember 2015');
     const chart = withVisual('card');
     expect(() => setTextboxText(chart.r, chart.v, 'x')).toThrow(BuilderError);
   });

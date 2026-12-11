@@ -37,7 +37,7 @@ vi.mock('../../src/engine/browser', () => ({ createBrowserEngine: vi.fn() }));
 import { App } from '../../src/ui/App';
 import { ReportView } from '../../src/ui/ReportView';
 
-const files = await fixtureFiles('tests/fixtures/flight');
+const files = await fixtureFiles('tests/fixtures/parcel');
 const [pbip] = await findPbipProjects(files);
 const model = await loadModel(files, pbip.modelDir);
 const report = await loadReport(files, pbip.reportDir);

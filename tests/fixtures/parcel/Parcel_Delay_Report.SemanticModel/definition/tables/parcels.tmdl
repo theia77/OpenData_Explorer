@@ -1,0 +1,417 @@
+table parcels
+	lineageTag: d9433184-0792-57bf-a238-d288f58e37b9
+
+	measure 'Total Delivered Parcels' =
+			
+			CALCULATE(
+			    COUNTROWS('parcels'),
+			    'parcels'[CANCELLED] = 0,
+			    'parcels'[RETURNED] = 0
+			)
+		formatString: #,0
+		lineageTag: 79c7c8e8-73aa-55ba-8ee2-145df53dae2d
+
+	measure 'Delayed Parcels' =
+			
+			CALCULATE(
+			    COUNTROWS('parcels'),
+			    'parcels'[IS_DELAYED] = 1
+			)
+		formatString: #,0
+		lineageTag: 9181a807-acf6-5853-a453-aaf4e6b018b7
+
+	measure 'Delay Rate' =
+			
+			DIVIDE(
+			    [Delayed Parcels],
+			    [Total Delivered Parcels],
+			    0
+			)
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: 2145fa55-c2c8-5e93-bbc9-d1097b12f841
+
+	measure 'Average Arrival Delay' =
+			
+			CALCULATE(
+			    AVERAGE('parcels'[ARRIVAL_DELAY]),
+			    'parcels'[CANCELLED] = 0,
+			    'parcels'[RETURNED] = 0
+			)
+		lineageTag: 55b4a5bb-8d0b-5302-83dc-64bc7f7701ba
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	measure 'Total Parcels' =
+			
+			CALCULATE(
+			    COUNTROWS('parcels'),
+			    'parcels'[CANCELLED] = 0,
+			    'parcels'[RETURNED] = 0
+			)
+		formatString: #,0
+		lineageTag: 9789b99b-6e8d-5a99-bfba-12b5f5bc4241
+
+	measure 'Depot Rank' =
+			
+			RANKX(
+			    FILTER(
+			        ALL('parcels'[ORIGIN_DEPOT]),
+			        [Total Parcels] >= 500
+			    ),
+			    [Delay Rate],
+			    ,
+			    DESC,
+			    DENSE
+			)
+		formatString: 0
+		lineageTag: ed765532-4a1a-5afc-b4fb-bb3e16498004
+
+	measure 'Avg Delayed Arrival' =
+			
+			CALCULATE(
+			    AVERAGE('parcels'[ARRIVAL_DELAY]),
+			    'parcels'[IS_DELAYED] = 1
+			)
+		formatString: 0.0
+		lineageTag: 22deba35-5131-532b-b586-c2395be11883
+
+	measure 'Cancellation Rate' = DIVIDE(CALCULATE(COUNTROWS('parcels'), 'parcels'[CANCELLED] = 1), COUNTROWS('parcels'))
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: 581e64ae-3649-5608-aa7a-b177e7c610a5
+
+	measure 'Late Van Share' = DIVIDE(SUM('parcels'[LATE_VAN_DELAY]), SUM('parcels'[NETWORK_DELAY]) + SUM('parcels'[CUSTOMS_DELAY]) + SUM('parcels'[CARRIER_DELAY]) + SUM('parcels'[LATE_VAN_DELAY]) + SUM('parcels'[WEATHER_DELAY]))
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: a883bb33-9df4-5e39-876d-b2685550d992
+
+	measure 'Depot Delayed Rank' = RANKX(ALL('parcels'[ORIGIN_DEPOT]), [Delayed Parcels], , DESC, DENSE)
+		formatString: 0
+		lineageTag: 011c3e97-2e98-54c6-83e8-42507d4abc45
+
+	column YEAR
+		dataType: int64
+		formatString: 0
+		lineageTag: a932679a-c326-5695-b011-1c698e4d2dd3
+		summarizeBy: none
+		sourceColumn: YEAR
+
+		annotation SummarizationSetBy = User
+
+	column MONTH
+		dataType: int64
+		formatString: 0
+		lineageTag: 0aed8ea3-cccc-59b9-9791-57a85725fa5f
+		summarizeBy: none
+		sourceColumn: MONTH
+
+		annotation SummarizationSetBy = User
+
+	column DAY
+		dataType: int64
+		formatString: 0
+		lineageTag: 5e4de1e1-1e84-5b56-afdf-650d70e45685
+		summarizeBy: none
+		sourceColumn: DAY
+
+		annotation SummarizationSetBy = User
+
+	column DAY_OF_WEEK
+		dataType: int64
+		formatString: 0
+		lineageTag: dbafa24a-be82-5e94-ba12-24630a6332c7
+		summarizeBy: none
+		sourceColumn: DAY_OF_WEEK
+
+		annotation SummarizationSetBy = User
+
+	column CARRIER
+		dataType: string
+		lineageTag: 14cc2c4c-c7a8-56af-a023-ba5376a9106d
+		summarizeBy: none
+		sourceColumn: CARRIER
+
+		annotation SummarizationSetBy = Automatic
+
+	column PARCEL_NUMBER
+		dataType: int64
+		formatString: 0
+		lineageTag: c7f96128-159f-5953-9564-1aa42f1302c8
+		summarizeBy: none
+		sourceColumn: PARCEL_NUMBER
+
+		annotation SummarizationSetBy = User
+
+	column VAN_ID
+		dataType: string
+		lineageTag: e13d1c95-b2d1-50b5-92db-de592d03003b
+		summarizeBy: none
+		sourceColumn: VAN_ID
+
+		annotation SummarizationSetBy = Automatic
+
+	column ORIGIN_DEPOT
+		dataType: string
+		lineageTag: 18f6970d-3f0e-5e38-9cbf-891e72535b95
+		summarizeBy: none
+		sourceColumn: ORIGIN_DEPOT
+
+		annotation SummarizationSetBy = Automatic
+
+	column DESTINATION_DEPOT
+		dataType: string
+		lineageTag: 8fe64894-419a-58d5-b10b-fda0b3d1ef16
+		summarizeBy: none
+		sourceColumn: DESTINATION_DEPOT
+
+		annotation SummarizationSetBy = Automatic
+
+	column SCHEDULED_DISPATCH
+		dataType: int64
+		formatString: 0
+		lineageTag: 33617d39-76c2-5369-acc5-5d66119b9e37
+		summarizeBy: sum
+		sourceColumn: SCHEDULED_DISPATCH
+
+		annotation SummarizationSetBy = Automatic
+
+	column DISPATCH_TIME
+		dataType: int64
+		formatString: 0
+		lineageTag: e077e1d1-b5f7-5dc5-a19a-efece9729fac
+		summarizeBy: sum
+		sourceColumn: DISPATCH_TIME
+
+		annotation SummarizationSetBy = Automatic
+
+	column DISPATCH_DELAY
+		dataType: int64
+		formatString: 0
+		lineageTag: 2010b9ba-f792-5ca9-bf46-54576638510d
+		summarizeBy: sum
+		sourceColumn: DISPATCH_DELAY
+
+		annotation SummarizationSetBy = Automatic
+
+	column LOADING_TIME
+		dataType: int64
+		formatString: 0
+		lineageTag: 922ac50e-6fdc-5612-b33a-4726db69b962
+		summarizeBy: sum
+		sourceColumn: LOADING_TIME
+
+		annotation SummarizationSetBy = Automatic
+
+	column GATE_OUT
+		dataType: int64
+		formatString: 0
+		lineageTag: 77895d69-c23e-5859-91fc-dcfb254ba85e
+		summarizeBy: sum
+		sourceColumn: GATE_OUT
+
+		annotation SummarizationSetBy = Automatic
+
+	column SCHEDULED_TIME
+		dataType: int64
+		formatString: 0
+		lineageTag: 2299dd4d-deb3-5f2f-862b-738a72cc5b56
+		summarizeBy: sum
+		sourceColumn: SCHEDULED_TIME
+
+		annotation SummarizationSetBy = Automatic
+
+	column ELAPSED_TIME
+		dataType: int64
+		formatString: 0
+		lineageTag: 8ad32deb-3ae7-5154-bcb3-0d8ce0ad862f
+		summarizeBy: sum
+		sourceColumn: ELAPSED_TIME
+
+		annotation SummarizationSetBy = Automatic
+
+	column DRIVE_TIME
+		dataType: int64
+		formatString: 0
+		lineageTag: b0c32631-f975-512b-beb5-81c5c8923627
+		summarizeBy: sum
+		sourceColumn: DRIVE_TIME
+
+		annotation SummarizationSetBy = Automatic
+
+	column DISTANCE
+		dataType: int64
+		formatString: 0
+		lineageTag: 3f322af8-94dc-52d8-89a0-e02284af16f7
+		summarizeBy: sum
+		sourceColumn: DISTANCE
+
+		annotation SummarizationSetBy = Automatic
+
+	column GATE_IN
+		dataType: int64
+		formatString: 0
+		lineageTag: 5010deee-3a86-595f-9e23-93ae1d55dc3e
+		summarizeBy: sum
+		sourceColumn: GATE_IN
+
+		annotation SummarizationSetBy = Automatic
+
+	column UNLOADING_TIME
+		dataType: int64
+		formatString: 0
+		lineageTag: 4c4d4b5c-54ad-5271-816f-be84d6b5a662
+		summarizeBy: sum
+		sourceColumn: UNLOADING_TIME
+
+		annotation SummarizationSetBy = Automatic
+
+	column SCHEDULED_ARRIVAL
+		dataType: int64
+		formatString: 0
+		lineageTag: 1138a397-a338-5061-a746-c7e3ca8566e6
+		summarizeBy: sum
+		sourceColumn: SCHEDULED_ARRIVAL
+
+		annotation SummarizationSetBy = Automatic
+
+	column ARRIVAL_TIME
+		dataType: int64
+		formatString: 0
+		lineageTag: 9bd94866-a5f5-5c8f-a56f-e4053462cdbe
+		summarizeBy: sum
+		sourceColumn: ARRIVAL_TIME
+
+		annotation SummarizationSetBy = Automatic
+
+	column ARRIVAL_DELAY
+		dataType: int64
+		formatString: 0
+		lineageTag: e8a11807-ee2c-5cc9-b7b0-29e1af53754d
+		summarizeBy: sum
+		sourceColumn: ARRIVAL_DELAY
+
+		annotation SummarizationSetBy = Automatic
+
+	column RETURNED
+		dataType: int64
+		formatString: 0
+		lineageTag: 3ae67816-1b06-5578-a85b-5c4429d994d3
+		summarizeBy: sum
+		sourceColumn: RETURNED
+
+		annotation SummarizationSetBy = Automatic
+
+	column CANCELLED
+		dataType: int64
+		formatString: 0
+		lineageTag: ed4c5b16-3d28-52f7-ad57-a210cf21988b
+		summarizeBy: sum
+		sourceColumn: CANCELLED
+
+		annotation SummarizationSetBy = Automatic
+
+	column CANCELLATION_REASON
+		dataType: string
+		lineageTag: a527a0ad-55d4-57a7-b064-919047d87290
+		summarizeBy: none
+		sourceColumn: CANCELLATION_REASON
+
+		annotation SummarizationSetBy = Automatic
+
+	column NETWORK_DELAY
+		dataType: int64
+		formatString: 0
+		lineageTag: 386cdded-c618-5974-a74c-98445647fe38
+		summarizeBy: sum
+		sourceColumn: NETWORK_DELAY
+
+		annotation SummarizationSetBy = Automatic
+
+	column CUSTOMS_DELAY
+		dataType: int64
+		formatString: 0
+		lineageTag: d4f76ba0-fcd9-547c-843b-a156d389e60a
+		summarizeBy: sum
+		sourceColumn: CUSTOMS_DELAY
+
+		annotation SummarizationSetBy = Automatic
+
+	column CARRIER_DELAY
+		dataType: int64
+		formatString: 0
+		lineageTag: 75e3f539-ad33-5059-a610-54fb57621ecc
+		summarizeBy: sum
+		sourceColumn: CARRIER_DELAY
+
+		annotation SummarizationSetBy = Automatic
+
+	column LATE_VAN_DELAY
+		dataType: int64
+		formatString: 0
+		lineageTag: 0c3be01c-c64e-54c1-9d82-c5526eaea79b
+		summarizeBy: sum
+		sourceColumn: LATE_VAN_DELAY
+
+		annotation SummarizationSetBy = Automatic
+
+	column WEATHER_DELAY
+		dataType: int64
+		formatString: 0
+		lineageTag: eee763b1-62c6-58ad-ad9d-81d50dcc1d06
+		summarizeBy: sum
+		sourceColumn: WEATHER_DELAY
+
+		annotation SummarizationSetBy = Automatic
+
+	column IS_DELAYED
+		dataType: int64
+		formatString: 0
+		lineageTag: d06a9726-58f0-5365-86c0-6b9a029809f6
+		summarizeBy: sum
+		sourceColumn: IS_DELAYED
+
+		annotation SummarizationSetBy = Automatic
+
+	column CARRIER_CODE
+		dataType: string
+		lineageTag: cdb0e7f7-22f1-5b9d-a4f7-453fa4a325ca
+		summarizeBy: none
+		sourceColumn: CARRIER_CODE
+
+		annotation SummarizationSetBy = Automatic
+
+	column CARRIER_NAME
+		dataType: string
+		lineageTag: b0ee832d-d45b-52ad-9b00-9cf71194cfb7
+		summarizeBy: none
+		sourceColumn: CARRIER_NAME
+
+		annotation SummarizationSetBy = Automatic
+
+	column DEP_HOUR
+		dataType: int64
+		formatString: 0
+		lineageTag: 6bd04202-20f0-5a4b-834c-ee8e280b53a5
+		summarizeBy: none
+		sourceColumn: DEP_HOUR
+
+		annotation SummarizationSetBy = User
+
+	column 'Day Name' = FORMAT(DATE(2024, 3, 'parcels'[DAY]), "ddd")
+		dataType: string
+		lineageTag: 4ea4509f-4b12-5213-a4cd-be8838b97dc3
+		summarizeBy: none
+		sortByColumn: DAY_OF_WEEK
+
+		annotation SummarizationSetBy = Automatic
+
+	partition parcels = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents("C:\data\parcel-report\parcels.csv"),[Delimiter=",", Columns=35, Encoding=1252, QuoteStyle=QuoteStyle.None]),
+				    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{{"YEAR", Int64.Type}, {"MONTH", Int64.Type}, {"DAY", Int64.Type}, {"DAY_OF_WEEK", Int64.Type}, {"CARRIER", type text}, {"PARCEL_NUMBER", Int64.Type}, {"VAN_ID", type text}, {"ORIGIN_DEPOT", type text}, {"DESTINATION_DEPOT", type text}, {"SCHEDULED_DISPATCH", Int64.Type}, {"DISPATCH_TIME", Int64.Type}, {"DISPATCH_DELAY", Int64.Type}, {"LOADING_TIME", Int64.Type}, {"GATE_OUT", Int64.Type}, {"SCHEDULED_TIME", Int64.Type}, {"ELAPSED_TIME", Int64.Type}, {"DRIVE_TIME", Int64.Type}, {"DISTANCE", Int64.Type}, {"GATE_IN", Int64.Type}, {"UNLOADING_TIME", Int64.Type}, {"SCHEDULED_ARRIVAL", Int64.Type}, {"ARRIVAL_TIME", Int64.Type}, {"ARRIVAL_DELAY", Int64.Type}, {"RETURNED", Int64.Type}, {"CANCELLED", Int64.Type}, {"CANCELLATION_REASON", type text}, {"NETWORK_DELAY", Int64.Type}, {"CUSTOMS_DELAY", Int64.Type}, {"CARRIER_DELAY", Int64.Type}, {"LATE_VAN_DELAY", Int64.Type}, {"WEATHER_DELAY", Int64.Type}, {"IS_DELAYED", Int64.Type}, {"CARRIER_CODE", type text}, {"CARRIER_NAME", type text}, {"DEP_HOUR", Int64.Type}})
+				in
+				    #"Changed Type"
+
+	annotation PBI_ResultType = Table
+

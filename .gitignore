@@ -1,3 +1,6 @@
 node_modules/
 dist/
 .superpowers/
+
+# Real reference report and its golden test: kept on this machine, never published.
+tests/local/

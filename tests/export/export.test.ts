@@ -33,8 +33,8 @@ describe('toCsv', () => {
     expect(toCsv([{ key: 'a', header: 'a' }], [{ a: 'x\ny' }]).slice(1)).toBe('a\r\n"x\ny"\r\n');
   });
   test('csvHeadersUseDisplayNames', () => {
-    const csv = toCsv([{ key: 'm0', header: 'Total, flights' }], [{ m0: 3 }]);
-    expect(csv.slice(1).split('\r\n')[0]).toBe('"Total, flights"');
+    const csv = toCsv([{ key: 'm0', header: 'Total, parcels' }], [{ m0: 3 }]);
+    expect(csv.slice(1).split('\r\n')[0]).toBe('"Total, parcels"');
     expect(csv).not.toContain('m0');
   });
 });
