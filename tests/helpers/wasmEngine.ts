@@ -11,6 +11,8 @@ interface BlockingDb {
   instantiate(): Promise<void>;
   connect(): BlockingConnection;
   registerFileBuffer(name: string, bytes: Uint8Array): void;
+  copyFileToBuffer(name: string): Uint8Array;
+  dropFile(name: string): void;
   reset(): void;
 }
 interface BlockingModule {
@@ -51,6 +53,18 @@ export async function createWasmEngine(opts: { sandbox?: boolean } = {}): Promis
       db.registerFileBuffer(path(name), bytes);
     },
     filePath: path,
+    async exportFile(name, copySql) {
+      db.registerFileBuffer(path(name), new Uint8Array(0));
+      try {
+        conn.query(copySql(path(name)));
+        return db.copyFileToBuffer(path(name)).slice();
+      } finally {
+        db.dropFile(path(name));
+      }
+    },
+    async dropFile(name) {
+      db.dropFile(path(name));
+    },
     async close() {
       conn.close();
       db.reset();
