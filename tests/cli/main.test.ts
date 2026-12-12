@@ -7,7 +7,7 @@ import { run } from '../../cli/main';
 let root: string;
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'odx-main-'));
-  await writeFile(join(root, 'sales.csv'), 'item,amount\nPen,10\nPen,20\nCup,5\nCup,5\n');
+  await writeFile(join(root, 'sales.csv'), 'item,amount\nPen,10\nPen,20\nPen,30\nCup,5\nCup,5\nCup,5\n');
 });
 afterAll(() => rm(root, { recursive: true, force: true }));
 
@@ -20,7 +20,7 @@ async function call(...argv: string[]) {
 
 test('terminalDescribeBuildRead', async () => {
   const d = await call('describe', 'sales.csv');
-  expect([d.code, JSON.parse(d.out).rows]).toEqual([0, 4]);
+  expect([d.code, JSON.parse(d.out).rows]).toEqual([0, 6]);
   const b = await call('build', 'sales.csv', '--template', 'sales', '--column', 'product=item', '--column', 'revenue=amount', '--out', 's.odx');
   expect([b.code, JSON.parse(b.out).page]).toEqual([0, 'Sales overview']);
   const r = await call('read', 's.odx');
