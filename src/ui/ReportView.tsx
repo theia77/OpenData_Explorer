@@ -15,6 +15,8 @@ import type { Measure } from '../model/types';
 import type { FieldRef, Report, Visual } from '../report/types';
 import { suggestPage } from '../builder/suggest';
 import { columnStats } from '../data/stats';
+import { writeChanges } from '../app/pbipWrite';
+import { diskChanges, isGrouped, moveLayout } from '../project/pbipSave';
 import { EmptyCanvas, showsGhost, Toast, VisualGhost } from './builder/canvasParts';
 import { DataPane, type FilterTarget } from './builder/DataPane';
 import type { FieldDrag } from './builder/fieldDrag';
@@ -200,6 +202,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const unsaved = ds !== undefined && savedSignature(ds, viewOf(state)) !== savedAs;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  // A .pbip project's layout: what saving would write into its folder.
+  const folder = project.folder;
+  const [savedTick, setSavedTick] = useState(0);
+  const folderChanges = useMemo(
+    () => (folder ? diskChanges(folder.original, folder.disk, folder.reportDir, folder.opened, project.report) : []),
+    [folder, project.report, savedTick],
+  );
+  const folderUnsaved = folderChanges.length > 0;
   const stateNow = useRef(state);
   stateNow.current = state;
   const savingNow = useRef(false);
@@ -221,9 +231,36 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       setSaving(false);
     }
   };
+  const saveFolder = async () => {
+    if (!folder || savingNow.current) return;
+    const changes = diskChanges(folder.original, folder.disk, folder.reportDir, folder.opened, folder.report);
+    if (changes.length === 0) return;
+    savingNow.current = true;
+    setSaveError(undefined);
+    try {
+      const n = changes.length;
+      const ok = await confirmDialog(
+        `Close this project in Power BI Desktop first, or it will overwrite these changes. ${n} file${n === 1 ? '' : 's'} will change. The originals are copied into the .opendata-backup folder inside your project.`,
+        { title: 'Save into the project folder?', confirmLabel: 'Save' },
+      );
+      if (!ok) return;
+      setSaving(true);
+      await writeChanges(folder.handle, changes, new Date().toISOString().replace(/[:.]/g, '-'));
+      for (const c of changes) {
+        if (c.after === null) folder.disk.delete(c.path);
+        else folder.disk.set(c.path, c.after);
+      }
+      setSavedTick((t) => t + 1);
+    } catch (e) {
+      setSaveError(messageOf(e));
+    } finally {
+      savingNow.current = false;
+      setSaving(false);
+    }
+  };
   const saveRef = useRef(save);
-  saveRef.current = save;
-  const canSave = ds !== undefined;
+  saveRef.current = folder ? saveFolder : save;
+  const canSave = ds !== undefined || folder !== undefined;
   useEffect(() => {
     if (!canSave) return undefined;
     const onKey = (e: KeyboardEvent) => {
@@ -236,18 +273,19 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   }, [canSave]);
   // Unsaved work lives only in this tab: a refresh, Back or closing the tab asks first, as Home does. The guard goes
   // when the view does (leaving through Home unmounts it).
+  const losable = unsaved || folderUnsaved;
   useEffect(() => {
-    if (!unsaved) return undefined;
+    if (!losable) return undefined;
     const ask = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
-  }, [unsaved]);
+  }, [losable]);
   const goHome = async () => {
     if (!onHome) return;
-    if (unsaved) {
+    if (losable) {
       const leave = await confirmDialog(
         'Your data and the changes you made to it are not saved. If you leave, they are gone.',
         { title: 'Leave this project?', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true },
@@ -453,6 +491,24 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
     ],
   } : undefined;
+  // A project folder: move, resize and delete only. Grouped visuals are left alone.
+  const layoutEditable = folder !== undefined && !offReport && page !== undefined;
+  const grouped = (name: string) => {
+    const v = findVisual(project.report, name)?.visual;
+    if (!v || !isGrouped(v)) return false;
+    say('error', 'Grouped visuals can\u2019t be moved or deleted here yet.');
+    return true;
+  };
+  const layoutEditing: CanvasEditing | undefined = layoutEditable ? {
+    onRect: (name, rect) => { if (!grouped(name)) edit((r) => moveLayout(r, name, rect)); },
+    onRemove: (name) => { if (!grouped(name)) removeVisualNamed(name); },
+    onDuplicate: () => say('error', 'Duplicating isn\u2019t available for Power BI projects yet.'),
+    onDropField: () => {},
+    describe,
+    menuItems: (v) => (isGrouped(v) ? [] : [
+      { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
+    ]),
+  } : undefined;
   const renderEmpty = ds ? (v: Visual) => (showsGhost(v, editable) ? <VisualGhost visual={v} editing={editable} /> : undefined) : undefined;
 
   // Pages
@@ -512,7 +568,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   // Undo and redo from the keyboard, anywhere but in a text field or a dialog.
   // Escape anywhere outside a text field, menu or dialog lets go of the selected visual.
   const undoRedo = useRef({ undo: editor.undo, redo: editor.redo, on: false, deselect: () => {} });
-  undoRedo.current = { undo: editor.undo, redo: editor.redo, on: ds !== undefined && !offReport, deselect: () => setSelected(undefined) };
+  undoRedo.current = { undo: editor.undo, redo: editor.redo, on: (ds !== undefined || folder !== undefined) && !offReport, deselect: () => setSelected(undefined) };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const u = undoRedo.current;
@@ -679,8 +735,15 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   return (
     <div className="report-view odx-shell">
       <AppHeader
-        title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : 'Saved') : 'Read-only'}
-        actions={ds ? undefined : exportMenu} onHome={onHome ? () => void goHome() : undefined}
+        title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : 'Saved') : folder ? (folderUnsaved ? 'Not saved' : 'Layout editing') : 'Read-only'}
+        actions={ds ? undefined : folder ? (
+          <>
+            <Button onClick={editor.undo} disabled={!editor.canUndo || offReport} title="Undo (Ctrl+Z)">Undo</Button>
+            <Button onClick={editor.redo} disabled={!editor.canRedo || offReport} title="Redo (Ctrl+Y)">Redo</Button>
+            <Button onClick={() => void saveFolder()} disabled={!folderUnsaved || saving} title="Save into the project folder (Ctrl+S)">Save</Button>
+            {exportMenu}
+          </>
+        ) : exportMenu} onHome={onHome ? () => void goHome() : undefined}
       />
       {ds && (
         <>
@@ -699,14 +762,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         <ViewRail views={ds ? DATASET_VIEWS : VIEWS} current={view} onSelect={selectView} />
         {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
         <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
-          {imp.error && (
-            <div className="odx-shell__banner">
-              <Banner tone="error" title="Could not add data" onDismiss={imp.clearError}>{imp.error}</Banner>
-            </div>
-          )}
           {saveError && (
             <div className="odx-shell__banner">
               <Banner tone="error" title="Could not save" onDismiss={() => setSaveError(undefined)}>{saveError}</Banner>
+            </div>
+          )}
+          {imp.error && (
+            <div className="odx-shell__banner">
+              <Banner tone="error" title="Could not add data" onDismiss={imp.clearError}>{imp.error}</Banner>
             </div>
           )}
           {exportError && (
@@ -752,7 +815,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
                     <Canvas
                       key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
                       selected={selected} onSelect={(n) => selectVisual(n)} menus canvasRef={liveCanvas}
-                      editing={canvasEditing} renderEmpty={renderEmpty}
+                      editing={canvasEditing ?? layoutEditing} renderEmpty={renderEmpty}
                     />
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}

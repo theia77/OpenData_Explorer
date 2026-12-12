@@ -1,6 +1,6 @@
 # OpenData Explorer
 
-OpenData Explorer turns your own CSV and Excel files into interactive reports, in your browser: import tables, shape them, relate them, write measures, query them with SQL and build report pages of charts, cards, tables and slicers. It also opens a Power BI project folder (`.pbip`) and draws its report pages, with numbers and text meant to match what Power BI shows; that is read-only and never writes to your files. It opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
+OpenData Explorer turns your own CSV and Excel files into interactive reports, in your browser: import tables, shape them, relate them, write measures, query them with SQL and build report pages of charts, cards, tables and slicers. It also opens a Power BI project folder (`.pbip`) and draws its report pages, with numbers and text meant to match what Power BI shows. Its visuals can be moved, resized and deleted and saved back into the folder; nothing is written until you press Save. It opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
 
 You can save imported data and its report together in one `.odx` file on your computer and open it again later.
 
@@ -34,6 +34,12 @@ Renaming a column renames it in the report's visuals and filters and in measure 
 A CSV column loads as Text, with a note saying why, when its numbers have more digits than a number column can hold, when its dates could be read as either day/month or month/day, when it has two-digit years, or when its times have fractions of a second. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) or formulas with no saved result is flagged with a warning.
 
 A `.pbip` project's tables can also be browsed from the Data view, read-only.
+
+### Changing a `.pbip` layout
+
+In browsers that can write into a folder (Chrome and Edge), you can move, resize and delete the visuals of an opened project, with undo and redo. Grouped visuals, adding visuals, fields, formats, pages and the model are not editable.
+
+**Save** asks first, then changes only the positions you moved, removes the visuals you deleted (and their interaction settings on the page), and leaves every other byte of the project as it was. The originals of the changed files are copied into `.opendata-backup/` inside the project folder. Close the project in Power BI Desktop before saving, or it will overwrite your changes. That Power BI Desktop opens a project saved this way has not been checked yet.
 
 ### Building a report
 
