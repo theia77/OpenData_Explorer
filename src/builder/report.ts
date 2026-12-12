@@ -1,3 +1,4 @@
+import { defaultAggregation } from '../data/aggregation';
 import { TYPE_LABELS } from '../data/steps';
 import { findColumn, findMeasure } from '../model/load';
 import type { DataType, Model } from '../model/types';
@@ -76,12 +77,12 @@ const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Names of the aggregations, as the field wells show them ("Sum of amount"). */
 export const AGG_LABELS: Record<AggFn, string> = {
-  sum: 'Sum', avg: 'Average', min: 'Min', max: 'Max', count: 'Count', distinctcount: 'Count (Distinct)',
+  sum: 'Sum', avg: 'Average', median: 'Median', min: 'Min', max: 'Max', count: 'Count', distinctcount: 'Count (Distinct)',
 };
 
 /** The aggregations a column of the type can take, in menu order. */
 export function aggregationsFor(dataType: DataType): AggFn[] {
-  if (NUMERIC.includes(dataType)) return ['sum', 'avg', 'min', 'max', 'count', 'distinctcount'];
+  if (NUMERIC.includes(dataType)) return ['sum', 'avg', 'median', 'min', 'max', 'count', 'distinctcount'];
   if (dataType === 'dateTime') return ['min', 'max', 'count', 'distinctcount'];
   return ['count', 'distinctcount'];
 }
@@ -131,11 +132,17 @@ function normalizeFor(spec: RoleSpec, field: FieldRef, model: Model): FieldRef {
       if (f.kind === 'measure') fail(`A measure can't go in ${spec.label}: it needs a column`);
       return { kind: 'column', table: f.table, name: f.name };
     case 'value':
-      if (f.kind === 'column') return { kind: 'aggregation', table: f.table, name: f.name, fn: numeric ? 'sum' : 'count' };
+      if (f.kind === 'column') {
+        const d = numeric ? defaultAggregation(f.name) : undefined;
+        const fn: AggFn = d === undefined ? 'count' : d === 'none' ? 'distinctcount' : d;
+        return { kind: 'aggregation', table: f.table, name: f.name, fn };
+      }
       return f;
-    case 'any':
-      if (f.kind === 'column' && numeric) return { kind: 'aggregation', table: f.table, name: f.name, fn: 'sum' };
-      return f;
+    case 'any': {
+      if (f.kind !== 'column' || !numeric) return f;
+      const d = defaultAggregation(f.name);
+      return d === 'none' ? f : { kind: 'aggregation', table: f.table, name: f.name, fn: d };
+    }
   }
 }
 

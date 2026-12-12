@@ -1,6 +1,6 @@
 export type Literal = string | number | boolean | null;
 
-export type AggFn = 'sum' | 'avg' | 'count' | 'min' | 'max' | 'distinctcount';
+export type AggFn = 'sum' | 'avg' | 'median' | 'count' | 'min' | 'max' | 'distinctcount';
 
 /** `table` is the entity name as written in the report (model casing is resolved later, case-insensitively). */
 export type FieldRef =

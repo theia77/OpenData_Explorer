@@ -244,7 +244,7 @@ describe('fields', () => {
   });
 
   test('aggregations', () => {
-    expect(aggregationsFor('double')).toEqual(['sum', 'avg', 'min', 'max', 'count', 'distinctcount']);
+    expect(aggregationsFor('double')).toEqual(['sum', 'avg', 'median', 'min', 'max', 'count', 'distinctcount']);
     expect(aggregationsFor('string')).toEqual(['count', 'distinctcount']);
     expect(aggregationsFor('dateTime')).toEqual(['min', 'max', 'count', 'distinctcount']);
     const { r, v } = withVisual('card');
@@ -466,5 +466,25 @@ describe('filters', () => {
     const a = addFilter(r, { page: 'page1' }, column('region'), model);
     expect(() => addFilter(a.report, { page: 'page1' }, column('region'), model)).toThrow('already filters on region');
     expect(() => removeFilter(r, 'f9')).toThrow(BuilderError);
+  });
+});
+
+describe('default aggregation of a number column', () => {
+  const m: Model = {
+    ...model,
+    tables: [{ ...model.tables[0], columns: [...model.tables[0].columns, col('unit_price', 'double'), col('order_id', 'int64')] }],
+  };
+  const added = (type: Parameters<typeof addVisual>[2], role: string, name: string) => {
+    const { r, v } = withVisual(type);
+    return fieldsOf(addField(r, v, role, column(name), m), v, role)[0];
+  };
+  test('aPriceIsAveragedAndAQuantityIsSummed', () => {
+    expect(added('card', 'Values', 'unit_price')).toEqual({ kind: 'aggregation', table: T, name: 'unit_price', fn: 'avg' });
+    expect(added('card', 'Values', 'qty')).toEqual({ kind: 'aggregation', table: T, name: 'qty', fn: 'sum' });
+    expect(added('tableEx', 'Values', 'unit_price')).toEqual({ kind: 'aggregation', table: T, name: 'unit_price', fn: 'avg' });
+  });
+  test('anIdIsCountedInAValueWellAndListedInATable', () => {
+    expect(added('card', 'Values', 'order_id')).toEqual({ kind: 'aggregation', table: T, name: 'order_id', fn: 'distinctcount' });
+    expect(added('tableEx', 'Values', 'order_id')).toEqual(column('order_id'));
   });
 });

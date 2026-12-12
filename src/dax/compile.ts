@@ -35,7 +35,7 @@ interface Sql { sql: string; ty: Ty }
 const COLUMN_TY: Record<DataType, Ty> = {
   int64: 'num', double: 'num', decimal: 'num', string: 'str', boolean: 'bool', dateTime: 'date',
 };
-const AGGREGATES = new Set(['COUNTROWS', 'SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'DISTINCTCOUNT']);
+const AGGREGATES = new Set(['COUNTROWS', 'SUM', 'AVERAGE', 'MEDIAN', 'MIN', 'MAX', 'COUNT', 'DISTINCTCOUNT']);
 const COMPARISONS = new Set(['=', '==', '<>', '<', '<=', '>', '>=']);
 const ITERATORS = new Set(['SUMX', 'AVERAGEX', 'MINX', 'MAXX', 'COUNTX']);
 const fail = (reason: string): never => { throw new UnsupportedError(reason); };
@@ -581,6 +581,7 @@ export class SqlCompiler {
       switch (fn) {
         case 'SUM': need(['num']); inner = `SUM(${c})`; break;
         case 'AVERAGE': need(['num']); inner = `AVG(${c})`; break;
+        case 'MEDIAN': need(['num']); inner = `MEDIAN(${c})`; break;
         case 'MIN': need(['num', 'date']); inner = `MIN(${c})`; ty = cty; break;
         case 'MAX': need(['num', 'date']); inner = `MAX(${c})`; ty = cty; break;
         case 'COUNT': need(['num', 'str', 'date']); inner = `COUNT(${c})`; break;

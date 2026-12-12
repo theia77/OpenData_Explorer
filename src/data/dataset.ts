@@ -1,4 +1,5 @@
 import type { Engine, Row } from '../engine/engine';
+import { defaultAggregation } from './aggregation';
 import { sqlIdent, sqlString } from '../engine/engine';
 import { registerEngineFile } from '../engine/sandbox';
 import { MODEL_TYPE_MAP } from '../m/toSql';
@@ -541,6 +542,11 @@ function liveRawColumns(t: ImportedTable): Set<string> {
   return new Set(shapedNames(t.raw, t.steps).keys());
 }
 
+const summarizeByFor = (name: string) => {
+  const d = defaultAggregation(name);
+  return d === 'avg' ? 'average' : d;
+};
+
 export function datasetModel(ds: Dataset): Model {
   const tables: Table[] = ds.tables.map((t) => ({
     name: t.name,
@@ -549,7 +555,7 @@ export function datasetModel(ds: Dataset): Model {
       name: c.name,
       dataType: c.type,
       sourceColumn: c.name,
-      summarizeBy: c.type === 'int64' || c.type === 'double' || c.type === 'decimal' ? 'sum' : 'none',
+      summarizeBy: c.type === 'int64' || c.type === 'double' || c.type === 'decimal' ? summarizeByFor(c.name) : 'none',
       isHidden: false,
     })),
     measures: ds.measures.filter((m) => m.table.toLowerCase() === t.name.toLowerCase()),
