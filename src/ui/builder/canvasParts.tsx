@@ -56,12 +56,26 @@ export function showsGhost(v: Visual, editing: boolean): boolean {
 }
 
 /** The guidance over an empty page: how to start, and quick-start buttons. */
-export function EmptyCanvas({ onAdd, onSuggest }: { onAdd: (type: BuilderVisualType) => void; onSuggest: () => void }) {
+export function EmptyCanvas({ onAdd, onSuggest, onAddData }: {
+  onAdd: (type: BuilderVisualType) => void; onSuggest: () => void; /** Given when the report has no tables yet. */ onAddData?: () => void;
+}) {
   const quick: { type: BuilderVisualType; label: string; hint: string }[] = [
     { type: 'card', label: 'Card', hint: 'One big number' },
     { type: 'clusteredColumnChart', label: 'Column chart', hint: 'Compare categories' },
     { type: 'tableEx', label: 'Table', hint: 'Rows and columns' },
   ];
+  if (onAddData) {
+    return (
+      <section className="odx-getstarted" role="region" aria-label="Get started">
+        <div className="odx-getstarted__card">
+          <span className="odx-getstarted__badge"><LayoutDashboard size={22} aria-hidden="true" /></span>
+          <h2 className="odx-getstarted__title">Add data to your report</h2>
+          <p className="odx-getstarted__text">Choose CSV files or an Excel workbook. Then build visuals from their columns.</p>
+          <button type="button" className="odx-getstarted__suggest" onClick={onAddData}>Add data from Excel or CSV</button>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="odx-getstarted" role="region" aria-label="Get started">
       <div className="odx-getstarted__card">

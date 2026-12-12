@@ -756,7 +756,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
                     />
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}
-                {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} onSuggest={() => void suggestCharts()} />}
+                {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} onSuggest={() => void suggestCharts()} onAddData={model.tables.length === 0 ? () => addPicker.current?.click() : undefined} />}
                 {toast && <Toast tone={toast.tone} message={toast.message} onDismiss={dismissNotice} />}
               </div>
               {pages.length > 0 && <PageTabs pages={pages} current={pageIndex} onSelect={selectPage} editing={pageEditing} />}
