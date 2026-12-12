@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dragRect, nudgeRect } from '../../src/ui/builder/geometry';
+import { dragRect, GRID, nudgeRect } from '../../src/ui/builder/geometry';
 
 const page = { width: 1280, height: 720 };
 const r = { x: 100, y: 100, width: 200, height: 100 };
@@ -35,4 +35,11 @@ test('nudge', () => {
   expect(nudgeRect(r, 'ArrowDown', 10, page)).toEqual({ ...r, y: 110 });
   expect(nudgeRect({ ...r, x: 0 }, 'ArrowLeft', 10, page)).toEqual({ ...r, x: 0 });
   expect(nudgeRect(r, 'Enter', 1, page)).toBeUndefined();
+});
+
+test('snapPutsMovesAndDraggedEdgesOnTheGrid', () => {
+  expect(dragRect(r, 'move', 33, 4, page, GRID)).toEqual({ x: 130, y: 100, width: 200, height: 100 });
+  expect(dragRect(r, 'se', 33, 27, page, GRID)).toEqual({ x: 100, y: 100, width: 230, height: 130 });
+  expect(dragRect({ x: 103, y: 100, width: 200, height: 100 }, 'w', 4, 0, page, GRID)).toEqual({ x: 110, y: 100, width: 193, height: 100 });
+  expect(dragRect(r, 'move', 5000, 5000, { width: 1285, height: 725 }, GRID)).toEqual({ x: 1085, y: 625, width: 200, height: 100 });
 });
