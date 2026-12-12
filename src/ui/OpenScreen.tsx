@@ -402,6 +402,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       <footer className="odx-landing__footer">
         <LockKeyhole size={14} aria-hidden="true" />
         <span>Runs entirely in your browser. Your files are never uploaded.</span>
+        <a href="./welcome.html">What this app does</a>
       </footer>
       <LocateFileDialog />
       {imp.dialog}
