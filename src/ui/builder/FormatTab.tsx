@@ -163,7 +163,7 @@ export function FormatTab({ visual, view, edit }: Props) {
           <Check label="Bold title" checked={get('title', 'bold') === true} onChange={(on) => set('title', 'bold', on, false)} />
         </Section>
       )}
-      {(spec.color || manySeries) && !visual.roles.Series && (visual.roles.Y?.length ?? 1) < 2 && spec.color && (
+      {spec.color && !visual.roles.Series && (visual.roles.Y?.length ?? 1) < 2 && (
         <Section title="Colour">
           <div className="odx-swatches" role="group" aria-label="Colour">
             {theme.dataColors.map((c, i) => {

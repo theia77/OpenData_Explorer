@@ -27,6 +27,9 @@ export function outspaceColor(theme: Theme): string | undefined {
   return styleColor(theme, 'outspace');
 }
 
+/** Gridlines and table rules: the theme's border colour when it names one, so they stay quiet on a dark page. */
+export const ruleColour = (theme: Theme): string => (theme.raw as Json)?.border ?? '#E6E6E6';
+
 /** Power BI font sizes are in points. */
 export const pt = (n: number | undefined) => (n === undefined ? undefined : `${n}pt`);
 
