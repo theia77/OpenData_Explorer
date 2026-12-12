@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { formatValue } from '../../format/format';
+import { formatValue, tidyDecimal } from '../../format/format';
 import type { Literal } from '../../report/types';
 import { boolProp, numProp, pt, strProp } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
@@ -18,7 +18,9 @@ export function TableEx(props: VisualProps) {
   const objs = visual.objects;
   const cols = roleItems(data.spec, 'Values').map((c) => ({ ...c, fs: fieldFormat(project.model, c.field) }));
   const { rows, totals } = data.result;
-  const text = (v: Literal, fs: string | undefined) => formatValue(v, fs, grouping);
+  // Calculated values without a format are shortened; plain columns show exactly what the data holds.
+  const text = (v: Literal, { fs, field }: (typeof cols)[number]) =>
+    formatValue(typeof v === 'number' && !fs && field.kind !== 'column' ? tidyDecimal(v) : v, fs, grouping);
   const label = project.report.theme.textClasses.label ?? {};
 
   const font: CSSProperties = {
@@ -51,14 +53,14 @@ export function TableEx(props: VisualProps) {
         <tbody>
           {rows.slice(0, MAX_RENDERED).map((r, i) => (
             <tr key={i}>
-              {cols.map((c) => <td key={c.key} style={cell(c.key)}>{text(r[c.key] ?? null, c.fs)}</td>)}
+              {cols.map((c) => <td key={c.key} style={cell(c.key)}>{text(r[c.key] ?? null, c)}</td>)}
             </tr>
           ))}
           {totals && (
             <tr style={{ fontWeight: 'bold' }}>
               {cols.map((c, i) => (
                 <td key={c.key} style={cell(c.key)}>
-                  {isGroup(c.key) ? (i === 0 ? 'Total' : '') : text(totals[c.key] ?? null, c.fs)}
+                  {isGroup(c.key) ? (i === 0 ? 'Total' : '') : text(totals[c.key] ?? null, c)}
                 </td>
               ))}
             </tr>

@@ -222,6 +222,15 @@ function formatNumber(v: number, formatString: string | undefined, grouping: Gro
   return r.text;
 }
 
+/**
+ * A decimal with no format of its own, shortened for display: two decimals from 1 upwards (which drops the float noise
+ * of sums), four significant digits below 1 so a small value never shows as 0. The data itself is not rounded.
+ */
+export function tidyDecimal(v: number): number {
+  if (!Number.isFinite(v) || Number.isInteger(v)) return v;
+  return Number(Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(4));
+}
+
 export function formatValue(v: Literal, formatString: string | undefined, grouping: Grouping): string {
   if (v === null) return '';
   if (typeof v === 'boolean') return v ? 'True' : 'False';
@@ -266,7 +275,7 @@ export function formatWithUnits(
 ): string {
   if (v === null) return '';
   const u: DisplayUnit = unit === 'auto' ? autoUnit(scaleMax) : unit;
-  if (u === 'none' || u === 'auto') return formatNumber(v, formatString, grouping);
+  if (u === 'none' || u === 'auto') return formatNumber(formatString ? v : tidyDecimal(v), formatString, grouping);
   if (formatString !== undefined && formatString.trim().toLowerCase() !== 'general' && !PLAIN_NUMBER_FORMAT.test(formatString)) {
     unsupported(`display units with the literal text, currency or percent of "${formatString}"`);
   }
