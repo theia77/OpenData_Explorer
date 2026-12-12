@@ -6,6 +6,8 @@ You can save imported data and its report together in one `.odx` file on your co
 
 Try it: https://theia77.github.io/OpenData_Explorer/
 
+**Terminal and AI agents:** build and read dashboards from a terminal, or from Claude Code and Codex over MCP. See [Terminal and MCP](docs/terminal-and-mcp.md).
+
 ## Getting started
 
 The start page leads with a large drop zone, **Import a CSV or Excel file**: drop `.csv` or `.xlsx` files on it (or anywhere on the page), or click it to choose files. Below it are **Open a saved report** (an `.odx` file; you can also drop it on the page), **Open a project folder** (a `.pbip` project) and **Open a .pbix file** (report layout only, see below).

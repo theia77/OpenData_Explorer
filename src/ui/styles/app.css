@@ -412,6 +412,7 @@ body {
   padding: var(--odx-s-4); border-top: 1px solid var(--odx-border); background: var(--odx-surface);
   color: var(--odx-text-2); font-size: var(--odx-fs-xs);
 }
+.odx-landing__footer a { color: var(--odx-accent); }
 
 /* Landing: the drop zone, the primary action */
 .odx-drop {
