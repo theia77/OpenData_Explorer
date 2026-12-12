@@ -3,6 +3,7 @@ import type { LoadedProject } from '../app/loadProject';
 import { createBrowserEngine } from '../engine/browser';
 import { warmEngine } from '../engine/warm';
 import { defaultGrouping } from '../format/format';
+import { Guide } from './guide/Guide';
 import { OpenScreen } from './OpenScreen';
 import { ReportView } from './ReportView';
 
@@ -28,6 +29,12 @@ export function App() {
     const timer = setTimeout(engines.prepare, 300); // after the page has drawn
     return () => clearTimeout(timer);
   }, [atStart]);
-  if (!loaded) return <OpenScreen createEngine={engines.take} onLoaded={replace} />;
-  return <ReportView project={loaded} grouping={grouping} onHome={() => replace(null)} onProjectChange={replace} />;
+  return (
+    <>
+      {loaded
+        ? <ReportView project={loaded} grouping={grouping} onHome={() => replace(null)} onProjectChange={replace} />
+        : <OpenScreen createEngine={engines.take} onLoaded={replace} />}
+      <Guide stage={!loaded ? 'start' : loaded.dataset ? 'build' : 'layout'} />
+    </>
+  );
 }

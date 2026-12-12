@@ -63,7 +63,8 @@ function setNarrow(narrow: boolean) {
 }
 
 // The header's theme toggle reads storage; Node's own experimental localStorage would warn, so bring a quiet one.
-beforeEach(() => { vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} }); });
+// The first-visit guide counts as already seen here; it has its own tests.
+beforeEach(() => { vi.stubGlobal('localStorage', { getItem: (k: string) => (k.startsWith('odx-guide:') ? '1' : null), setItem: () => {} }); });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { placeCard, type Box } from './place';
+import { STEPS, type Stage, type Step } from './steps';
+
+const key = (stage: Stage) => `odx-guide:${stage}`;
+const seen = (stage: Stage) => {
+  try { return localStorage.getItem(key(stage)) !== null; } catch { return true; } // no storage: don't ask every time
+};
+const onScreen = (stage: Stage) => STEPS[stage].filter((s) => document.querySelector(s.target));
+
+/** A step-by-step pointer to the parts of the screen: shown the first time, and again on the `odx-guide` event. */
+export function Guide({ stage }: { stage: Stage }) {
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [index, setIndex] = useState(0);
+  const [box, setBox] = useState<Box | null>(null);
+  const [at, setAt] = useState({ left: 0, top: 0 });
+  const card = useRef<HTMLDivElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const before = useRef<Element | null>(null);
+  const titleId = useId();
+  const textId = useId();
+
+  const start = useCallback(() => {
+    before.current = document.activeElement;
+    setIndex(0);
+    setSteps(onScreen(stage));
+  }, [stage]);
+
+  useEffect(() => {
+    setSteps([]);
+    if (!seen(stage)) start();
+    window.addEventListener('odx-guide', start);
+    return () => window.removeEventListener('odx-guide', start);
+  }, [stage, start]);
+
+  const step = steps[index];
+  useLayoutEffect(() => {
+    if (!step) return undefined;
+    const measure = () => {
+      const r = document.querySelector(step.target)?.getBoundingClientRect();
+      const found = r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+      setBox(found);
+      setAt(placeCard(found, { width: card.current?.offsetWidth ?? 0, height: card.current?.offsetHeight ?? 0 },
+        { width: window.innerWidth, height: window.innerHeight }));
+    };
+    measure();
+    next.current?.focus();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [step]);
+
+  if (!step) return null;
+  const close = () => {
+    try { localStorage.setItem(key(stage), '1'); } catch { /* shown again next time */ }
+    setSteps([]);
+    if (before.current instanceof HTMLElement) before.current.focus();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    e.stopPropagation(); // the report's own shortcuts (Delete, arrows) must not act behind the guide
+    if (e.key === 'Escape') close();
+    if (e.key !== 'Tab') return;
+    const buttons = [...card.current!.querySelectorAll('button')];
+    const edge = e.shiftKey ? buttons[0] : buttons[buttons.length - 1];
+    if (document.activeElement === edge) {
+      e.preventDefault();
+      (e.shiftKey ? buttons[buttons.length - 1] : buttons[0]).focus();
+    }
+  };
+  const last = index === steps.length - 1;
+  return (
+    <div className="odx-guide" onKeyDown={onKeyDown}>
+      {box && <div className="odx-guide__ring" style={box} aria-hidden="true" />}
+      <div ref={card} className="odx-guide__card" style={at} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={textId}>
+        <h2 id={titleId} className="odx-guide__title">{step.title}</h2>
+        <p id={textId} className="odx-guide__text">{step.text}</p>
+        <div className="odx-guide__foot">
+          <span className="odx-guide__count">{index + 1} of {steps.length}</span>
+          {!last && <button type="button" className="odx-guide__button" onClick={close}>Skip</button>}
+          {index > 0 && <button type="button" className="odx-guide__button" onClick={() => setIndex(index - 1)}>Back</button>}
+          <button ref={next} type="button" className="odx-guide__button odx-guide__button--main" onClick={last ? close : () => setIndex(index + 1)}>
+            {last ? 'Done' : 'Next'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
