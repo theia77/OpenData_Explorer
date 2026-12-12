@@ -56,7 +56,7 @@ export function showsGhost(v: Visual, editing: boolean): boolean {
 }
 
 /** The guidance over an empty page: how to start, and quick-start buttons. */
-export function EmptyCanvas({ onAdd }: { onAdd: (type: BuilderVisualType) => void }) {
+export function EmptyCanvas({ onAdd, onSuggest }: { onAdd: (type: BuilderVisualType) => void; onSuggest: () => void }) {
   const quick: { type: BuilderVisualType; label: string; hint: string }[] = [
     { type: 'card', label: 'Card', hint: 'One big number' },
     { type: 'clusteredColumnChart', label: 'Column chart', hint: 'Compare categories' },
@@ -68,9 +68,10 @@ export function EmptyCanvas({ onAdd }: { onAdd: (type: BuilderVisualType) => voi
         <span className="odx-getstarted__badge"><LayoutDashboard size={22} aria-hidden="true" /></span>
         <h2 className="odx-getstarted__title">Build your first visual</h2>
         <p className="odx-getstarted__text">
-          Pick a visual type in the Visualizations pane, or check fields in the Data pane. You can also drag a field
-          onto the page.
+          Start with a suggested page you can change, or pick a visual below, check fields in the Data pane, or drag a
+          field onto the page.
         </p>
+        <button type="button" className="odx-getstarted__suggest" onClick={onSuggest}>Suggest charts from my data</button>
         <div className="odx-getstarted__quick">
           {quick.map(({ type, label, hint }) => {
             const Icon = VISUAL_ICONS[type];

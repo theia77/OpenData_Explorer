@@ -47,7 +47,7 @@ export function Slicer(props: VisualProps) {
           role="option"
           aria-selected={o.on}
           onClick={(e) => choose(o.v, e)}
-          style={{ cursor: 'pointer', padding: '1px 4px', whiteSpace: 'nowrap', background: o.on ? '#E6F0FB' : undefined }}
+          style={{ cursor: 'pointer', padding: '1px 4px', whiteSpace: 'nowrap', background: o.on ? '#E6F2EF' : undefined }}
         >
           <input type="checkbox" checked={o.on} readOnly tabIndex={-1} style={{ margin: '0 4px 0 0', verticalAlign: 'middle' }} />
           {o.text}

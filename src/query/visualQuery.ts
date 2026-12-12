@@ -54,7 +54,7 @@ const SINGLE_FIELD = new Set(['card', 'slicer', 'pieChart', 'donutChart', 'scatt
 const SORT_BY_VALUE = new Set(['clusteredBarChart', 'clusteredColumnChart', 'pieChart', 'donutChart']);
 
 const AGG_DAX: Record<string, string> = {
-  sum: 'SUM', avg: 'AVERAGE', average: 'AVERAGE', count: 'COUNT', min: 'MIN', max: 'MAX', distinctcount: 'DISTINCTCOUNT',
+  sum: 'SUM', avg: 'AVERAGE', average: 'AVERAGE', median: 'MEDIAN', count: 'COUNT', min: 'MIN', max: 'MAX', distinctcount: 'DISTINCTCOUNT',
 };
 const NUMERIC: DataType[] = ['int64', 'double', 'decimal'];
 /** BLANK as DAX compares it: 0, "", FALSE, or the zero date. */

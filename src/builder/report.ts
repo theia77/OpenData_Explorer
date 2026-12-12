@@ -1,11 +1,14 @@
+import { defaultAggregation } from '../data/aggregation';
 import { TYPE_LABELS } from '../data/steps';
 import { findColumn, findMeasure } from '../model/load';
 import type { DataType, Model } from '../model/types';
 import { objectProp } from '../report/load';
 import type { AggFn, FieldRef, FilterDef, Page, Projection, Report, Theme, Visual } from '../report/types';
+import { friendlyName } from './names';
 import { lit, propsOf, solid, withProp } from './pbir';
 import { FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, ROLE_SPEC, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from './roles';
 
+export * from './names';
 export * from './roles';
 
 /**
@@ -31,17 +34,17 @@ const deepFreeze = <T>(o: T): T => {
 
 /** The theme of built reports. */
 export const BUILT_THEME: Theme = deepFreeze({
-  dataColors: ['#2A78D6', '#EB6834', '#1BAF7A', '#EDA100', '#E87BA4', '#008300', '#6250D6', '#E34948'],
-  background: '#F3F4F6',
-  foreground: '#1F2328',
+  dataColors: ['#117865', '#374649', '#E8A800', '#D64550', '#7FBFB0', '#E66C37', '#8C6D46', '#8A8886'],
+  background: '#FFFFFF',
+  foreground: '#252423',
   textClasses: {
-    label: { fontSize: 10, color: '#1F2328' },
-    callout: { fontSize: 28, color: '#1F2328' },
+    label: { fontSize: 10, color: '#252423' },
+    callout: { fontSize: 28, color: '#252423' },
   },
   raw: { name: 'OpenData Explorer' },
 });
 
-const CARD_BORDER = '#E1E4E8';
+const CARD_BORDER = '#E1DFDD';
 const PAGE_WIDTH = 1280;
 const PAGE_HEIGHT = 720;
 const GAP = 16;
@@ -76,12 +79,12 @@ const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Names of the aggregations, as the field wells show them ("Sum of amount"). */
 export const AGG_LABELS: Record<AggFn, string> = {
-  sum: 'Sum', avg: 'Average', min: 'Min', max: 'Max', count: 'Count', distinctcount: 'Count (Distinct)',
+  sum: 'Sum', avg: 'Average', median: 'Median', min: 'Min', max: 'Max', count: 'Count', distinctcount: 'Count (Distinct)',
 };
 
 /** The aggregations a column of the type can take, in menu order. */
 export function aggregationsFor(dataType: DataType): AggFn[] {
-  if (NUMERIC.includes(dataType)) return ['sum', 'avg', 'min', 'max', 'count', 'distinctcount'];
+  if (NUMERIC.includes(dataType)) return ['sum', 'avg', 'median', 'min', 'max', 'count', 'distinctcount'];
   if (dataType === 'dateTime') return ['min', 'max', 'count', 'distinctcount'];
   return ['count', 'distinctcount'];
 }
@@ -92,8 +95,14 @@ export function sameFieldRef(a: FieldRef, b: FieldRef): boolean {
     && (a.kind !== 'aggregation' || (b.kind === 'aggregation' && a.fn === b.fn));
 }
 
-const autoDisplayName = (f: FieldRef): string | undefined =>
-  (f.kind === 'aggregation' ? `${AGG_LABELS[f.fn]} of ${f.name}` : undefined);
+const autoDisplayName = (f: FieldRef): string | undefined => {
+  if (f.kind === 'measure') return undefined;
+  const name = friendlyName(f.name);
+  if (f.kind !== 'aggregation') return name === f.name ? undefined : name;
+  // "Average of median sale price": the friendly name's capital belongs to the start of a title only.
+  const inner = name === f.name ? name : name.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase());
+  return `${AGG_LABELS[f.fn]} of ${inner}`;
+};
 const queryRefOf = (f: FieldRef) =>
   (f.kind === 'aggregation' ? `${f.fn}(${f.table}.${f.name})` : `${f.table}.${f.name}`);
 
@@ -131,11 +140,17 @@ function normalizeFor(spec: RoleSpec, field: FieldRef, model: Model): FieldRef {
       if (f.kind === 'measure') fail(`A measure can't go in ${spec.label}: it needs a column`);
       return { kind: 'column', table: f.table, name: f.name };
     case 'value':
-      if (f.kind === 'column') return { kind: 'aggregation', table: f.table, name: f.name, fn: numeric ? 'sum' : 'count' };
+      if (f.kind === 'column') {
+        const d = numeric ? defaultAggregation(f.name) : undefined;
+        const fn: AggFn = d === undefined ? 'count' : d === 'none' ? 'distinctcount' : d;
+        return { kind: 'aggregation', table: f.table, name: f.name, fn };
+      }
       return f;
-    case 'any':
-      if (f.kind === 'column' && numeric) return { kind: 'aggregation', table: f.table, name: f.name, fn: 'sum' };
-      return f;
+    case 'any': {
+      if (f.kind !== 'column' || !numeric) return f;
+      const d = defaultAggregation(f.name);
+      return d === 'none' ? f : { kind: 'aggregation', table: f.table, name: f.name, fn: d };
+    }
   }
 }
 

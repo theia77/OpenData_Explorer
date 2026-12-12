@@ -13,6 +13,8 @@ import { saveOdx, savedSignature, type SavedView } from '../data/odx';
 import { pickSaveTarget } from '../app/saveFile';
 import type { Measure } from '../model/types';
 import type { FieldRef, Report, Visual } from '../report/types';
+import { suggestPage } from '../builder/suggest';
+import { columnStats } from '../data/stats';
 import { EmptyCanvas, showsGhost, Toast, VisualGhost } from './builder/canvasParts';
 import { DataPane, type FilterTarget } from './builder/DataPane';
 import type { FieldDrag } from './builder/fieldDrag';
@@ -351,6 +353,18 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     });
     if (name) selectVisual(name, true);
     return name;
+  };
+  /** Fills an empty page with visuals chosen from the first table's columns (one undo removes them). */
+  const suggestCharts = async () => {
+    const table = model.tables[0];
+    if (!ds || !page || !table) return;
+    try {
+      const grouping = table.columns.filter((c) => c.dataType === 'string' || c.dataType === 'dateTime').map((c) => c.name);
+      const stats = await columnStats(ds.engine, table.name, grouping);
+      edit((r) => suggestPage(r, page.name, model, table.name, stats));
+    } catch (e) {
+      say('error', `Couldn't suggest charts: ${e instanceof Error ? e.message : String(e)}`);
+    }
   };
   const builderVisual = visual && isBuilderType(visual.type) ? visual : undefined;
   const pickType = (type: BuilderVisualType) => {
@@ -742,7 +756,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
                     />
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}
-                {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} />}
+                {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} onSuggest={() => void suggestCharts()} />}
                 {toast && <Toast tone={toast.tone} message={toast.message} onDismiss={dismissNotice} />}
               </div>
               {pages.length > 0 && <PageTabs pages={pages} current={pageIndex} onSelect={selectPage} editing={pageEditing} />}
