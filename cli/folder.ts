@@ -19,22 +19,32 @@ export function openFolder(root: string): Folder {
     return true;
   };
   const refuse = (path: string) => new Error(`${path} is outside the folder this program may use (${resolve(root)}).`);
+  /** The path as written, checked before the disk is touched: merely looking up a network path contacts its server. */
+  const asked = async (path: string) => {
+    const wanted = resolve(root, path);
+    const bases = [resolve(root), await realpath(resolve(root))];
+    const rel = bases.map((base) => relative(base, wanted))
+      .find((r) => r !== '' && r !== '..' && !r.startsWith(`..${sep}`) && !isAbsolute(r));
+    if (rel === undefined) throw refuse(path);
+    // A colon names a hidden stream inside another file.
+    if (rel.includes(':')) throw new Error(`${path} is not a file name.`);
+    return wanted;
+  };
   return {
     async input(path) {
-      const wanted = resolve(root, path);
+      const wanted = await asked(path);
       let real: string;
       try {
         real = await realpath(wanted);
       } catch (e) {
         if (!missing(e)) throw e;
-        if (!(await inside(join(await realpath(resolve(root)), relative(resolve(root), wanted))))) throw refuse(path);
         throw new Error(`No file at ${path}.`);
       }
       if (!(await inside(real))) throw refuse(path);
       return real;
     },
     async output(path, overwrite) {
-      const wanted = resolve(root, path);
+      const wanted = await asked(path);
       if (!wanted.toLowerCase().endsWith('.odx')) throw new Error('The report name must end in .odx.');
       let parent: string;
       try {

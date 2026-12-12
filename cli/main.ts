@@ -7,6 +7,7 @@ import { openFolder } from './folder';
 import { createServer } from './mcp';
 import { build, describe } from './operations';
 import { read } from './read';
+import { safeMessage } from './safe';
 
 const USAGE = `Usage:
   opendata describe <file> [--sheet NAME] [--folder DIR]
@@ -65,7 +66,7 @@ export async function run(argv: string[], out: (s: string) => void, err: (s: str
     out(`${JSON.stringify(result, null, 2)}\n`);
     return 0;
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = safeMessage(e);
     err(e instanceof UsageError ? `${message}\n\n${USAGE}\n` : `${message}\n`);
     return 1;
   }

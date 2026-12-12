@@ -30,6 +30,16 @@ test('pathsStayInside', async () => {
   await expect(f.output('link/y.odx', true)).rejects.toThrow('outside the folder');
 });
 
+test('networkPathsAndHiddenStreamsAreRefused', async () => {
+  const f = openFolder(root);
+  const started = Date.now();
+  await expect(f.input('\\\\192.0.2.1\\share\\a.csv')).rejects.toThrow('outside the folder');
+  await expect(f.output('//192.0.2.1/share/a.odx', true)).rejects.toThrow('outside the folder');
+  expect(Date.now() - started).toBeLessThan(2000);
+  await expect(f.output('x.csv:s.odx', true)).rejects.toThrow('not a file name');
+  await expect(f.input('x.csv:s')).rejects.toThrow('not a file name');
+});
+
 test('outputRules', async () => {
   const f = openFolder(root);
   await expect(f.output('report.txt', false)).rejects.toThrow('.odx');

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createCliEngine } from '../../cli/engine';
 import { openFolder, type Folder } from '../../cli/folder';
 import { build, describe as describeFile } from '../../cli/operations';
+import { safeMessage } from '../../cli/safe';
 import { openOdx } from '../../src/data/odx';
 import { makeXlsx } from '../helpers/makeXlsx';
 
@@ -70,6 +71,20 @@ test('customVisualsAndWrongColumn', async () => {
   await expect(card([{ column: 'product', fn: 'sum' }])).rejects.toThrow('sum');
   await expect(card([{ column: 'revenue' }, { column: 'quantity' }])).rejects.toThrow('at most 1');
   await expect(build(folder, { file: 'sales.csv', out: 'x.odx' })).rejects.toThrow('template or');
+});
+
+test('aFileWithoutAHeaderRowIsRefused', async () => {
+  await writeFile(join(root, 'bare.csv'), 'Asha Rao,91000,Eng,2019-03-01\nBen,72000,Ops,2020-01-01\n');
+  const refused = await describeFile(folder, { file: 'bare.csv' }).then(() => '', (e: Error) => e.message);
+  expect(refused).toContain('header row');
+  expect(refused).not.toMatch(/Asha|91000/);
+});
+
+test('databaseErrorsDoNotQuoteTheFile', () => {
+  const quoted = new Error('This report could not be opened. Conversion Error: Could not convert string \'Asha\' to DOUBLE\nLINE 1: SELECT');
+  expect(safeMessage(quoted)).toBe('This report could not be opened. The database reported a conversion error.');
+  expect(safeMessage(new Error('CSV Error on Line: 1\nOriginal Line: Bob Hidden'))).toBe('The database reported a csv error.');
+  expect(safeMessage(new Error('There is no column nope.'))).toBe('There is no column nope.');
 });
 
 test('repeatedRowsWarn', async () => {

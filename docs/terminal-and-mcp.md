@@ -16,15 +16,17 @@ npm run build:cli
 
 ## Terminal
 
+From the folder that holds your data:
+
 ```sh
-node dist-cli/main.js describe sales.csv
-node dist-cli/main.js build sales.csv --template sales --out sales.odx
-node dist-cli/main.js read sales.odx
+node /full/path/OpenData_Explorer/dist-cli/main.js describe sales.csv
+node /full/path/OpenData_Explorer/dist-cli/main.js build sales.csv --template sales --out sales.odx
+node /full/path/OpenData_Explorer/dist-cli/main.js read sales.odx
 ```
 
 `--template` is `sales`, `hr` or `inventory`. If a required column is not recognised by its name, say which it is:
 `--column revenue=amount`. For an Excel file with several sheets, add `--sheet NAME`. An existing report is replaced
-only with `--overwrite`.
+only with `--overwrite`. The first row of a file must name its columns.
 
 The program reads and writes only inside `--folder` (default: the folder you are in).
 
@@ -46,10 +48,20 @@ Over MCP the agent can also lay out its own visuals, not only the three template
 
 ## What your AI provider sees
 
-Your files stay on your computer, but **what these tools return is sent to the agent's AI provider**: file, sheet and
-column names, row counts, totals, grouped values (at most 50 per visual) with their group names, such as products or
-departments, and the values named in a report's filters.
+Your files stay on your computer, but **what these tools return is sent to the agent's AI provider**:
 
-Tables and slicers never return values. Neither does a chart whose groups average fewer than two rows each (salary by
-employee, say), because that would be your rows. Totals over very few rows can still reveal them, so point the
-program only at folders whose contents you are willing to summarise to the agent.
+- file, sheet and column names, and row counts;
+- totals, averages and counts, with the group names they belong to, such as products or departments (at most 50 per
+  visual);
+- the calculation behind each number, including measure formulas and the values named in a report's filters.
+
+Held back, so that single rows are not sent:
+
+- any total or group covering fewer than 3 rows, and enough other groups that it can't be worked out from the total;
+- minimum, maximum and median, and the result of any measure;
+- the contents of tables and slicers.
+
+This limits what one report gives away; it is not a guarantee against someone comparing many reports. Column names
+come from the first row of your file: a file without a header row is refused when that can be detected, but a file of
+text only may not be, and its first row would then be sent. Point the program only at folders whose contents you are
+willing to summarise to the agent.

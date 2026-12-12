@@ -3,13 +3,14 @@ import { autoTitle, projectionFor, titleState } from '../src/builder/report';
 import { SqlEvaluator } from '../src/dax/evaluator';
 import { datasetModel } from '../src/data/dataset';
 import { openOdx, type SavedView } from '../src/data/odx';
-import { sqlIdent, type Row } from '../src/engine/engine';
+import type { Row } from '../src/engine/engine';
 import { findMeasure } from '../src/model/load';
 import type { Model } from '../src/model/types';
 import { buildVisualQuery, type InteractionState, type RoleItem } from '../src/query/visualQuery';
 import type { AggFn, Condition, FilterDef, Page, Report, Visual } from '../src/report/types';
 import { createCliEngine } from './engine';
 import type { Folder } from './folder';
+import { safeMessage } from './safe';
 
 export interface Calculation { column: string; fn?: AggFn; expression?: string; rowsWithValue?: number }
 
@@ -21,6 +22,8 @@ export interface ReadVisual {
   groupedBy: string[];
   groups?: number;
   values?: Row[];
+  /** Groups left out of `values`: they, or what could be worked out from the others, cover too few rows. */
+  groupsHeldBack?: number;
   withheld?: string;
   unsupported?: string;
 }
@@ -30,7 +33,23 @@ export interface ReadReport { pages: { name: string; visuals: ReadVisual[] }[] }
 const MAX_GROUPS = 50;
 /** The visuals whose values are totals or groups. Anything else (tables, slicers) lists what is in the rows. */
 const SUMMARIES = new Set(['card', 'clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart', 'pieChart', 'donutChart', 'scatterChart']);
-const WITHHELD = 'Values are not given: these would be individual rows of your data. Open the report in the app to see them.';
+/** A total or a group over fewer rows than this says too much about each of them. */
+const MIN_ROWS = 3;
+const OPEN = 'Open the report in the app to see them.';
+const WITHHELD = `Values are not given: these would be individual rows of your data. ${OPEN}`;
+const TOO_FEW = `Values are not given: they are worked out from fewer than ${MIN_ROWS} rows. ${OPEN}`;
+const MEASURE = `Values are not given: a measure can pick out single rows. ${OPEN}`;
+const SINGLE_VALUE = `Values are not given: a minimum, maximum or median is one row's value. ${OPEN}`;
+
+/** The groups to give, holding back the small ones and enough others that they can't be found by subtraction. */
+function largeEnough<T extends { rows: number }>(groups: T[]): T[] {
+  const held = new Set(groups.filter((g) => g.rows < MIN_ROWS));
+  if (held.size === 0) return groups;
+  const rest = groups.filter((g) => !held.has(g)).sort((a, b) => a.rows - b.rows);
+  const covered = () => [...held].reduce((n, g) => n + g.rows, 0);
+  while (rest.length > 0 && (held.size < 2 || covered() < MIN_ROWS)) held.add(rest.shift()!);
+  return groups.filter((g) => !held.has(g));
+}
 
 function conditionText(c: Condition): string {
   switch (c.op) {
@@ -74,7 +93,6 @@ export async function read(folder: Folder, request: { file: string }): Promise<R
     const model = datasetModel(ds);
     const evaluator = new SqlEvaluator(ds.engine, model);
     const state: InteractionState = { slicers: new Map(view.slicers), filterOverrides: new Map(view.filters) };
-    const all: InteractionState = { slicers: new Map(), filterOverrides: new Map() };
 
     const run = async (report: Report, page: Page, visual: Visual, s: InteractionState) => {
       try {
@@ -85,27 +103,35 @@ export async function read(folder: Folder, request: { file: string }): Promise<R
         if ('unsupported' in result) return { reason: result.reason };
         return { spec, result };
       } catch (e) {
-        return { reason: e instanceof Error ? e.message : String(e) };
+        return { reason: safeMessage(e) };
       }
     };
 
-    const rowCount = async (table: string) =>
-      Number((await ds.engine.query(`SELECT COUNT(*) AS n FROM ${sqlIdent(table)}`))[0].n);
+    const countOf = (table: string, name: string) => projectionFor({ kind: 'aggregation', table, name, fn: 'count' });
 
     /** How many rows with a value went into a column's total, under the visual's filters. */
     const counted = async (page: Page, visual: Visual, table: string, name: string) => {
-      const card: Visual = { ...visual, type: 'card', sort: [], roles: { Values: [projectionFor({ kind: 'aggregation', table, name, fn: 'count' })] } };
+      const card: Visual = { ...visual, type: 'card', sort: [], roles: { Values: [countOf(table, name)] } };
       const ran = await run(ds.report, page, card, state);
       if ('reason' in ran) return undefined;
       const [item] = ran.spec.roles.Values ?? [];
       return item && Number(ran.result.rows[0]?.[item.key] ?? 0);
     };
 
-    /** Whether the grouping puts, on average, fewer than two rows in a group: over the whole table, whatever is filtered. */
-    const groupsAreRows = async (page: Page, visual: Visual, table: string) => {
-      const bare = await run({ ...ds.report, filters: [] }, { ...page, filters: [] }, { ...visual, filters: [] }, all);
-      if ('reason' in bare) return true;
-      return (await rowCount(table)) < 2 * bare.result.rows.length;
+    const groupKey = (roles: Record<string, RoleItem[]>, row: Row) =>
+      JSON.stringify([roles.Category?.[0], roles.Series?.[0]].flatMap((i) => (i ? [row[i.key] ?? null] : [])));
+
+    /** Per group of the visual, how many rows with a value of the column it covers; undefined when that can't be told. */
+    const rowsPerGroup = async (page: Page, visual: Visual, table: string, name: string) => {
+      const { Category, Series } = visual.roles;
+      const count = [countOf(table, name)];
+      const probe: Visual = Category
+        ? { ...visual, type: 'clusteredBarChart', sort: [], roles: { Category, ...(Series ? { Series } : {}), Y: count } }
+        : { ...visual, type: 'card', sort: [], roles: { Values: count } };
+      const ran = await run(ds.report, page, probe, state);
+      if ('reason' in ran) return undefined;
+      const [item] = ran.spec.roles[Category ? 'Y' : 'Values'] ?? [];
+      return item && new Map(ran.result.rows.map((r) => [groupKey(ran.spec.roles, r), Number(r[item.key] ?? 0)]));
     };
 
     const readVisual = async (page: Page, visual: Visual): Promise<ReadVisual> => {
@@ -128,16 +154,31 @@ export async function read(folder: Folder, request: { file: string }): Promise<R
         }
       }
       if (!SUMMARIES.has(visual.type)) return { ...out, withheld: WITHHELD };
-      if (grouping.length > 0 && (await groupsAreRows(page, visual, (summed[0]?.field ?? grouping[0]).table))) {
-        return { ...out, withheld: WITHHELD };
-      }
       const ran = await run(ds.report, page, visual, state);
-      if ('reason' in ran) return { ...out, unsupported: ran.reason };
+      if ('reason' in ran) return { ...out, unsupported: safeMessage(ran.reason) };
+      if (summed.some((i) => i.field.kind === 'measure')) return { ...out, withheld: MEASURE };
+      const columns = summed.flatMap((i) => (i.field.kind === 'aggregation' ? [i.field] : []));
+      if (columns.some((f) => f.fn === 'min' || f.fn === 'max' || f.fn === 'median')) return { ...out, withheld: SINGLE_VALUE };
+      if (columns.length === 0 || (grouping.length > 0 && !visual.roles.Category)) return { ...out, withheld: WITHHELD };
+
+      const counts: Map<string, number>[] = [];
+      for (const f of columns) {
+        const perGroup = await rowsPerGroup(page, visual, f.table, f.name);
+        if (!perGroup) return { ...out, withheld: WITHHELD };
+        counts.push(perGroup);
+      }
+      const groups = ran.result.rows.map((row) => {
+        const key = groupKey(ran.spec.roles, row);
+        return { row, rows: Math.min(...counts.map((c) => c.get(key) ?? 0)) };
+      });
+      const shown = largeEnough(groups);
+      if (shown.length === 0) return { ...out, ...(grouping.length > 0 ? { groups: groups.length } : {}), withheld: TOO_FEW };
       const items = Object.values(ran.spec.roles).flat();
       return {
         ...out,
-        ...(grouping.length > 0 ? { groups: ran.result.rows.length } : {}),
-        values: ran.result.rows.slice(0, MAX_GROUPS).map((row) => Object.fromEntries(items.map((i) => [i.displayName, row[i.key] ?? null]))),
+        ...(grouping.length > 0 ? { groups: groups.length } : {}),
+        ...(shown.length < groups.length ? { groupsHeldBack: groups.length - shown.length } : {}),
+        values: shown.slice(0, MAX_GROUPS).map(({ row }) => Object.fromEntries(items.map((i) => [i.displayName, row[i.key] ?? null]))),
       };
     };
 

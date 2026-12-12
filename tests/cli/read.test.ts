@@ -7,7 +7,7 @@ import { openFolder, type Folder } from '../../cli/folder';
 import { build } from '../../cli/operations';
 import { read } from '../../cli/read';
 import { addField, addFilter, addVisual } from '../../src/builder/report';
-import { datasetModel } from '../../src/data/dataset';
+import { datasetModel, importCsv } from '../../src/data/dataset';
 import { openOdx, saveOdx, type SavedView } from '../../src/data/odx';
 
 let root: string;
@@ -20,7 +20,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'odx-read-'));
   folder = openFolder(root);
   await writeFile(join(root, 'many.csv'), `product,region,revenue,quantity\n${PRODUCTS.join('\n')}\n`);
-  await writeFile(join(root, 'hr.csv'), 'employee,department,salary\nAsha,Ops,91000\nRavi,Ops,72000\nMeena,IT,83000\nJohn,IT,64000\n');
+  await writeFile(join(root, 'hr.csv'), 'employee,department,salary\nAsha,Ops,91000\nRavi,Ops,72000\nDev,Ops,80000\nMeena,IT,83000\nJohn,IT,64000\nSara,IT,75000\n');
   await build(folder, { file: 'many.csv', template: 'sales', out: 'many.odx' });
   await build(folder, { file: 'hr.csv', template: 'hr', out: 'hr.odx' });
 });
@@ -59,8 +59,66 @@ test('singleRowGroupsAreWithheld', async () => {
   const out = JSON.stringify(await read(folder, { file: 'hr.odx' }));
   expect(out).not.toContain('Asha');
   expect(out).not.toContain('91000');
-  // Two rows per department: the grouped averages are given.
-  expect(out).toContain('81500');
+  // Three rows per department: the grouped averages are given.
+  expect(out).toContain('81000');
+});
+
+const SKEWED = ['Asha', 'Bob', 'Cara', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy'].map((n, i) => `${n},${90000 - i * 1000}`);
+const barBy = async (name: string, rows: string[]) => {
+  await writeFile(join(root, `${name}.csv`), `employee,salary\n${rows.join('\n')}\n`);
+  await build(folder, { file: `${name}.csv`, out: `${name}.odx`, visuals: [{ type: 'clusteredBarChart', category: 'employee', values: [{ column: 'salary', fn: 'sum' }] }] });
+  return (await visuals(`${name}.odx`))[0];
+};
+
+test('smallGroupsAreHeldBackHoweverBigTheOthersAre', async () => {
+  const bar = await barBy('skew', [...SKEWED, ...Array(11).fill('Temp,100')]);
+  expect(bar.values).toEqual([{ employee: 'Temp', 'Sum of salary': 1100 }]);
+  expect([bar.groups, bar.groupsHeldBack]).toEqual([10, 9]);
+});
+
+test('oneSmallGroupCannotBeWorkedOutFromTheTotal', async () => {
+  const rows = ['Solo,7', ...['A', 'B', 'C'].flatMap((n, i) => Array(5 + i).fill(`${n},10`))];
+  const bar = await barBy('lone', rows);
+  expect(bar.groupsHeldBack).toBe(2);
+  expect(bar.values!.map((v) => v.employee).sort()).toEqual(['B', 'C']);
+});
+
+test('aCardNarrowedToOneRowIsWithheld', async () => {
+  await edit('hr.odx', 'one.odx', (ds) => {
+    const made = addFilter(ds.report, 'report', { kind: 'column', table: 'hr', name: 'employee' }, datasetModel(ds));
+    ds.report = made.report;
+    return { slicers: [], filters: [[made.name, { op: 'in', values: ['Asha'] }]] };
+  });
+  const out = JSON.stringify(await read(folder, { file: 'one.odx' }));
+  expect(out).not.toContain('91000');
+  expect(out).toContain('fewer than 3 rows');
+});
+
+test('singleCellValuesAndMeasuresAreWithheld', async () => {
+  await build(folder, { file: 'hr.csv', out: 'max.odx', visuals: [{ type: 'card', values: [{ column: 'salary', fn: 'max' }] }] });
+  const [max] = await visuals('max.odx');
+  expect([max.values, max.withheld]).toEqual([undefined, expect.stringContaining('minimum, maximum or median')]);
+  await edit('hr.odx', 'measure.odx', (ds) => {
+    ds.measures = [{ table: 'hr', name: 'Top', expression: 'MAX(hr[salary])' }];
+    const made = addVisual(ds.report, ds.report.pages[0].name, 'card');
+    ds.report = addField(made.report, made.visual, 'Values', { kind: 'measure', table: 'hr', name: 'Top' }, datasetModel(ds));
+    return { slicers: [], filters: [] };
+  });
+  const top = (await visuals('measure.odx')).find((v) => v.calculation[0]?.column === 'Top')!;
+  expect([top.values, top.withheld]).toEqual([undefined, expect.stringContaining('measure')]);
+});
+
+test('aSecondTableDoesNotGetAroundTheCheck', async () => {
+  const { ds } = await openOdx(await readFile(join(root, 'skew.odx')), createCliEngine);
+  const facts = Array.from({ length: 50 }, (_, i) => `${i},${SKEWED[i % 9].split(',')[0]}`);
+  await importCsv(ds, 'facts.csv', new TextEncoder().encode(`id,employee\n${facts.join('\n')}\n`));
+  ds.relationships = [{ name: 'r1', fromTable: 'facts', fromColumn: 'employee', toTable: 'skew', toColumn: 'employee', crossFilter: 'single', isActive: true }];
+  const page = ds.report.pages[0];
+  const bar = page.visuals[0];
+  ds.report = addField(ds.report, bar.name, 'Y', { kind: 'aggregation', table: 'facts', name: 'id', fn: 'count' }, datasetModel(ds));
+  await writeFile(join(root, 'two.odx'), await saveOdx(ds, { slicers: [], filters: [] }));
+  await ds.engine.close();
+  expect(JSON.stringify(await read(folder, { file: 'two.odx' }))).not.toContain('89000');
 });
 
 test('savedFiltersApply', async () => {

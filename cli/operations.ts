@@ -7,6 +7,7 @@ import type { Column, DataType, Model } from '../src/model/types';
 import type { AggFn, Report } from '../src/report/types';
 import type { Folder } from './folder';
 import { loadData } from './load';
+import { safeMessage } from './safe';
 
 export interface Described {
   table: string;
@@ -115,7 +116,7 @@ export async function build(folder: Folder, request: BuildRequest): Promise<Buil
   try {
     const model = datasetModel(ds);
     const leftOut: string[] = [];
-    const warnings = table.problems.map((p) => `${p.column}: ${p.reason}`);
+    const warnings = table.problems.map((p) => `${p.column}: ${safeMessage(p.reason)}`);
     if (request.template) {
       const { template, mapping } = templateMapping(request.template, request.columns ?? {}, model.tables[0].columns);
       ds.report = applyTemplate(ds.report, ds.report.pages[0].name, model, table.name, template, mapping);
