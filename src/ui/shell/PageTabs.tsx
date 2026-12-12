@@ -135,7 +135,7 @@ export function PageTabs({ pages, current, onSelect, editing }: Props) {
       </div>
       {editing && (
         <div className="odx-pagetabs__actions">
-          <IconButton label="New page" icon={<Plus size={16} aria-hidden="true" />} onClick={editing.onAdd} />
+          <IconButton className="odx-pagetabs__add" label="New page" icon={<Plus size={16} aria-hidden="true" />} onClick={editing.onAdd} />
           <Menu
             align="end"
             items={[

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, MousePointerClick, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, MousePointerClick, RotateCcw, Trash2, X, Paintbrush, Rows3 } from 'lucide-react';
 import {
   AGG_LABELS, aggregationsFor, autoTitle, colorOf, dataLabelsOn, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, moveResize,
   projectionName, removeField, ROLE_SPEC, setAggregation, setColor, setDataLabels, setRoleFields, setSort, setTextboxText,
@@ -295,7 +295,7 @@ function FormatTab({ visual, themeColors, edit }: { visual: Visual; themeColors:
 export function VisualizationsPane({ model, visual, themeColors, onPickType, edit, onDropOnWell }: Props) {
   const [tab, setTab] = useState<'build' | 'format'>('build');
   const base = useId();
-  const tabs = [{ id: 'build' as const, label: 'Build' }, { id: 'format' as const, label: 'Format' }];
+  const tabs = [{ id: 'build' as const, label: 'Build', Icon: Rows3 }, { id: 'format' as const, label: 'Format', Icon: Paintbrush }];
   const builderType = visual && isBuilderType(visual.type) ? visual.type : undefined;
   const builder = builderType ? visual : undefined;
   const onTabKey = (e: KeyboardEvent) => {
@@ -313,9 +313,10 @@ export function VisualizationsPane({ model, visual, themeColors, onPickType, edi
           <button
             key={t.id} id={`${base}-${t.id}`} type="button" role="tab" className="odx-vizpane__tab"
             aria-selected={tab === t.id} aria-controls={`${base}-panel`} tabIndex={tab === t.id ? 0 : -1}
+            aria-label={t.label} title={t.id === 'build' ? 'Build: the visual\u2019s fields' : 'Format: how the visual looks'}
             onClick={() => setTab(t.id)} onKeyDown={onTabKey}
           >
-            {t.label}
+            <t.Icon size={18} aria-hidden="true" />
           </button>
         ))}
       </div>

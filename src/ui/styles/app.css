@@ -1092,3 +1092,7 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 /* Visuals fade in as they appear */
 @keyframes odx-appear { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) { .canvas [data-visual] { animation: odx-appear .2s var(--odx-ease); } }
+
+/* The new page button, filled as in Power BI Desktop. */
+.odx-pagetabs .odx-pagetabs__add { background: var(--odx-accent); color: var(--odx-on-accent); }
+.odx-pagetabs .odx-pagetabs__add:hover { background: var(--odx-accent-hover); color: var(--odx-on-accent); }
