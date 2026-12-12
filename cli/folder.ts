@@ -21,6 +21,8 @@ export function openFolder(root: string): Folder {
   const refuse = (path: string) => new Error(`${path} is outside the folder this program may use (${resolve(root)}).`);
   /** The path as written, checked before the disk is touched: merely looking up a network path contacts its server. */
   const asked = async (path: string) => {
+    // A network path, however the system reads it.
+    if (/^[\\/]{2}/.test(path)) throw refuse(path);
     const wanted = resolve(root, path);
     const bases = [resolve(root), await realpath(resolve(root))];
     const rel = bases.map((base) => relative(base, wanted))
