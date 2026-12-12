@@ -63,7 +63,8 @@ function setNarrow(narrow: boolean) {
 }
 
 // The header's theme toggle reads storage; Node's own experimental localStorage would warn, so bring a quiet one.
-beforeEach(() => { vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} }); });
+// The first-visit guide counts as already seen here; it has its own tests.
+beforeEach(() => { vi.stubGlobal('localStorage', { getItem: (k: string) => (k.startsWith('odx-guide:') ? '1' : null), setItem: () => {} }); });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -194,9 +195,12 @@ test('leavingAnImportedDatasetAsksFirst', async () => {
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
 });
 
-test('ribbonOnlyForImportedDatasets', () => {
+test('aReadOnlyProjectHasOnlyFileAndViewInItsRibbon', () => {
   render(<ReportView project={makeProject().project} grouping="indian" />);
-  expect(screen.queryByRole('tablist', { name: 'Ribbon' })).toBeNull();
+  const readOnly = within(screen.getByRole('tablist', { name: 'Ribbon' }));
+  expect(readOnly.getAllByRole('tab').map((t) => t.textContent)).toEqual(['View']);
+  expect(screen.getByRole('button', { name: 'File' })).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: 'Snap to grid' })).toBeNull();
   cleanup();
   render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
   const ribbon = screen.getByRole('tablist', { name: 'Ribbon' });
@@ -287,7 +291,7 @@ test('appChromeUsesTokensOnly', () => {
 
 test('pageTabsScrollSidewaysOnWheelWhenOverflowing', () => {
   render(<ReportView project={makeProject().project} grouping="indian" />);
-  const list = screen.getByRole('tablist');
+  const list = within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('tablist');
   Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 800 });
   Object.defineProperty(list, 'clientWidth', { configurable: true, value: 300 });
   list.scrollLeft = 0;
@@ -304,20 +308,16 @@ test('pageTabsScrollSidewaysOnWheelWhenOverflowing', () => {
   expect(second.defaultPrevented).toBe(false);
 });
 
-test('exportTriggerRegainsFocusWhenAnExportFinishes', async () => {
+test('theExportButtonKeepsFocusWhileAnExportRuns', async () => {
   let finish!: () => void;
   exportMock.png.mockReturnValue(new Promise<void>((r) => { finish = r; }));
-  render(<ReportView project={makeProject().project} grouping="indian" />);
+  render(<ReportView project={makeDatasetProject().project} grouping="indian" />);
   const trigger = screen.getByRole('button', { name: 'Export' });
   fireEvent.click(trigger);
   fireEvent.click(screen.getByRole('menuitem', { name: /This page as PNG/ }));
   const busy = await screen.findByRole('button', { name: 'Exporting' });
-  expect((busy as HTMLButtonElement).disabled).toBe(true);
-  // Browsers drop focus from a control that becomes disabled; jsdom does not, so do it by hand.
-  busy.removeAttribute('disabled');
-  busy.blur();
-  busy.setAttribute('disabled', '');
-  expect(document.activeElement).toBe(document.body);
+  expect(busy.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(busy);
   await act(async () => { finish(); });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Export' })).toBe(document.activeElement));
 });

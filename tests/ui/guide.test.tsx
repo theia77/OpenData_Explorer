@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Guide } from '../../src/ui/guide/Guide';
+import { placeCard } from '../../src/ui/guide/place';
+
+beforeEach(() => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  document.body.innerHTML = '';
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const page = () => {
+  for (const name of ['Data', 'Visualizations']) {
+    const aside = document.createElement('aside');
+    aside.setAttribute('aria-label', name);
+    document.body.appendChild(aside);
+  }
+};
+const title = () => screen.getByRole('heading').textContent;
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+test('walksThroughOnlyThePartsOnScreen', () => {
+  page();
+  render(<Guide stage="build" />);
+  expect(title()).toBe('Your fields');
+  expect(screen.getByText('1 of 2')).toBeTruthy();
+  press('Next');
+  expect(title()).toBe('Chart types');
+  press('Back');
+  expect(title()).toBe('Your fields');
+  press('Next');
+  press('Done');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('isShownOnceAndCanBeAskedForAgain', () => {
+  page();
+  render(<Guide stage="build" />);
+  press('Skip');
+  cleanup();
+  render(<Guide stage="build" />);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  act(() => void window.dispatchEvent(new Event('odx-guide')));
+  expect(title()).toBe('Your fields');
+});
+
+test('escapeClosesItAndFocusStaysInsideWhileOpen', () => {
+  page();
+  render(<Guide stage="build" />);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('theCardStaysOnScreenBesideWhatItPointsAt', () => {
+  const view = { width: 1200, height: 700 };
+  const card = { width: 320, height: 180 };
+  // room below
+  expect(placeCard({ left: 100, top: 40, width: 80, height: 30 }, card, view)).toEqual({ left: 100, top: 82 });
+  // a full-height pane at the right edge: beside it
+  expect(placeCard({ left: 980, top: 60, width: 220, height: 620 }, card, view)).toEqual({ left: 648, top: 60 });
+  // nothing to point at: centred
+  expect(placeCard(null, card, view)).toEqual({ left: 440, top: 260 });
+  // a narrow screen never pushes it off the edge
+  expect(placeCard({ left: 0, top: 0, width: 360, height: 640 }, card, { width: 360, height: 640 })).toEqual({ left: 20, top: 448 });
+});

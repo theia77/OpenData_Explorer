@@ -1,9 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LoadedProject } from '../app/loadProject';
 import { createBrowserEngine } from '../engine/browser';
+import { warmEngine } from '../engine/warm';
 import { defaultGrouping } from '../format/format';
+import { Guide } from './guide/Guide';
 import { OpenScreen } from './OpenScreen';
 import { ReportView } from './ReportView';
+
+/** Started while the start page is up, so opening a file doesn't wait for the download. */
+const engines = warmEngine(() => createBrowserEngine());
 
 /** The start page until a project has loaded, then the project; Home goes back. */
 export function App() {
@@ -17,6 +22,19 @@ export function App() {
     if (prev && prev.engine !== next?.engine) void prev.engine.close().catch(() => {});
     setLoaded(next);
   };
-  if (!loaded) return <OpenScreen createEngine={createBrowserEngine} onLoaded={replace} />;
-  return <ReportView project={loaded} grouping={grouping} onHome={() => replace(null)} onProjectChange={replace} />;
+  const atStart = !loaded;
+  useEffect(() => {
+    // Not for someone who has asked their browser to save data.
+    if (!atStart || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return undefined;
+    const timer = setTimeout(engines.prepare, 300); // after the page has drawn
+    return () => clearTimeout(timer);
+  }, [atStart]);
+  return (
+    <>
+      {loaded
+        ? <ReportView project={loaded} grouping={grouping} onHome={() => replace(null)} onProjectChange={replace} />
+        : <OpenScreen createEngine={engines.take} onLoaded={replace} />}
+      <Guide stage={!loaded ? 'start' : loaded.dataset ? 'build' : 'layout'} />
+    </>
+  );
 }

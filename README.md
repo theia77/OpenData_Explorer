@@ -18,12 +18,20 @@ Work you haven't saved is only in the browser tab, so leaving it asks first: the
 
 A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is never uploaded. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
 
-Imported data opens in the Report view, ready to build on. It gets a ribbon under the header with four tabs:
+Imported data opens in the Report view, ready to build on. It gets a ribbon under the header with a **File** menu and four tabs:
 
 - **Home**: **Add data** (imports more files into the same set of tables), **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure**; **Undo** and **Redo**; **Export**; **Save** and **Start page**.
 - **Insert**: each visual type, and **New page**.
 - **Modeling**: **New relationship** and **New measure**.
-- **View**: the theme, and the **Filters**, **Visualizations** and **Data** panes.
+- **View**: see [The ribbon and the View tab](#the-ribbon-and-the-view-tab).
+
+### The ribbon and the View tab
+
+Every open report has the ribbon. **File** holds Start page, Save and the two exports; `.pbip` and `.pbix` projects get fewer tabs, with only what works for them. The arrow at the right of the tabs collapses the ribbon.
+
+On the **View** tab: **Page view** (Fit to page, Fit to width, Actual size), **Gridlines**, **Snap to grid** (mouse moves and resizes land on a 10-pixel grid; arrow keys still move one pixel), **Lock objects**, the panes, and the theme. The zoom control at the bottom right goes from 25% to 400%. These are your own viewing choices, kept in this browser; they are not part of the report, and exports ignore them.
+
+The **Selection** pane lists the page's visuals from front to back. For imported data you can also hide, show and reorder them there, with undo.
 
 ### Shaping tables in the Data view
 
