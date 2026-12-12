@@ -16,7 +16,7 @@ type PickerWindow = Window & {
   showOpenFilePicker?: (o: { types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FsFileHandle[]>;
 };
 
-const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
+const SKIPPED_DIRS = new Set(['.git', 'node_modules', '.opendata-backup']);
 const decoder = new TextDecoder('utf-8');
 
 interface LazyEntry { size(): Promise<number>; read(): Promise<Uint8Array> }

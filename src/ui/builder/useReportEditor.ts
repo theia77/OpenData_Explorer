@@ -103,7 +103,8 @@ export function useReportEditor(
   const [error, setError] = useState<string>();
   const [, rerender] = useState(0);
 
-  const ds = project.dataset;
+  // What holds the edited report: an imported dataset, or a project folder whose layout is edited.
+  const ds = project.dataset ?? project.folder;
   if (ds && history.current.base !== ds.report) history.current = { base: ds.report, past: [], future: [] };
 
   // A report or model changed by something else (shaping in the Data view, measures, relationships) gets the same
@@ -120,7 +121,7 @@ export function useReportEditor(
 
   const apply = useCallback((next: Report) => {
     const { project: p, onProjectChange: change, state: s, dispatch: d } = latest.current;
-    const set = p.dataset;
+    const set = p.dataset ?? p.folder;
     if (!set) return;
     const prev = set.report;
     set.report = next;
@@ -132,7 +133,7 @@ export function useReportEditor(
   }, []);
 
   const run = useCallback(<T,>(op: (r: Report) => { report: Report; value: T }, opts?: EditOptions): T | undefined => {
-    const set = latest.current.project.dataset;
+    const set = latest.current.project.dataset ?? latest.current.project.folder;
     if (!set) return undefined;
     let out: { report: Report; value: T };
     try {
@@ -161,7 +162,7 @@ export function useReportEditor(
   );
 
   const undo = useCallback(() => {
-    const set = latest.current.project.dataset;
+    const set = latest.current.project.dataset ?? latest.current.project.folder;
     const h = history.current;
     const prev = h.past[h.past.length - 1];
     if (!set || !prev) return;
@@ -172,7 +173,7 @@ export function useReportEditor(
   }, [apply]);
 
   const redo = useCallback(() => {
-    const set = latest.current.project.dataset;
+    const set = latest.current.project.dataset ?? latest.current.project.folder;
     const h = history.current;
     const next = h.future[0];
     if (!set || !next) return;
