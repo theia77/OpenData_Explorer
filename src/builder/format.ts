@@ -1,0 +1,177 @@
+/**
+ * How a built report looks: each visual's settings and the report's theme, stored in the shapes Power BI uses, so they
+ * save with the report and the renderer reads them like any other report's.
+ */
+import { objectProp } from '../report/load';
+import type { Literal, Report, Theme, Visual } from '../report/types';
+import { literalValue, lit, propsOf, solid, withProp } from './pbir';
+import { BuilderError, clampPage, mapVisual, pageOf } from './report';
+
+export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis';
+
+interface Setting { kind: 'bool' | 'colour' | 'number' | 'choice'; min?: number; max?: number; choices?: string[] }
+
+const bool: Setting = { kind: 'bool' };
+const colour: Setting = { kind: 'colour' };
+const number = (min: number, max: number): Setting => ({ kind: 'number', min, max });
+const textSize = number(6, 60);
+
+/** `title`, `background` and `border` belong to the frame around a visual; the rest to the visual inside it. */
+const SETTINGS: Record<Card, Record<string, Setting>> = {
+  title: { fontColor: colour, fontSize: textSize, bold: bool },
+  background: { show: bool, color: colour, transparency: number(0, 100) },
+  border: { show: bool, color: colour, width: number(1, 10), radius: number(0, 40) },
+  labels: { color: colour, fontSize: textSize },
+  legend: { show: bool, position: { kind: 'choice', choices: ['Top', 'Bottom', 'Right'] } },
+  valueAxis: { show: bool, gridlineShow: bool, fontSize: textSize },
+  categoryAxis: { fontSize: textSize },
+};
+const FRAME: ReadonlySet<Card> = new Set(['title', 'background', 'border']);
+
+const AXIS_TYPES = ['clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart'];
+const PIE_TYPES = ['pieChart', 'donutChart'];
+/** The visual types whose drawing honours each card. */
+const TAKES: Partial<Record<Card, ReadonlySet<string>>> = {
+  labels: new Set([...AXIS_TYPES, ...PIE_TYPES, 'scatterChart', 'card']),
+  legend: new Set([...AXIS_TYPES, ...PIE_TYPES]),
+  valueAxis: new Set(AXIS_TYPES),
+  categoryAxis: new Set(AXIS_TYPES),
+};
+
+export const takes = (type: string, card: Card) => TAKES[card]?.has(type) ?? true;
+
+const fail = (message: string): never => { throw new BuilderError(message); };
+
+function checkColour(value: unknown): string {
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) fail(`${String(value)} is not a colour like #2A78D6`);
+  return value as string;
+}
+
+export function formatOf(v: Visual, card: Card, prop: string): Literal | undefined {
+  return objectProp(FRAME.has(card) ? v.vcObjects : v.objects, card, prop);
+}
+
+/** Changes one setting of one visual; null goes back to the theme's or the chart's own. */
+export function setFormat(r: Report, visual: string, card: Card, prop: string, value: Literal): Report {
+  const setting = SETTINGS[card]?.[prop] ?? fail(`There is no setting ${card}.${prop}`);
+  return mapVisual(r, visual, (v) => {
+    if (!takes(v.type, card)) fail(`A ${v.type} has no ${card} to format`);
+    let encoded: unknown;
+    if (value !== null) {
+      if (setting.kind === 'colour') encoded = solid(checkColour(value));
+      else if (setting.kind === 'bool') encoded = typeof value === 'boolean' ? lit(value) : fail(`${card}.${prop} is on or off`);
+      else if (setting.kind === 'choice') encoded = setting.choices!.includes(String(value)) ? lit(value) : fail(`${String(value)} is not one of ${setting.choices!.join(', ')}`);
+      else if (typeof value === 'number' && value >= setting.min! && value <= setting.max!) encoded = lit(value);
+      else fail(`${card}.${prop} is a number between ${setting.min} and ${setting.max}`);
+    }
+    const bag = FRAME.has(card) ? 'vcObjects' : 'objects';
+    return { ...v, [bag]: withProp(v[bag], card, prop, encoded) };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Series colours
+
+/** One series of a chart: a measure's, or one value of the legend (or pie category) column. */
+export type SeriesKey = { measure: string } | { table: string; column: string; value: Literal };
+
+type Json = any; // PBIR JSON
+
+const selectorOf = (key: SeriesKey): Json => ('measure' in key ? { metadata: key.measure } : {
+  data: [{ scopeId: { Comparison: {
+    ComparisonKind: 0,
+    Left: { Column: { Expression: { SourceRef: { Entity: key.table } }, Property: key.column } },
+    Right: { Literal: { Value: literalValue(key.value) } },
+  } } }],
+});
+
+const sameSelector = (entry: Json, key: SeriesKey) => JSON.stringify(entry?.selector) === JSON.stringify(selectorOf(key));
+
+export function seriesColorOf(objects: Record<string, unknown>, key: SeriesKey): string | undefined {
+  const entry = ((objects.dataPoint as Json[] | undefined) ?? []).find((e) => sameSelector(e, key));
+  const colour = entry && objectProp({ dataPoint: [entry] }, 'dataPoint', 'fill');
+  return typeof colour === 'string' ? colour : undefined;
+}
+
+export function setSeriesColor(r: Report, visual: string, key: SeriesKey, value: string | null): Report {
+  return mapVisual(r, visual, (v) => {
+    const list = (v.objects.dataPoint as Json[] | undefined) ?? [];
+    // The settings of the whole visual stay first: that is the entry the rest of the program reads.
+    const general = list.find((e) => !e.selector) ?? { properties: propsOf({}, 'dataPoint') };
+    const others = list.filter((e) => e.selector && !sameSelector(e, key));
+    const own = value === null ? [] : [{ properties: { fill: solid(checkColour(value)) }, selector: selectorOf(key) }];
+    return { ...v, objects: { ...v.objects, dataPoint: [general, ...others, ...own] } };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Theme and page
+
+export interface ThemePreset { id: string; name: string; dataColors: string[]; background: string; foreground: string; card: string; border: string }
+
+export const THEME_PRESETS: ThemePreset[] = [
+  { id: 'classic', name: 'Classic', dataColors: ['#117865', '#374649', '#E8A800', '#D64550', '#7FBFB0', '#E66C37', '#8C6D46', '#8A8886'], background: '#FFFFFF', foreground: '#252423', card: '#FFFFFF', border: '#E1DFDD' },
+  { id: 'slate', name: 'Slate', dataColors: ['#3E5C76', '#748CAB', '#C08552', '#5E8C61', '#A23E48', '#D9AE61', '#1D2D44', '#9A8C98'], background: '#EEF0F2', foreground: '#1D2D44', card: '#FFFFFF', border: '#D5DAE0' },
+  { id: 'earth', name: 'Earth', dataColors: ['#9C4A1A', '#C88A3D', '#5F6B3C', '#3B5249', '#B5542F', '#D9B26F', '#6E4F3A', '#8F9779'], background: '#F5F1E8', foreground: '#2F2A24', card: '#FFFDF7', border: '#E2D9C6' },
+  { id: 'forest', name: 'Forest', dataColors: ['#14532D', '#3F8F5B', '#A3B86C', '#D08C34', '#1F6F78', '#8C3B2E', '#5C6E58', '#C9C27F'], background: '#F1F5F0', foreground: '#14241A', card: '#FFFFFF', border: '#D8E2D6' },
+  { id: 'night', name: 'Night', dataColors: ['#4EC3A5', '#F2C14E', '#F06C5B', '#A7C4BC', '#E0915A', '#8FBF6A', '#C9B79C', '#D87C93'], background: '#161616', foreground: '#F3F2F1', card: '#222222', border: '#3A3A3A' },
+];
+
+/** The colours a theme gives the frame of a visual; a theme that doesn't say has the built-in ones. */
+export function frameColours(theme: Theme): { card: string; border: string; title: string } {
+  const raw = theme.raw as { card?: string; border?: string };
+  return { card: raw.card ?? '#FFFFFF', border: raw.border ?? '#E1DFDD', title: theme.foreground };
+}
+
+const withRaw = (theme: Theme, change: Record<string, unknown>): Theme => ({ ...theme, raw: { ...(theme.raw as object), ...change } });
+
+export function setTheme(r: Report, preset: ThemePreset): Report {
+  const old = frameColours(r.theme);
+  const { foreground, background, card, border } = preset;
+  const textClasses = Object.fromEntries(Object.entries(r.theme.textClasses).map(([k, c]) => [k, { ...c, color: foreground }]));
+  const theme: Theme = {
+    dataColors: [...preset.dataColors], background, foreground, textClasses,
+    raw: { name: preset.name, card, border },
+  };
+  // Only colours still at the previous theme's move; anything chosen by hand stays.
+  const follow = (objs: Record<string, unknown>, obj: string, prop: string, from: string, to: string) =>
+    (String(objectProp(objs, obj, prop) ?? '').toLowerCase() === from.toLowerCase() ? withProp(objs, obj, prop, solid(to)) : objs);
+  const recolour = (v: Visual): Visual => ({
+    ...v,
+    vcObjects: follow(follow(follow(v.vcObjects, 'background', 'color', old.card, card), 'border', 'color', old.border, border), 'title', 'fontColor', old.title, foreground),
+  });
+  return { ...r, theme, pages: r.pages.map((p) => ({ ...p, visuals: p.visuals.map(recolour) })) };
+}
+
+export function setThemeColor(r: Report, index: number, value: string): Report {
+  const dataColors = [...r.theme.dataColors];
+  if (index < 0 || index >= dataColors.length) fail(`There is no palette colour ${index + 1}`);
+  dataColors[index] = checkColour(value);
+  return { ...r, theme: { ...r.theme, dataColors } };
+}
+
+type PageStyle = Record<string, unknown>;
+const pageStyles = (theme: Theme): PageStyle => ((theme.raw as Json)?.visualStyles?.page?.['*'] ?? {}) as PageStyle;
+
+function withPageStyle(theme: Theme, change: PageStyle): Theme {
+  const raw = theme.raw as Json;
+  return withRaw(theme, { visualStyles: { ...raw?.visualStyles, page: { ...raw?.visualStyles?.page, '*': { ...pageStyles(theme), ...change } } } });
+}
+
+export function setPageBackground(r: Report, value: string): Report {
+  const theme = withPageStyle(r.theme, { background: [{ color: { solid: { color: checkColour(value) } } }] });
+  return { ...r, theme: { ...theme, background: value } };
+}
+
+/** The colour around the page. */
+export function setWallpaper(r: Report, value: string): Report {
+  return { ...r, theme: withPageStyle(r.theme, { outspace: [{ color: { solid: { color: checkColour(value) } } }] }) };
+}
+
+export function setPageSize(r: Report, page: string, width: number, height: number): Report {
+  const ok = (n: number) => Number.isFinite(n) && n >= 200 && n <= 4000;
+  if (!ok(width) || !ok(height)) fail('A page is between 200 and 4000 pixels wide and tall');
+  const p = pageOf(r, page);
+  const sized = { ...p, width: Math.round(width), height: Math.round(height) };
+  return { ...r, pages: r.pages.map((x) => (x === p ? clampPage(sized) : x)) };
+}
