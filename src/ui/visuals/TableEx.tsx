@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { formatValue, tidyDecimal } from '../../format/format';
 import type { Literal } from '../../report/types';
-import { boolProp, numProp, pt, strProp } from '../theme';
+import { boolProp, numProp, pt, ruleColour, strProp } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
@@ -29,7 +29,7 @@ export function TableEx(props: VisualProps) {
     color: strProp(objs, 'values', 'fontColor') ?? label.color,
   };
   const rule = (boolProp(objs, 'grid', 'gridHorizontal') ?? true)
-    ? `1px solid ${strProp(objs, 'grid', 'gridHorizontalColor') ?? '#E6E6E6'}` : undefined;
+    ? `1px solid ${strProp(objs, 'grid', 'gridHorizontalColor') ?? ruleColour(props.project.report.theme)}` : undefined;
   const cell = (key: string): CSSProperties => ({
     padding: '3px 6px', textAlign: isGroup(key) ? 'left' : 'right', borderBottom: rule, whiteSpace: 'nowrap',
   });

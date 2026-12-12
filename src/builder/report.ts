@@ -172,7 +172,7 @@ export function findVisual(r: Report, name: string): { page: Page; visual: Visua
   return undefined;
 }
 
-function mapVisual(r: Report, name: string, fn: (v: Visual, page: Page) => Visual): Report {
+export function mapVisual(r: Report, name: string, fn: (v: Visual, page: Page) => Visual): Report {
   const hit = findVisual(r, name) ?? fail(`There is no visual ${name}`);
   return {
     ...r,
@@ -180,7 +180,7 @@ function mapVisual(r: Report, name: string, fn: (v: Visual, page: Page) => Visua
   };
 }
 
-function pageOf(r: Report, name: string): Page {
+export function pageOf(r: Report, name: string): Page {
   return r.pages.find((p) => p.name === name) ?? fail(`There is no page ${name}`);
 }
 
@@ -381,14 +381,15 @@ export function deletePage(r: Report, page: string): Report {
 // Visuals
 
 /** Background, border and title of a new visual: built visuals are white cards with a bold title. */
-function containerObjects(type: BuilderVisualType): Record<string, unknown> {
+function containerObjects(type: BuilderVisualType, theme: Theme): Record<string, unknown> {
+  const raw = theme.raw as { card?: string; border?: string };
   let vc: Record<string, unknown> = {};
   const set = (obj: string, prop: string, value: unknown) => { vc = withProp(vc, obj, prop, value); };
   if (type !== 'textbox') {
     set('background', 'show', lit(true));
-    set('background', 'color', solid('#FFFFFF'));
+    set('background', 'color', solid(raw.card ?? '#FFFFFF'));
     set('border', 'show', lit(true));
-    set('border', 'color', solid(CARD_BORDER));
+    set('border', 'color', solid(raw.border ?? CARD_BORDER));
     set('border', 'radius', lit(8));
     set('border', 'width', lit(1));
     for (const side of ['top', 'bottom', 'left', 'right']) set('padding', side, lit(side === 'top' || side === 'bottom' ? 8 : 12));
@@ -397,13 +398,16 @@ function containerObjects(type: BuilderVisualType): Record<string, unknown> {
   set('title', 'text', lit(''));
   set('title', 'bold', lit(true));
   set('title', 'fontSize', lit(11));
-  set('title', 'fontColor', solid(BUILT_THEME.foreground));
+  set('title', 'fontColor', solid(theme.foreground));
   return vc;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
 /** The rectangle rounded to whole pixels, at least the minimum size, and inside the page. */
+/** The page with every visual moved and shrunk, if need be, to lie on it. */
+export const clampPage = (page: Page): Page => ({ ...page, visuals: page.visuals.map((v) => ({ ...v, ...clampRect(page, v) })) });
+
 function clampRect(page: Page, r: Rect): Rect {
   const width = clamp(Math.round(r.width), Math.min(MIN_WIDTH, page.width), page.width);
   const height = clamp(Math.round(r.height), Math.min(MIN_HEIGHT, page.height), page.height);
@@ -438,7 +442,7 @@ export function addVisual(r: Report, page: string, type: BuilderVisualType, at: 
   const name = nextVisualName(r);
   const visual: Visual = {
     name, type, z: topZ(p), ...clampRect(p, { ...spot, width, height }),
-    roles: {}, sort: [], filters: [], objects: {}, vcObjects: containerObjects(type), raw: {},
+    roles: {}, sort: [], filters: [], objects: {}, vcObjects: containerObjects(type, r.theme), raw: {},
   };
   return { report: { ...r, pages: r.pages.map((x) => (x === p ? { ...x, visuals: [...x.visuals, visual] } : x)) }, visual: name };
 }

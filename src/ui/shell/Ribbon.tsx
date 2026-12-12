@@ -101,6 +101,7 @@ function Command({ command }: { command: RibbonCommand }) {
   if (!command.menu) return <CommandButton command={command} />;
   return (
     <Menu
+      fixed
       items={command.menu}
       trigger={(p) => <CommandButton command={command} menuProps={p} />}
     />

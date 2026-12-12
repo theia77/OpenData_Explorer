@@ -1,13 +1,14 @@
 import type { Literal } from '../../report/types';
 import { sameLiteral } from '../interaction';
-import { boolProp, themeColor } from '../theme';
-import { DIMMED, EChart, escapeHtml, highlightOnClick, legendOption, valueText } from './BarColumn';
+import { seriesColorOf, type SeriesKey } from '../../builder/format';
+import { boolProp, numProp, strProp, themeColor } from '../theme';
+import { DIMMED, EChart, escapeHtml, highlightOnClick, legendOption, valueText, legendPosition, px } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type ReadyData } from './useVisualData';
 
 export interface PieModel {
-  slices: { category: Literal; name: string; value: number; label: string; color: string; selected: boolean }[];
+  slices: { category: Literal; name: string; value: number; label: string; color: string; selected: boolean; key: SeriesKey }[];
   /** Some slice is selected (this chart is the highlight's source): the others are dimmed. */
   anySelected: boolean;
 }
@@ -44,7 +45,8 @@ export function pieModel(props: VisualProps, data: ReadyData): PieModel | { unsu
         name: valueText(category, catFs, grouping),
         value: v as number,
         label: fmt(v, fs, scaleMax),
-        color: themeColor(project.report.theme, i),
+        key: { table: cat.field.table, column: cat.field.name, value: category },
+        color: seriesColorOf(visual.objects, { table: cat.field.table, column: cat.field.name, value: category }) ?? themeColor(project.report.theme, i),
         selected: data.selected?.some((s) => sameLiteral(s, category)) ?? false,
       });
     });
@@ -76,7 +78,7 @@ export function Pie(props: VisualProps) {
     series: [{
       type: 'pie',
       radius: donut ? ['42%', '68%'] : [0, '68%'],
-      center: ['50%', legend ? '55%' : '50%'],
+      center: !legend ? ['50%', '50%'] : legendPosition(props) === 'Right' ? ['38%', '50%'] : ['50%', legendPosition(props) === 'Bottom' ? '45%' : '55%'],
       data: m.slices.map((s) => ({
         name: s.name,
         value: s.value,
@@ -84,7 +86,8 @@ export function Pie(props: VisualProps) {
       })),
       label: {
         show: boolProp(objs, 'labels', 'show') ?? true,
-        color: label.color,
+        color: strProp(objs, 'labels', 'color') ?? label.color,
+        fontSize: px(numProp(objs, 'labels', 'fontSize') ?? label.fontSize),
         formatter: (p: { dataIndex: number }) => m.slices[p.dataIndex].label,
       },
     }],

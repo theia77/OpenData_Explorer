@@ -1,0 +1,259 @@
+/** The Format tab of the Visualizations pane: how the selected visual looks. */
+import { RotateCcw } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  autoTitle, colorOf, dataLabelsOn, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, moveResize, projectionName, setColor,
+  setDataLabels, setSort, setTextboxText, setTitle, textboxText, titleState,
+} from '../../builder/report';
+import { formatOf, frameColours, setFormat, setSeriesColor, takes, type Card, type SeriesKey } from '../../builder/format';
+import type { Literal, Report, Visual } from '../../report/types';
+import { IconButton } from '../kit';
+import { chartModel } from '../visuals/BarColumn';
+import { pieModel } from '../visuals/Pie';
+import type { VisualProps } from '../visuals/registry';
+import { useVisualData } from '../visuals/useVisualData';
+
+export type Edit = (op: (r: Report) => Report, opts?: { merge?: string }) => boolean;
+
+const MAX_SERIES = 20;
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="odx-fmt">
+      <h3 className="odx-fmt__title">{title}</h3>
+      <div className="odx-fmt__body">{children}</div>
+    </section>
+  );
+}
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="odx-fmt__check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
+/** Any colour; `value` is what is drawn now, and `onReset` (when something was chosen) goes back. */
+export function Colour({ label, value, onChange, onReset }: { label: string; value: string; onChange: (c: string) => void; onReset?: () => void }) {
+  return (
+    <div className="odx-fmt__colour">
+      <label>
+        <input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#000000'} onChange={(e) => onChange(e.target.value)} />
+        <span>{label}</span>
+      </label>
+      {onReset && <IconButton label={`Reset ${label.toLowerCase()}`} icon={<RotateCcw size={14} aria-hidden="true" />} onClick={onReset} />}
+    </div>
+  );
+}
+
+export function NumberField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => { setText(String(value)); }, [value]);
+  const commit = () => {
+    const n = Number(text);
+    if (text.trim() !== '' && Number.isFinite(n) && n !== value) onCommit(n);
+    else setText(String(value));
+  };
+  return (
+    <label className="odx-fmt__num">
+      <span>{label}</span>
+      <input
+        className="odx-input" inputMode="numeric" value={text} aria-label={label}
+        onChange={(e) => setText(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }}
+      />
+    </label>
+  );
+}
+
+/** A colour swatch for each series of a chart, or each slice of a pie; the names come from the data. */
+function SeriesColours({ view, edit }: { view: VisualProps; edit: Edit }) {
+  const pie = view.visual.type === 'pieChart' || view.visual.type === 'donutChart';
+  const data = useVisualData(view, { chart: pie ? 'filter' : 'split' });
+  if (data.status !== 'ready') return null;
+  let series: { name: string; color: string; key?: SeriesKey }[];
+  if (pie) {
+    const m = pieModel(view, data);
+    if ('unsupported' in m) return null;
+    series = m.slices;
+  } else {
+    const m = chartModel(view, data);
+    if ('unsupported' in m || (m.series.length < 2 && !m.legend)) return null;
+    series = m.series;
+  }
+  const v = view.visual.name;
+  return (
+    <Section title={pie ? 'Slice colours' : 'Series colours'}>
+      {series.slice(0, MAX_SERIES).map((s) => (
+        <Colour
+          key={s.name} label={`Colour of ${s.name}`} value={s.color}
+          onChange={(c) => edit((r) => setSeriesColor(r, v, s.key!, c), { merge: `series:${v}:${s.name}` })}
+        />
+      ))}
+      {series.length > MAX_SERIES && <p className="odx-pane-hint">The first {MAX_SERIES} are listed; the rest take the theme's colours.</p>}
+    </Section>
+  );
+}
+
+interface Props { visual: Visual; view: VisualProps; edit: Edit }
+
+export function FormatTab({ visual, view, edit }: Props) {
+  if (!isBuilderType(visual.type)) return null;
+  const spec = FORMAT_SPEC[visual.type];
+  const theme = view.project.report.theme;
+  const frame = frameColours(theme);
+  const t = titleState(visual);
+  const color = colorOf(visual);
+  const sortable = Object.entries(visual.roles)
+    .filter(([role]) => !(role === 'Series' && LEGEND_CHARTS.has(visual.type)))
+    .flatMap(([, ps]) => ps);
+  const sort = visual.sort[0];
+  const sortIndex = sort ? sortable.findIndex((p) => JSON.stringify(p.field) === JSON.stringify(sort.field)) : -1;
+  const v = visual.name;
+
+  const get = (card: Card, prop: string) => formatOf(visual, card, prop);
+  const set = (card: Card, prop: string, value: Literal, merge = true) => edit((r) => setFormat(r, v, card, prop, value), merge ? { merge: `${card}.${prop}:${v}` } : undefined);
+  const colourOf = (label: string, card: Card, prop: string, fallback: string) => (
+    <Colour
+      label={label} value={String(get(card, prop) ?? fallback)} onChange={(c) => set(card, prop, c)}
+      onReset={get(card, prop) === undefined || card === 'background' || card === 'border' || card === 'title' ? undefined : () => set(card, prop, null)}
+    />
+  );
+  const numberOf = (label: string, card: Card, prop: string, fallback: number) => (
+    <NumberField label={label} value={Number(get(card, prop) ?? fallback)} onCommit={(n) => set(card, prop, n)} />
+  );
+  const labelSize = theme.textClasses.label?.fontSize ?? 10;
+  const labelColour = theme.textClasses.label?.color ?? theme.foreground;
+  const isCard = visual.type === 'card';
+  const isPie = visual.type === 'pieChart' || visual.type === 'donutChart';
+  const hasLegend = takes(visual.type, 'legend') && (isPie || Boolean(visual.roles.Series?.length) || (visual.roles.Y?.length ?? 0) > 1);
+  const manySeries = isPie || hasLegend;
+
+  return (
+    <div className="odx-fmtlist">
+      {visual.type === 'textbox' && (
+        <Section title="Text">
+          <label className="odx-fmt__field">
+            <span className="odx-sr-only">Text</span>
+            <textarea
+              className="odx-input odx-fmt__textarea" aria-label="Text" rows={4} value={textboxText(visual)}
+              placeholder="Type the text to show"
+              onChange={(e) => edit((r) => setTextboxText(r, v, e.target.value), { merge: `text:${v}` })}
+            />
+          </label>
+        </Section>
+      )}
+      {spec.title && (
+        <Section title="Title">
+          <Check label="Show title" checked={t.show} onChange={(on) => edit((r) => setTitle(r, v, { show: on }))} />
+          <div className="odx-fmt__row">
+            <input
+              className="odx-input odx-fmt__grow" aria-label="Title text" value={t.text} placeholder={autoTitle(visual) || 'Title'}
+              onChange={(e) => edit((r) => setTitle(r, v, { text: e.target.value, ...(t.show ? {} : { show: true }) }), { merge: `title:${v}` })}
+            />
+            <IconButton
+              label="Use the automatic title" icon={<RotateCcw size={14} aria-hidden="true" />} disabled={t.auto}
+              onClick={() => edit((r) => setTitle(r, v, { text: null }))}
+            />
+          </div>
+          {colourOf('Title colour', 'title', 'fontColor', frame.title)}
+          <div className="odx-fmt__grid">{numberOf('Title size', 'title', 'fontSize', 11)}</div>
+          <Check label="Bold title" checked={get('title', 'bold') === true} onChange={(on) => set('title', 'bold', on, false)} />
+        </Section>
+      )}
+      {spec.color && !visual.roles.Series && (visual.roles.Y?.length ?? 1) < 2 && (
+        <Section title="Colour">
+          <div className="odx-swatches" role="group" aria-label="Colour">
+            {theme.dataColors.map((c, i) => {
+              const chosen = color ? color.toLowerCase() === c.toLowerCase() : i === 0;
+              return (
+                <button
+                  key={`${i}${c}`} type="button" className="odx-swatch" aria-pressed={chosen} aria-label={`Colour ${c}${i === 0 ? ' (default)' : ''}`}
+                  title={c} style={{ background: c }} onClick={() => edit((r) => setColor(r, v, i === 0 ? null : c))}
+                />
+              );
+            })}
+          </div>
+          <Colour label="Custom colour" value={color ?? theme.dataColors[0] ?? '#117865'} onChange={(c) => edit((r) => setColor(r, v, c), { merge: `colour:${v}` })} />
+        </Section>
+      )}
+      {manySeries && <SeriesColours view={view} edit={edit} />}
+      {(spec.dataLabels || isCard) && (
+        <Section title={isCard ? 'Value' : 'Data labels'}>
+          {spec.dataLabels && <Check label="Show data labels" checked={dataLabelsOn(visual)} onChange={(on) => edit((r) => setDataLabels(r, v, on))} />}
+          {colourOf(isCard ? 'Value colour' : 'Label colour', 'labels', 'color', isCard ? theme.textClasses.callout?.color ?? theme.foreground : labelColour)}
+          <div className="odx-fmt__grid">{numberOf(isCard ? 'Value size' : 'Label size', 'labels', 'fontSize', isCard ? theme.textClasses.callout?.fontSize ?? 28 : labelSize)}</div>
+        </Section>
+      )}
+      {hasLegend && (
+        <Section title="Legend">
+          <Check label="Show legend" checked={get('legend', 'show') !== false} onChange={(on) => set('legend', 'show', on, false)} />
+          <label className="odx-fmt__row">
+            <span>Position</span>
+            <select className="odx-input odx-fmt__grow" aria-label="Legend position" value={String(get('legend', 'position') ?? 'Top')} onChange={(e) => set('legend', 'position', e.target.value, false)}>
+              <option value="Top">Top</option>
+              <option value="Bottom">Bottom</option>
+              <option value="Right">Right</option>
+            </select>
+          </label>
+        </Section>
+      )}
+      {takes(visual.type, 'valueAxis') && (
+        <Section title="Axes">
+          <Check label="Show value axis" checked={get('valueAxis', 'show') !== false} onChange={(on) => set('valueAxis', 'show', on, false)} />
+          <Check label="Show gridlines" checked={get('valueAxis', 'gridlineShow') !== false} onChange={(on) => set('valueAxis', 'gridlineShow', on, false)} />
+          <div className="odx-fmt__grid">
+            {numberOf('Value text size', 'valueAxis', 'fontSize', labelSize)}
+            {numberOf('Category text size', 'categoryAxis', 'fontSize', labelSize)}
+          </div>
+        </Section>
+      )}
+      {spec.sort && (
+        <Section title="Sort">
+          <div className="odx-fmt__row">
+            <select
+              className="odx-input odx-fmt__grow" aria-label="Sort by" value={sortIndex}
+              onChange={(e) => {
+                const i = Number(e.target.value);
+                edit((r) => setSort(r, v, i < 0 ? null : { field: sortable[i].field, dir: sort?.dir ?? 'desc' }));
+              }}
+            >
+              <option value={-1}>Default order</option>
+              {sortable.map((p, i) => <option key={i} value={i}>{projectionName(p)}</option>)}
+            </select>
+            <select
+              className="odx-input" aria-label="Sort direction" value={sort?.dir ?? 'desc'} disabled={!sort}
+              onChange={(e) => sort && edit((r) => setSort(r, v, { field: sort.field, dir: e.target.value as 'asc' | 'desc' }))}
+            >
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </div>
+        </Section>
+      )}
+      <Section title="Background">
+        <Check label="Show background" checked={get('background', 'show') !== false} onChange={(on) => set('background', 'show', on, false)} />
+        {colourOf('Background colour', 'background', 'color', frame.card)}
+        <div className="odx-fmt__grid">{numberOf('Transparency %', 'background', 'transparency', 0)}</div>
+      </Section>
+      <Section title="Border">
+        <Check label="Show border" checked={get('border', 'show') === true} onChange={(on) => set('border', 'show', on, false)} />
+        {colourOf('Border colour', 'border', 'color', frame.border)}
+        <div className="odx-fmt__grid">
+          {numberOf('Border width', 'border', 'width', 1)}
+          {numberOf('Corner radius', 'border', 'radius', 0)}
+        </div>
+      </Section>
+      <Section title="Size and position">
+        <div className="odx-fmt__grid">
+          <NumberField label="X" value={visual.x} onCommit={(n) => edit((r) => moveResize(r, v, { x: n }))} />
+          <NumberField label="Y" value={visual.y} onCommit={(n) => edit((r) => moveResize(r, v, { y: n }))} />
+          <NumberField label="Width" value={visual.width} onCommit={(n) => edit((r) => moveResize(r, v, { width: n }))} />
+          <NumberField label="Height" value={visual.height} onCommit={(n) => edit((r) => moveResize(r, v, { height: n }))} />
+        </div>
+      </Section>
+    </div>
+  );
+}

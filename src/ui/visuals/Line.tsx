@@ -1,7 +1,7 @@
 import type { Literal } from '../../report/types';
 import { boolProp, numProp } from '../theme';
 import {
-  axisStyle, chartModel, EChart, highlightOnClick, LEGEND_SPACE, legendOption, SELECTED_BORDER, type ChartModel,
+  axisStyle, chartModel, EChart, highlightOnClick, legendGrid, legendOption, SELECTED_BORDER, type ChartModel,
 } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
@@ -61,7 +61,7 @@ export function Line(props: VisualProps) {
   const legend = m.legend && legendOption(props, m.series.map((s) => s.name));
   const option = {
     animation: false,
-    grid: { left: 4, right: 12, top: legend ? 12 + LEGEND_SPACE : 12, bottom: 4, containLabel: true },
+    grid: legendGrid(props, legend, { left: 4, right: 12, top: 12, bottom: 4 }),
     tooltip: { trigger: 'axis' },
     ...(legend ? { legend } : {}),
     xAxis: categoryAxis,

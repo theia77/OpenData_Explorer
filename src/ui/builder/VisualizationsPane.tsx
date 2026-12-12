@@ -1,10 +1,8 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, MousePointerClick, RotateCcw, Trash2, X, Paintbrush, Rows3 } from 'lucide-react';
-import {
-  AGG_LABELS, aggregationsFor, autoTitle, colorOf, dataLabelsOn, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, moveResize,
-  projectionName, removeField, ROLE_SPEC, setAggregation, setColor, setDataLabels, setRoleFields, setSort, setTextboxText,
-  setTitle, textboxText, titleState, VISUAL_TYPES, type BuilderVisualType, type RoleSpec,
-} from '../../builder/report';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { FormatTab } from './FormatTab';
+import type { VisualProps } from '../visuals/registry';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, MousePointerClick, Trash2, X, Paintbrush, Rows3 } from 'lucide-react';
+import { AGG_LABELS, aggregationsFor, isBuilderType, LEGEND_CHARTS, projectionName, removeField, ROLE_SPEC, setAggregation, setRoleFields, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from '../../builder/report';
 import { findColumn } from '../../model/load';
 import type { Model } from '../../model/types';
 import type { AggFn, Projection, Report, Visual } from '../../report/types';
@@ -17,7 +15,8 @@ interface Props {
   model: Model;
   /** The selected visual, if any. */
   visual?: Visual;
-  themeColors: string[];
+  /** What the selected visual is drawn from (none when nothing is selected). */
+  view?: Omit<VisualProps, 'visual'>;
   /** A type button: changes the selected visual, or adds one. */
   onPickType: (type: BuilderVisualType) => void;
   edit: (op: (r: Report) => Report, opts?: EditOptions) => boolean;
@@ -156,143 +155,11 @@ function Well({ visual, spec, model, edit, onDrop }: {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="odx-fmt">
-      <h3 className="odx-fmt__title">{title}</h3>
-      <div className="odx-fmt__body">{children}</div>
-    </section>
-  );
-}
-
-/** A number box that commits on Enter or when it loses focus. */
-function NumberField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => { setText(String(value)); }, [value]);
-  const commit = () => {
-    const n = Number(text);
-    if (text.trim() !== '' && Number.isFinite(n) && n !== value) onCommit(n);
-    else setText(String(value));
-  };
-  return (
-    <label className="odx-fmt__num">
-      <span>{label}</span>
-      <input
-        className="odx-input" inputMode="numeric" value={text} aria-label={label}
-        onChange={(e) => setText(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }}
-      />
-    </label>
-  );
-}
-
-function FormatTab({ visual, themeColors, edit }: { visual: Visual; themeColors: string[]; edit: Props['edit'] }) {
-  if (!isBuilderType(visual.type)) return null;
-  const spec = FORMAT_SPEC[visual.type];
-  const t = titleState(visual);
-  const color = colorOf(visual);
-  const sortable = Object.entries(visual.roles)
-    .filter(([role]) => !(role === 'Series' && LEGEND_CHARTS.has(visual.type)))
-    .flatMap(([, ps]) => ps);
-  const sort = visual.sort[0];
-  const sortIndex = sort ? sortable.findIndex((p) => JSON.stringify(p.field) === JSON.stringify(sort.field)) : -1;
-  const v = visual.name;
-  return (
-    <div className="odx-fmtlist">
-      {visual.type === 'textbox' && (
-        <Section title="Text">
-          <label className="odx-fmt__field">
-            <span className="odx-sr-only">Text</span>
-            <textarea
-              className="odx-input odx-fmt__textarea" aria-label="Text" rows={4} value={textboxText(visual)}
-              placeholder="Type the text to show"
-              onChange={(e) => edit((r) => setTextboxText(r, v, e.target.value), { merge: `text:${v}` })}
-            />
-          </label>
-        </Section>
-      )}
-      {spec.title && (
-        <Section title="Title">
-          <label className="odx-fmt__check">
-            <input type="checkbox" checked={t.show} onChange={(e) => edit((r) => setTitle(r, v, { show: e.target.checked }))} />
-            Show title
-          </label>
-          <div className="odx-fmt__row">
-            <input
-              className="odx-input odx-fmt__grow" aria-label="Title text" value={t.text} placeholder={autoTitle(visual) || 'Title'}
-              onChange={(e) => edit((r) => setTitle(r, v, { text: e.target.value, ...(t.show ? {} : { show: true }) }), { merge: `title:${v}` })}
-            />
-            <IconButton
-              label="Use the automatic title" icon={<RotateCcw size={14} aria-hidden="true" />} disabled={t.auto}
-              onClick={() => edit((r) => setTitle(r, v, { text: null }))}
-            />
-          </div>
-        </Section>
-      )}
-      {spec.dataLabels && (
-        <Section title="Data labels">
-          <label className="odx-fmt__check">
-            <input type="checkbox" checked={dataLabelsOn(visual)} onChange={(e) => edit((r) => setDataLabels(r, v, e.target.checked))} />
-            Show data labels
-          </label>
-        </Section>
-      )}
-      {spec.color && (
-        <Section title="Colour">
-          <div className="odx-swatches" role="group" aria-label="Colour">
-            {themeColors.map((c, i) => {
-              const chosen = color ? color.toLowerCase() === c.toLowerCase() : i === 0;
-              return (
-                <button
-                  key={c} type="button" className="odx-swatch" aria-pressed={chosen} aria-label={`Colour ${c}${i === 0 ? ' (default)' : ''}`}
-                  title={c} style={{ background: c }} onClick={() => edit((r) => setColor(r, v, i === 0 ? null : c))}
-                />
-              );
-            })}
-          </div>
-          {visual.roles.Series && <p className="odx-pane-hint">With a Legend, each series takes a theme colour.</p>}
-        </Section>
-      )}
-      {spec.sort && (
-        <Section title="Sort">
-          <div className="odx-fmt__row">
-            <select
-              className="odx-input odx-fmt__grow" aria-label="Sort by" value={sortIndex}
-              onChange={(e) => {
-                const i = Number(e.target.value);
-                edit((r) => setSort(r, v, i < 0 ? null : { field: sortable[i].field, dir: sort?.dir ?? 'desc' }));
-              }}
-            >
-              <option value={-1}>Default order</option>
-              {sortable.map((p, i) => <option key={i} value={i}>{projectionName(p)}</option>)}
-            </select>
-            <select
-              className="odx-input" aria-label="Sort direction" value={sort?.dir ?? 'desc'} disabled={!sort}
-              onChange={(e) => sort && edit((r) => setSort(r, v, { field: sort.field, dir: e.target.value as 'asc' | 'desc' }))}
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </div>
-        </Section>
-      )}
-      <Section title="Size and position">
-        <div className="odx-fmt__grid">
-          <NumberField label="X" value={visual.x} onCommit={(n) => edit((r) => moveResize(r, v, { x: n }))} />
-          <NumberField label="Y" value={visual.y} onCommit={(n) => edit((r) => moveResize(r, v, { y: n }))} />
-          <NumberField label="Width" value={visual.width} onCommit={(n) => edit((r) => moveResize(r, v, { width: n }))} />
-          <NumberField label="Height" value={visual.height} onCommit={(n) => edit((r) => moveResize(r, v, { height: n }))} />
-        </div>
-      </Section>
-    </div>
-  );
-}
-
 /**
  * The Visualizations pane: the visual types, then for the selected visual its field wells (Build) or its format
  * options (Format).
  */
-export function VisualizationsPane({ model, visual, themeColors, onPickType, edit, onDropOnWell }: Props) {
+export function VisualizationsPane({ model, visual, view, onPickType, edit, onDropOnWell }: Props) {
   const [tab, setTab] = useState<'build' | 'format'>('build');
   const base = useId();
   const tabs = [{ id: 'build' as const, label: 'Build', Icon: Rows3 }, { id: 'format' as const, label: 'Format', Icon: Paintbrush }];
@@ -342,7 +209,7 @@ export function VisualizationsPane({ model, visual, themeColors, onPickType, edi
             )}
           </div>
         ) : (
-          <FormatTab visual={builder} themeColors={themeColors} edit={edit} />
+          <FormatTab key={builder.name} visual={builder} view={{ ...view!, visual: builder }} edit={edit} />
         )}
       </div>
     </div>
