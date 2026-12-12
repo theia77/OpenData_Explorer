@@ -130,7 +130,8 @@ test('deleteStepFocus', async () => {
   await waitFor(() => expect(headerNames()).toEqual(['id', 'name']));
   fireEvent.click(screen.getByRole('button', { name: 'Delete step Removed price' }));
   await waitFor(() => expect(headerNames()).toEqual(['id', 'name', 'price']));
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Applied steps' }));
+  // focus moves in the effect after the redraw, which a slow machine has not run yet
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Applied steps' })));
 });
 
 test('failedDeleteShowsReason', async () => {
