@@ -200,7 +200,16 @@ body {
 
 /* Ribbon */
 .odx-ribbon { flex: none; min-width: 0; background: var(--odx-surface); border-bottom: 1px solid var(--odx-border); }
-.odx-ribbon__tabs { display: flex; align-items: stretch; gap: 2px; height: 34px; padding: 0 var(--odx-s-3); }
+.odx-ribbon__bar { display: flex; align-items: stretch; height: 34px; padding: 0 var(--odx-s-3); }
+.odx-ribbon__bar > .odx-menu { display: flex; align-items: stretch; }
+.odx-ribbon__file {
+  padding: 0 var(--odx-s-3); border: 0; border-radius: var(--odx-r-md) var(--odx-r-md) 0 0; background: transparent;
+  color: var(--odx-text); font: inherit; font-size: var(--odx-fs-md); font-weight: 500;
+}
+.odx-ribbon__file:hover, .odx-ribbon__file[aria-expanded="true"] { background: var(--odx-surface-2); }
+.odx-ribbon__file:focus-visible { outline-offset: -2px; }
+.odx-ribbon__tabs { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; overflow-y: hidden; }
+.odx-ribbon__collapse { align-self: center; }
 .odx-ribbon__tab {
   position: relative; flex: none; padding: 0 var(--odx-s-3); border: 0; border-radius: var(--odx-r-md) var(--odx-r-md) 0 0;
   background: transparent; color: var(--odx-text-2); font: inherit; font-size: var(--odx-fs-md); font-weight: 500;
@@ -214,8 +223,8 @@ body {
 }
 .odx-ribbon__tab:focus-visible { outline-offset: -2px; }
 .odx-ribbon__panel {
-  display: flex; align-items: stretch; height: 92px; padding: 6px var(--odx-s-2) 0;
-  border-top: 1px solid var(--odx-border); overflow-x: auto; overflow-y: hidden;
+  display: flex; align-items: stretch; height: 94px; margin: 0 var(--odx-s-2) 6px; padding: 4px var(--odx-s-1) 0;
+  border: 1px solid var(--odx-border); border-radius: var(--odx-r-lg); background: var(--odx-surface-2); overflow-x: auto; overflow-y: hidden;
 }
 .odx-ribbon__group { position: relative; flex: none; display: flex; flex-direction: column; padding: 0 var(--odx-s-2); }
 .odx-ribbon__group + .odx-ribbon__group::before {
@@ -241,7 +250,12 @@ body {
 .odx-ribbon__cmd--large .odx-ribbon__icon { width: 24px; height: 22px; }
 .odx-ribbon__label { display: inline-flex; align-items: center; gap: 2px; line-height: 1.2; }
 .odx-ribbon__caret { color: var(--odx-text-2); }
-.odx-ribbon__cmd:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--odx-surface-2); border-color: var(--odx-border); }
+.odx-ribbon__box {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 13px; height: 13px;
+  border: 1px solid var(--odx-border-strong); border-radius: 3px; background: var(--odx-surface);
+}
+.odx-ribbon__cmd[aria-checked="true"] .odx-ribbon__box { background: var(--odx-accent); border-color: var(--odx-accent); color: var(--odx-on-accent); }
+.odx-ribbon__cmd:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--odx-surface-3); border-color: var(--odx-border); }
 .odx-ribbon__cmd:active:not(:disabled):not([aria-disabled="true"]) { background: var(--odx-surface-3); }
 .odx-ribbon__cmd[aria-expanded="true"] { background: var(--odx-surface-3); border-color: var(--odx-border); }
 .odx-ribbon__cmd[aria-pressed="true"] { background: var(--odx-accent-soft); border-color: var(--odx-accent-border); color: var(--odx-accent); font-weight: 600; }
@@ -308,6 +322,19 @@ body {
 .odx-sidepane__strip:focus-visible { outline-offset: -2px; }
 .odx-sidepane__vtitle { writing-mode: vertical-rl; letter-spacing: .02em; }
 
+/* Selection pane */
+.odx-sidepane--selection.odx-sidepane--open { width: 240px; }
+.odx-selection { list-style: none; margin: 0; padding: var(--odx-s-1); }
+.odx-selection__row { display: flex; align-items: center; gap: 2px; border-radius: var(--odx-r-sm); }
+.odx-selection__row:hover { background: var(--odx-surface-2); }
+.odx-selection__row--current { background: var(--odx-accent-soft); }
+.odx-selection__name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+  padding: 6px var(--odx-s-2); border: 0; background: transparent; color: var(--odx-text); font: inherit; font-size: var(--odx-fs-sm);
+}
+.odx-selection__row--hidden .odx-selection__name { color: var(--odx-text-3); }
+.odx-selection__row .odx-iconbtn { flex: none; width: 24px; height: 24px; }
+
 /* Filters pane frame (its contents are styled separately) */
 .filter-pane { padding: var(--odx-s-2) var(--odx-s-3); font-size: var(--odx-fs-xs); }
 
@@ -318,7 +345,21 @@ body {
   color: var(--odx-text-2); font-size: var(--odx-fs-xs);
 }
 .odx-statusbar__left, .odx-statusbar__right { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.odx-statusbar__right { text-align: right; }
+.odx-statusbar__right { margin-left: auto; text-align: right; }
+
+/* Zoom, at the right of the status bar. A narrow screen always fits the page, so it has none. */
+.odx-zoom { flex: none; display: flex; align-items: center; gap: var(--odx-s-1); }
+.odx-zoom .odx-iconbtn { width: 22px; height: 22px; }
+.odx-zoom__slider { width: 110px; accent-color: var(--odx-accent); }
+.odx-zoom__value { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 899px) { .odx-zoom { display: none; } }
+
+/* Gridlines under the visuals, on screen only. */
+.odx-gridlines {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(to right, var(--odx-canvas-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--odx-canvas-line) 1px, transparent 1px);
+}
 
 /* Landing page */
 .odx-landing {
@@ -1051,3 +1092,21 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 /* Visuals fade in as they appear */
 @keyframes odx-appear { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) { .canvas [data-visual] { animation: odx-appear .2s var(--odx-ease); } }
+
+/* The new page button, filled as in Power BI Desktop. */
+.odx-pagetabs .odx-pagetabs__add { background: var(--odx-accent); color: var(--odx-on-accent); }
+.odx-pagetabs .odx-pagetabs__add:hover { background: var(--odx-accent-hover); color: var(--odx-on-accent); }
+
+/* First-visit guide: a layer over everything, a ring round the part it is talking about, and a card. */
+.odx-guide { position: fixed; inset: 0; z-index: 1000; }
+.odx-guide__ring { position: fixed; border: 2px solid var(--odx-highlight); border-radius: var(--odx-r-sm); box-shadow: 0 0 0 100vmax var(--odx-backdrop); pointer-events: none; }
+.odx-guide:not(:has(.odx-guide__ring)) { background: var(--odx-backdrop); }
+.odx-guide__card { position: fixed; width: min(320px, calc(100vw - 24px)); padding: 16px; background: var(--odx-surface); color: var(--odx-text); border: 1px solid var(--odx-border-strong); border-radius: var(--odx-r-md); }
+.odx-guide__title { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.odx-guide__text { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--odx-text-2); }
+.odx-guide__foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.odx-guide__count { margin-right: auto; font-size: 12px; color: var(--odx-text-3); }
+.odx-guide__button { min-height: 32px; padding: 0 12px; font: inherit; font-size: 13px; color: var(--odx-text); background: var(--odx-surface); border: 1px solid var(--odx-border-strong); border-radius: var(--odx-r-sm); cursor: pointer; }
+.odx-guide__button:hover { background: var(--odx-surface-3); }
+.odx-guide__button--main, .odx-guide__button--main:hover { background: var(--odx-accent); border-color: var(--odx-accent); color: var(--odx-on-accent); }
+.odx-guide__button:focus-visible { outline: 2px solid var(--odx-focus); outline-offset: 2px; }

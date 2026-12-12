@@ -5,7 +5,8 @@ import {
 import type { Rect } from '../builder/report';
 import { EXPORT_IGNORE_ATTR } from '../export/export';
 import { draggedField, endFieldDrag, type FieldDrag } from './builder/fieldDrag';
-import { dragRect, HANDLES, nudgeRect, type Handle } from './builder/geometry';
+import { dragRect, GRID, HANDLES, nudgeRect, type Handle } from './builder/geometry';
+import type { PageView } from './view/prefs';
 import type { MenuItem } from './kit';
 import type { LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
@@ -37,6 +38,21 @@ interface Props {
   editing?: CanvasEditing;
   /** Shown in place of a visual that has nothing to show yet (a built visual without its fields), if anything. */
   renderEmpty?: (visual: Visual) => ReactNode | undefined;
+  /** How the page is shown and edited (the View tab); without it, fit to the page with no grid or lock. */
+  view?: CanvasView;
+}
+
+export interface CanvasView {
+  gridlines?: boolean;
+  /** Mouse moves and resizes land on the grid. */
+  snap?: boolean;
+  /** No moving or resizing. */
+  lock?: boolean;
+  fit?: PageView;
+  /** A chosen size (1 = 100%); wins over `fit`. */
+  zoom?: number;
+  /** Told the size the page is drawn at. */
+  onScale?: (scale: number) => void;
 }
 
 /** What an editable canvas asks of its owner. Rectangles are in page pixels. */
@@ -74,9 +90,9 @@ function withTransparency(color: string, transparency: number | undefined): stri
 }
 
 /** The visual container: position, background, border, padding, title and subtitle (`visualContainerObjects`). */
-function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale }: {
+function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale, lock, grid }: {
   page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string | undefined) => void; menu: boolean; children: ReactNode;
-  editing?: CanvasEditing; scale: number;
+  editing?: CanvasEditing; scale: number; lock: boolean; grid: number;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -118,7 +134,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   };
   /** Follows the pointer from a press on the visual (move) or a handle; commits on release. Esc cancels. */
   const startDrag = (e: ReactPointerEvent, mode: Handle | 'move') => {
-    if (!editing || e.button !== 0) return;
+    if (!editing || lock || e.button !== 0) return;
     const start = { x: visual.x, y: visual.y, width: visual.width, height: visual.height };
     const from = { x: e.clientX, y: e.clientY };
     let moved = mode !== 'move';
@@ -128,7 +144,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
       const dy = ev.clientY - from.y;
       if (!moved && Math.hypot(dx, dy) < 4) return;
       moved = true;
-      last = dragRect(start, mode, dx / scale, dy / scale, page);
+      last = dragRect(start, mode, dx / scale, dy / scale, page, grid);
       setLive(last);
     };
     const finish = (commit: boolean) => {
@@ -171,7 +187,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!editing || e.target !== e.currentTarget) return;
     const step = e.shiftKey ? 10 : 1;
-    const nudged = nudgeRect(visual, e.key, step, page);
+    const nudged = lock ? undefined : nudgeRect(visual, e.key, step, page);
     if (nudged) {
       e.preventDefault();
       editing.onRect(visual.name, nudged);
@@ -232,7 +248,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
           extraItems={editing?.menuItems?.(visual)}
         />
       )}
-      {editing && selected && HANDLES.map((h) => (
+      {editing && !lock && selected && HANDLES.map((h) => (
         <div
           key={h} {...{ [EXPORT_IGNORE_ATTR]: '' }} aria-hidden="true"
           className={`odx-handle odx-handle--${h}`} data-handle={h}
@@ -257,30 +273,44 @@ function isHidden(v: Visual, page: Page): boolean {
 }
 
 /** The page at its own size, scaled to fit the available space (FitToPage), visuals in z order. */
-export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect, menus = false, canvasRef, tracker, editing, renderEmpty }: Props) {
+export function Canvas({ project, page, state, dispatch, grouping, selected, onSelect, menus = false, canvasRef, tracker, editing, renderEmpty, view = {} }: Props) {
   const ownTracker = useMemo(createExportTracker, []);
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(1);
+  const [fitted, setFitted] = useState(1);
+  const { fit: pageView = 'page', zoom, onScale } = view;
+  const scale = zoom ?? fitted;
 
   useEffect(() => {
     const el = outer.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const fit = () => {
-      const s = Math.min(el.clientWidth / page.width, el.clientHeight / page.height);
-      if (s > 0 && Number.isFinite(s)) setScale(s);
+      const wide = el.clientWidth / page.width;
+      const s = pageView === 'actual' ? 1 : pageView === 'width' ? wide : Math.min(wide, el.clientHeight / page.height);
+      if (s > 0 && Number.isFinite(s)) setFitted(s);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     fit();
     return () => ro.disconnect();
-  }, [page.width, page.height]);
+  }, [page.width, page.height, pageView]);
+  useEffect(() => { onScale?.(scale); }, [scale, onScale]);
 
   // Group containers draw nothing; their children are positioned on the page themselves.
   const visuals = page.visuals.filter((v) => v.type !== 'visualGroup' && !isHidden(v, page)).sort((a, b) => a.z - b.z);
   return (
     <ExportTrackerContext.Provider value={tracker ?? ownTracker}>
-    <div ref={outer} className="canvas-outer" style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
+    <div
+      ref={outer} className="canvas-outer"
+      // The page fitted whole never scrolls; fitted to the width it keeps room for its scrollbar, so the size settles.
+      style={{
+        width: '100%', height: '100%', display: 'flex', position: 'relative',
+        overflow: zoom === undefined && pageView === 'page' ? 'hidden' : 'auto',
+        scrollbarGutter: zoom === undefined && pageView === 'width' ? 'stable' : undefined,
+      }}
+    >
+      {/* The room the page takes at this size; the margins centre it and keep every edge reachable by scrolling. */}
+      <div style={{ position: 'relative', flex: 'none', margin: 'auto', width: page.width * scale, height: page.height * scale }}>
       <div
         ref={(el) => {
           inner.current = el;
@@ -289,8 +319,8 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
         }}
         className={editing ? 'canvas canvas--editing' : 'canvas'}
         style={{
-          position: 'absolute', left: '50%', top: '50%', width: page.width, height: page.height,
-          transform: `translate(-50%, -50%) scale(${scale})`,
+          position: 'absolute', left: 0, top: 0, width: page.width, height: page.height,
+          transform: `scale(${scale})`, transformOrigin: '0 0',
           background: pageBackground(project.report.theme), color: project.report.theme.foreground,
           fontFamily: '"Segoe UI", sans-serif',
           ['--odx-canvas-scale' as string]: scale,
@@ -311,13 +341,16 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
           editing.onDropField(drag, { at });
         } : undefined}
       >
+        {view.gridlines && (
+          <div {...{ [EXPORT_IGNORE_ATTR]: '' }} aria-hidden="true" className="odx-gridlines" style={{ backgroundSize: `${GRID}px ${GRID}px` }} />
+        )}
         {visuals.map((v) => {
           const Visual = visualRegistry[v.type];
           const empty = renderEmpty?.(v);
           return (
             <VisualFrame
               key={v.name} page={page} visual={v} menu={menus} selected={v.name === selected} onSelect={onSelect}
-              editing={editing} scale={scale}
+              editing={editing} scale={scale} lock={view.lock === true} grid={view.snap ? GRID : 1}
             >
               {empty ?? (!Visual ? <Placeholder reason={`visual type ${v.type || '(none)'}`} />
                 : v.unsupported ? <Placeholder reason={v.unsupported} />
@@ -325,6 +358,7 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
             </VisualFrame>
           );
         })}
+      </div>
       </div>
     </div>
     </ExportTrackerContext.Provider>
