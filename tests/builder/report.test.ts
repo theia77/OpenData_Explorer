@@ -44,9 +44,9 @@ describe('newBuiltReport', () => {
     expect(r.pages[0]).toMatchObject({ name: 'page1', displayName: 'Page 1', width: 1280, height: 720, visuals: [], filters: [] });
     expect(r.filters).toEqual([]);
     expect(r.theme).toBe(BUILT_THEME);
-    expect(BUILT_THEME.dataColors).toEqual(['#2A78D6', '#EB6834', '#1BAF7A', '#EDA100', '#E87BA4', '#008300', '#6250D6', '#E34948']);
-    expect(BUILT_THEME.foreground).toBe('#1F2328');
-    expect(BUILT_THEME.background).toBe('#F3F4F6');
+    expect(BUILT_THEME.dataColors).toEqual(['#117865', '#374649', '#E8A800', '#D64550', '#7FBFB0', '#E66C37', '#8C6D46', '#8A8886']);
+    expect(BUILT_THEME.foreground).toBe('#252423');
+    expect(BUILT_THEME.background).toBe('#F3F2F1');
   });
 });
 
@@ -349,7 +349,7 @@ describe('format', () => {
     const vc = only(r, v).vcObjects;
     expect(objectProp(vc, 'background', 'color')).toBe('#FFFFFF');
     expect(objectProp(vc, 'border', 'show')).toBe(true);
-    expect(objectProp(vc, 'border', 'color')).toBe('#E1E4E8');
+    expect(objectProp(vc, 'border', 'color')).toBe('#E1DFDD');
     expect(objectProp(vc, 'border', 'radius')).toBe(8);
     expect(objectProp(vc, 'title', 'bold')).toBe(true);
     expect(objectProp(vc, 'title', 'show')).toBe(true);
