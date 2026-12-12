@@ -18,10 +18,13 @@ vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 import { ReportView } from '../../src/ui/ReportView';
 
 const engines: { close(): Promise<void> }[] = [];
+/** Queries still running. Closing the database under one crashes the test process, so the end of a test waits. */
+const running = new Set<Promise<unknown>>();
 beforeEach(() => { vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} }); });
 afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  while (running.size) await Promise.allSettled([...running]);
   while (engines.length) await engines.pop()!.close();
 });
 
@@ -33,6 +36,13 @@ function Harness({ initial }: { initial: LoadedProject }) {
 async function open(csv?: string) {
   const e = await createNodeEngine();
   engines.push(e);
+  const query = e.query.bind(e);
+  e.query = (sql) => {
+    const made = query(sql);
+    const done = made.catch(() => {}).finally(() => running.delete(done));
+    running.add(done);
+    return made;
+  };
   const ds = createDataset(e);
   if (csv) await importCsv(ds, 'stock.csv', new TextEncoder().encode(csv));
   render(<Harness initial={datasetProject(ds, 'stock')} />);
