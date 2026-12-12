@@ -10,7 +10,9 @@ import { pivotLookup, pivotSeries } from '../../query/series';
 import { cellText } from '../data/cell';
 import { literalKey, sameLiteral } from '../interaction';
 import { withChartDefaults } from './chartDefaults';
-import { boolProp, numProp, strProp, themeColor } from '../theme';
+import { seriesColorOf, type SeriesKey } from '../../builder/format';
+import type { FieldRef } from '../../report/types';
+import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
@@ -53,6 +55,8 @@ export interface ChartModel {
   categoryText: string[];
   series: {
     name: string; values: Literal[]; color: string; formatString?: string; label: (v: Literal) => string;
+    /** What this series' own colour is stored under. */
+    key: SeriesKey;
     /** The highlighted values per category (another visual's highlight), drawn over `values`. */
     highlighted?: Literal[];
   }[];
@@ -69,6 +73,9 @@ export const DIMMED = 0.4;
 /** "(Blank)" for BLANK, else the value in the field's format. */
 export const valueText = (v: Literal, fs: string | undefined, grouping: VisualProps['grouping']) =>
   (v === null ? '(Blank)' : typeof v === 'string' && fs === undefined ? cellText(v) : formatValue(v, fs, grouping));
+
+/** A value field as the report names it, such as `sum(sales.amount)`. */
+export const measureKey = (f: FieldRef) => `${f.kind === 'aggregation' ? f.fn : f.kind}(${f.table}.${f.name})`;
 
 /** Builds the chart model from the query result(s), or the reason the chart cannot be drawn exactly. */
 export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { unsupported: string } {
@@ -96,14 +103,18 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
     // One measure: one display unit for all its series.
     const scaleMax = scaleMaxOf(p.series.flatMap((x) => x.values));
     categories = p.categories;
-    series = p.series.map((x, i) => ({
+    series = p.series.map((x, i) => {
+      const key = { table: ser.field.table, column: ser.field.name, value: x.value };
+      return {
       name: valueText(x.value, serFs, grouping),
       values: x.values,
-      color: themeColor(theme, i),
+      key,
+      color: seriesColorOf(objs, key) ?? themeColor(theme, i),
       formatString: fs,
       label: (v: Literal) => fmt(v, fs, scaleMax),
       ...(hl ? { highlighted: hl[i] } : {}),
-    }));
+      };
+    });
     if (new Set(series.map((x) => x.name)).size !== series.length) return { unsupported: 'two legend values that show as the same text' };
   } else {
     categories = result.rows.map((r) => r[cat.key] ?? null);
@@ -118,7 +129,8 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
       return {
         name: y.displayName,
         values,
-        color: (ys.length === 1 ? fill : undefined) ?? themeColor(theme, i),
+        key: { measure: measureKey(y.field) },
+        color: seriesColorOf(objs, { measure: measureKey(y.field) }) ?? (ys.length === 1 ? fill : undefined) ?? themeColor(theme, i),
         formatString: fs,
         label: (v: Literal) => fmt(v, fs, scaleMax),
         ...(hRows ? { highlighted: categories.map((c) => hRows.get(literalKey(c))?.[y.key] ?? null) } : {}),
@@ -149,8 +161,11 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
 export function legendOption(props: VisualProps, names: string[]) {
   if (!(boolProp(props.visual.objects, 'legend', 'show') ?? true)) return undefined;
   const label = props.project.report.theme.textClasses.label ?? {};
+  const position = legendPosition(props);
+  const place = position === 'Right' ? { orient: 'vertical', right: 0, top: 'middle' }
+    : position === 'Bottom' ? { bottom: 0, left: 0 } : { top: 0, left: 0 };
   return {
-    show: true, type: 'scroll', top: 0, left: 0, data: names, selectedMode: false,
+    show: true, type: 'scroll', ...place, data: names, selectedMode: false,
     textStyle: { color: label.color, fontSize: px(label.fontSize) },
   };
 }
@@ -159,8 +174,23 @@ export function legendOption(props: VisualProps, names: string[]) {
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** Space above the plot for the legend. */
+/** Space above or below the plot for the legend, and beside it for one on the right. */
 export const LEGEND_SPACE = 28;
+const LEGEND_WIDTH = 120;
+
+export const legendPosition = (props: VisualProps) => strProp(props.visual.objects, 'legend', 'position') ?? 'Top';
+
+/** The plot's margins with room made for the legend, when there is one. */
+export function legendGrid(props: VisualProps, legend: unknown, margins: { left: number; right: number; top: number; bottom: number }) {
+  const at = legend ? legendPosition(props) : undefined;
+  return {
+    ...margins,
+    top: margins.top + (at === 'Top' ? LEGEND_SPACE : 0),
+    bottom: margins.bottom + (at === 'Bottom' ? LEGEND_SPACE : 0),
+    right: margins.right + (at === 'Right' ? LEGEND_WIDTH : 0),
+    containLabel: true,
+  };
+}
 
 /** Axis, label and grid options read from the visual's objects. */
 export function axisStyle(props: VisualProps) {
@@ -169,7 +199,7 @@ export function axisStyle(props: VisualProps) {
   return {
     showValueAxis: boolProp(objs, 'valueAxis', 'show') ?? true,
     gridlines: boolProp(objs, 'valueAxis', 'gridlineShow') ?? true,
-    gridColor: strProp(objs, 'valueAxis', 'gridlineColor') ?? '#E6E6E6',
+    gridColor: strProp(objs, 'valueAxis', 'gridlineColor') ?? ruleColour(props.project.report.theme),
     valueLabel: { color: strProp(objs, 'valueAxis', 'labelColor') ?? label.color, fontSize: px(numProp(objs, 'valueAxis', 'fontSize') ?? label.fontSize) },
     categoryLabel: { color: strProp(objs, 'categoryAxis', 'labelColor') ?? label.color, fontSize: px(numProp(objs, 'categoryAxis', 'fontSize') ?? label.fontSize) },
     showDataLabels: boolProp(objs, 'labels', 'show') ?? false,
@@ -239,7 +269,7 @@ export function BarColumn(props: VisualProps) {
   const top = horizontal ? 4 : 20;
   const option = {
     animation: false,
-    grid: { left: 4, right: horizontal ? 48 : 8, top: legend ? top + LEGEND_SPACE : top, bottom: 4, containLabel: true },
+    grid: legendGrid(props, legend, { left: 4, right: horizontal ? 48 : 8, top, bottom: 4 }),
     tooltip: { trigger: 'item' },
     ...(legend ? { legend } : {}),
     xAxis: horizontal ? valueAxis : categoryAxes,

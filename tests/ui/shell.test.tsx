@@ -204,7 +204,7 @@ test('aReadOnlyProjectHasOnlyFileAndViewInItsRibbon', () => {
   cleanup();
   render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
   const ribbon = screen.getByRole('tablist', { name: 'Ribbon' });
-  expect(within(ribbon).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Home', 'Insert', 'Modeling', 'View']);
+  expect(within(ribbon).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Home', 'Insert', 'Modeling', 'Design', 'View']);
   const panel = screen.getByRole('tabpanel', { name: 'Home' });
   expect(within(panel).getByRole('button', { name: 'Add data' })).toBeTruthy();
   expect(within(panel).getByRole('button', { name: 'Export' })).toBeTruthy();

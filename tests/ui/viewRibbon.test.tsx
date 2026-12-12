@@ -39,7 +39,7 @@ const onCanvas = () => document.querySelectorAll('.odx-shell__stage [data-visual
 
 test('importedDataHasTheViewTabAndAFileMenu', () => {
   render(<Host start={dataset()} />);
-  expect(ribbonTabs()).toEqual(['Home', 'Insert', 'Modeling', 'View']);
+  expect(ribbonTabs()).toEqual(['Home', 'Insert', 'Modeling', 'Design', 'View']);
   expect(fileItems()).toEqual(['Show the guide', 'Start page', 'Save', 'Export this page as PNG', 'Export report as PDF']);
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
   openTab('View');
