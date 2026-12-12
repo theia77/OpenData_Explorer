@@ -22,7 +22,8 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => box.width });
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => box.height });
 });
-afterEach(() => {
+afterEach(async () => {
+  await new Promise((r) => setTimeout(r)); // lets a finished drag stop swallowing clicks
   cleanup();
   vi.unstubAllGlobals();
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
