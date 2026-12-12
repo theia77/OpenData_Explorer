@@ -8,6 +8,7 @@ import type { Literal, Report } from '../report/types';
 import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
 import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
+import { skippedLinesNote } from './csvTop';
 import { normaliseLineEnds, toUtf8 } from './text';
 import { normaliseQueryTable } from './queryTypes';
 import { daxReferences } from '../dax/parse';
@@ -74,7 +75,8 @@ async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: Dat
   return plan;
 }
 
-const CSV_OPTIONS = 'header=true, auto_detect=true, sample_size=-1';
+// comment='': left to guess, the reader drops every line starting with a '#'.
+const CSV_OPTIONS = 'header=true, auto_detect=true, sample_size=-1, comment=\'\'';
 
 type TextReason = 'digits' | 'dates' | 'years' | 'fractions';
 const TEXT_NOTES: Record<TextReason, (column: string) => string> = {
@@ -218,12 +220,15 @@ async function importCsvNow(ds: Dataset, fileName: string, bytes: Uint8Array): P
   const base = fileName.replace(/\.[^.]*$/, '') || fileName;
   const name = uniqueTableName(ds, base);
   try {
-    const file = await registerEngineFile(ds.engine, `import_${n}_${fileName.replace(/[\\/]/g, '_')}`, normaliseLineEnds(toUtf8(bytes)));
+    const text = normaliseLineEnds(toUtf8(bytes));
+    const file = await registerEngineFile(ds.engine, `import_${n}_${fileName.replace(/[\\/]/g, '_')}`, text.slice()); // registering may take the buffer away
+    const [sniffed] = await ds.engine.query(`SELECT SkipRows AS skip, Delimiter AS d FROM sniff_csv(${sqlString(file)}, ${CSV_OPTIONS})`);
+    const leftOut = skippedLinesNote(text, Number(sniffed.skip), String(sniffed.d));
     await ds.engine.exec(
       `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS})`,
     );
     const { columns, notes } = await normaliseRaw(ds.engine, rawTable, file, n);
-    return await register(ds, base, fileName, rawTable, columns, [], notes);
+    return await register(ds, base, fileName, rawTable, columns, [], leftOut ? [leftOut, ...notes] : notes);
   } catch (e) {
     await dropQuietly(ds.engine, rawTable, name);
     return fail(e);
