@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
-  ChartColumnBig, ChevronDown, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, Database, Filter, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
+  ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
+  BetweenHorizontalEnd, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from 'lucide-react';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
-  isBuilderType, moveResize, removeField, removeFilter, removeVisual, renamePage, suggestRole, titleState, VISUAL_TYPES,
+  isBuilderType, moveOrder, moveResize, removeField, removeFilter, removeVisual, renamePage, setHidden, suggestRole, titleState, VISUAL_TYPES,
   visualTypeForField, type BuilderVisualType, type Rect,
 } from '../builder/report';
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
@@ -36,7 +36,7 @@ import { emptyInteractionState, reduceInteraction } from './interaction';
 import type { InteractionState } from '../query/visualQuery';
 import type { Page } from '../report/types';
 import { outspaceColor, strProp } from './theme';
-import { Banner, Button, confirmDialog, Dialog, Menu, Spinner, THEME_ICONS, useThemeMode, type MenuItem, type ThemeMode } from './kit';
+import { Banner, Button, confirmDialog, Dialog, Spinner, useThemeMode, type MenuItem } from './kit';
 import { AppHeader } from './shell/AppHeader';
 import { Ribbon, type RibbonTab } from './shell/Ribbon';
 import { useImport } from './data/ImportFlow';
@@ -50,6 +50,10 @@ import { AppendDialog } from './queries/AppendDialog';
 import { MergeDialog } from './queries/MergeDialog';
 import { initialSql, SqlView, type SqlState } from './sql/SqlView';
 import { ModelView } from './model/ModelView';
+import { ZoomControl } from './shell/ZoomControl';
+import { useViewPrefs, type PageView } from './view/prefs';
+import { SelectionPane } from './view/SelectionPane';
+import { viewTab } from './view/viewTab';
 
 interface Props {
   project: LoadedProject;
@@ -62,10 +66,6 @@ interface Props {
 
 /** Add data always extends the open dataset, so the engine factory is never used. */
 const noEngine = () => Promise.reject(new Error('There is no dataset to add to.'));
-const THEMES: { mode: ThemeMode; label: string }[] = [
-  { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'System' },
-];
-
 const typeLabel = (t: string) => VISUAL_TYPES.find((x) => x.type === t)?.label ?? t;
 const sameField = (a: FieldRef, b: FieldRef) => a.table.toLowerCase() === b.table.toLowerCase()
   && a.name.toLowerCase() === b.name.toLowerCase() && (a.kind === 'measure') === (b.kind === 'measure');
@@ -141,6 +141,8 @@ const VIEWS = [
 const DATASET_VIEWS = [...VIEWS, { id: 'sql', label: 'SQL', icon: <SquareTerminal size={20} aria-hidden="true" /> }];
 type ViewId = 'report' | 'data' | 'model' | 'sql';
 
+const hiddenNow = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
+
 /**
  * The opened project in the app shell: header (Home, theme; export for a .pbip), the ribbon for an imported dataset,
  * view rail, the current page's canvas with any load issues (shown, never blocking) above it and the page tabs below,
@@ -163,17 +165,6 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [stagePage, setStagePage] = useState<Page>();
   const stageResolve = useRef<(el: HTMLElement) => void>();
   const [exporting, setExporting] = useState<'png' | 'pdf'>();
-  const exportTrigger = useRef<HTMLButtonElement | null>(null);
-  const wasExporting = useRef(false);
-  // The Export trigger is disabled while exporting, which drops its focus to the body; give it back afterwards.
-  useEffect(() => {
-    const busyNow = exporting !== undefined;
-    if (wasExporting.current && !busyNow) {
-      const a = document.activeElement;
-      if (!a || a === document.body) exportTrigger.current?.focus();
-    }
-    wasExporting.current = busyNow;
-  }, [exporting]);
   /** The interaction state when the PDF started: the live UI cannot disturb the pages being rendered. */
   const [stageState, setStageState] = useState<InteractionState>();
   const abort = useRef<AbortController>();
@@ -183,6 +174,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [dataOpen, setDataOpen] = useState(() => !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
   const [themeMode, setThemeMode] = useThemeMode();
+  const [viewPrefs, setViewPrefs] = useViewPrefs();
+  /** A size chosen with the zoom control; undefined while the page view decides. */
+  const [zoom, setZoom] = useState<number>();
+  const [scale, setScale] = useState(1);
+  const [selectionPane, setSelectionPane] = useState<'off' | 'open' | 'collapsed'>('off');
+  const setPageView = (pageView: PageView) => { setZoom(undefined); setViewPrefs({ pageView }); };
   const ds = project.dataset;
   // Add data (ribbon): the new table opens in the Data view, selected and focused.
   const imp = useImport(noEngine);
@@ -353,7 +350,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     ));
   };
 
-  const visual = page?.visuals.find((v) => v.name === selected);
+  const visual = page?.visuals.find((v) => v.name === selected && !hiddenNow(v));
   const visualTitle = visual && strProp(visual.vcObjects, 'title', 'text');
   const outspace = outspaceColor(project.report.theme);
   const busy = exporting !== undefined;
@@ -583,29 +580,15 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  const hideVisual = (name: string, hidden: boolean) => {
+    if (edit((r) => setHidden(r, name, hidden)) && hidden && selected === name) setSelected(undefined);
+  };
+
   const exportItems: MenuItem[] = [
     { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
     { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
   ];
   const exportTitle = offReport ? 'Export is available in the Report view' : !page ? 'Export needs a report page' : 'Export';
-  const exportMenu = (
-    <Menu
-      align="end"
-      items={exportItems}
-      trigger={({ open, toggle, ref }) => (
-        <button
-          ref={(el) => { exportTrigger.current = el; if (typeof ref === 'function') ref(el); else if (ref) (ref as MutableRefObject<HTMLButtonElement | null>).current = el; }}
-          type="button" className="odx-btn odx-btn--subtle" onClick={toggle}
-          aria-haspopup="menu" aria-expanded={open} aria-busy={busy || undefined} disabled={busy || !page || offReport}
-          aria-label={busy ? 'Exporting' : 'Export'} title={exportTitle}
-        >
-          {busy ? <Spinner size={14} label="Exporting" /> : <Download size={16} aria-hidden="true" />}
-          <span className="odx-hide-narrow">{busy ? 'Exporting\u2026' : 'Export'}</span>
-          <ChevronDown size={14} aria-hidden="true" className="odx-hide-narrow" />
-        </button>
-      )}
-    />
-  );
   /** Insert from the ribbon: works from the Data view too, which then gives way to the report. */
   const insert = (type: BuilderVisualType) => { setView('report'); addOfType(type); };
   const icon = (type: BuilderVisualType, size: number) => {
@@ -622,7 +605,36 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     id: 'new-measure', label: 'New measure', icon: <SquareFunction size={20} aria-hidden="true" />,
     title: 'Write a DAX formula that computes a value, such as a total or a ratio', onSelect: () => newMeasure(),
   };
-  const ribbon: RibbonTab[] = [
+  const exportCommand = {
+    id: 'export', label: 'Export', icon: <Download size={20} aria-hidden="true" />, title: exportTitle, menu: exportItems,
+    disabled: !page || offReport, busy, busyLabel: 'Exporting',
+  };
+  const startPageCommand = {
+    id: 'start-page', label: 'Start page', icon: <House size={20} aria-hidden="true" />,
+    title: 'Close this project and go back to the start page', onSelect: () => void goHome(),
+  };
+  const editCommands = [
+    { id: 'undo', label: 'Undo', size: 'small' as const, icon: <Undo2 size={16} aria-hidden="true" />, title: 'Undo (Ctrl+Z)', disabled: !editor.canUndo || offReport, onSelect: editor.undo },
+    { id: 'redo', label: 'Redo', size: 'small' as const, icon: <Redo2 size={16} aria-hidden="true" />, title: 'Redo (Ctrl+Y)', disabled: !editor.canRedo || offReport, onSelect: editor.redo },
+  ];
+  const fileMenu: MenuItem[] = [
+    ...(onHome ? [{ label: 'Start page', icon: <House size={16} aria-hidden="true" />, onSelect: () => void goHome() }] : []),
+    ...(ds ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void save(), disabled: saving }] : []),
+    ...(folder ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void saveFolder(), disabled: !folderUnsaved || saving }] : []),
+    { label: 'Export this page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng(), disabled: busy || !page || offReport, divider: true },
+    { label: 'Export report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf(), disabled: busy || !page || offReport },
+  ];
+  const view_ = viewTab({
+    prefs: viewPrefs, setPrefs: setViewPrefs, setPageView, movable: ds !== undefined || folder !== undefined, offReport,
+    themeMode, setThemeMode,
+    panes: {
+      filters: { shown: filtersOpen, toggle: () => setFiltersOpen((o) => !o) },
+      viz: ds ? { shown: vizOpen, toggle: () => setVizOpen((o) => !o) } : undefined,
+      data: ds ? { shown: dataOpen, toggle: () => setDataOpen((o) => !o) } : undefined,
+      selection: { shown: selectionPane !== 'off', toggle: () => setSelectionPane((s) => (s === 'off' ? 'open' : 'off')) },
+    },
+  });
+  const datasetTabs: RibbonTab[] = [
     {
       id: 'home', label: 'Home', groups: [
         {
@@ -655,26 +667,13 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
           ],
         },
         { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
-        {
-          id: 'edit', label: 'Edit', commands: [
-            { id: 'undo', label: 'Undo', size: 'small', icon: <Undo2 size={16} aria-hidden="true" />, title: 'Undo (Ctrl+Z)', disabled: !editor.canUndo || offReport, onSelect: editor.undo },
-            { id: 'redo', label: 'Redo', size: 'small', icon: <Redo2 size={16} aria-hidden="true" />, title: 'Redo (Ctrl+Y)', disabled: !editor.canRedo || offReport, onSelect: editor.redo },
-          ],
-        },
-        {
-          id: 'export', label: 'Export', commands: [{
-            id: 'export', label: 'Export', icon: <Download size={20} aria-hidden="true" />, title: exportTitle, menu: exportItems,
-            disabled: !page || offReport, busy, busyLabel: 'Exporting', buttonRef: (el) => { exportTrigger.current = el; },
-          }],
-        },
+        { id: 'edit', label: 'Edit', commands: editCommands },
+        { id: 'export', label: 'Export', commands: [exportCommand] },
         {
           id: 'project', label: 'Project', commands: [{
             id: 'save', label: 'Save', icon: <Save size={20} aria-hidden="true" />, busy: saving, busyLabel: 'Saving',
             title: 'Save this report and its data to a file (Ctrl+S)', onSelect: () => void save(),
-          }, {
-            id: 'start-page', label: 'Start page', icon: <House size={20} aria-hidden="true" />,
-            title: 'Close this project and go back to the start page', onSelect: () => void goHome(),
-          }],
+          }, startPageCommand],
         },
       ],
     },
@@ -709,25 +708,24 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
       ],
     },
-    {
-      id: 'view', label: 'View', groups: [{
-        id: 'theme', label: 'Theme', commands: THEMES.map(({ mode, label }) => {
-          const Icon = THEME_ICONS[mode];
-          return {
-            id: `theme-${mode}`, label, size: 'small' as const, icon: <Icon size={16} aria-hidden="true" />,
-            title: mode === 'system' ? 'Follow the system theme' : `${label} theme`,
-            pressed: themeMode === mode, onSelect: () => setThemeMode(mode),
-          };
-        }),
-      }, {
-        id: 'panes', label: 'Panes', commands: [
-          { id: 'pane-filters', label: 'Filters', size: 'small' as const, icon: <Filter size={16} aria-hidden="true" />, pressed: filtersOpen, onSelect: () => setFiltersOpen((o) => !o), disabled: offReport },
-          { id: 'pane-viz', label: 'Visualizations', size: 'small' as const, icon: <LayoutGrid size={16} aria-hidden="true" />, pressed: vizOpen, onSelect: () => setVizOpen((o) => !o), disabled: offReport },
-          { id: 'pane-data', label: 'Data', size: 'small' as const, icon: <Database size={16} aria-hidden="true" />, pressed: dataOpen, onSelect: () => setDataOpen((o) => !o), disabled: offReport },
-        ],
-      }],
-    },
+    view_,
   ];
+  const folderTabs: RibbonTab[] = [
+    {
+      id: 'home', label: 'Home', groups: [
+        { id: 'edit', label: 'Edit', commands: editCommands },
+        {
+          id: 'project', label: 'Project', commands: [{
+            id: 'save', label: 'Save', icon: <Save size={20} aria-hidden="true" />, busy: saving, busyLabel: 'Saving',
+            title: 'Save into the project folder (Ctrl+S)', disabled: !folderUnsaved, onSelect: () => void saveFolder(),
+          }, ...(onHome ? [startPageCommand] : [])],
+        },
+        { id: 'export', label: 'Export', commands: [exportCommand] },
+      ],
+    },
+    view_,
+  ];
+  const ribbon = ds ? datasetTabs : folder ? folderTabs : [view_];
   const relCount = project.model.relationships.length;
   const modelStatus = `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}, ${relCount} ${relCount === 1 ? 'relationship' : 'relationships'}`;
   const issueCount = `${project.issues.length} issue${project.issues.length === 1 ? '' : 's'} while loading`;
@@ -736,18 +734,13 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     <div className="report-view odx-shell">
       <AppHeader
         title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : 'Saved') : folder ? (folderUnsaved ? 'Not saved' : 'Layout editing') : 'Read-only'}
-        actions={ds ? undefined : folder ? (
-          <>
-            <Button onClick={editor.undo} disabled={!editor.canUndo || offReport} title="Undo (Ctrl+Z)">Undo</Button>
-            <Button onClick={editor.redo} disabled={!editor.canRedo || offReport} title="Redo (Ctrl+Y)">Redo</Button>
-            <Button onClick={() => void saveFolder()} disabled={!folderUnsaved || saving} title="Save into the project folder (Ctrl+S)">Save</Button>
-            {exportMenu}
-          </>
-        ) : exportMenu} onHome={onHome ? () => void goHome() : undefined}
+        onHome={onHome ? () => void goHome() : undefined}
+      />
+      <Ribbon
+        tabs={ribbon} file={fileMenu}
+        collapsed={viewPrefs.ribbonCollapsed} onCollapsedChange={(ribbonCollapsed) => setViewPrefs({ ribbonCollapsed })}
       />
       {ds && (
-        <>
-          <Ribbon tabs={ribbon} />
           <input
             ref={addPicker} type="file" hidden multiple accept={IMPORT_EXTENSIONS.join(',')}
             onChange={(e) => {
@@ -756,7 +749,6 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
               void addData(picked);
             }}
           />
-        </>
       )}
       <div className="odx-shell__body">
         <ViewRail views={ds ? DATASET_VIEWS : VIEWS} current={view} onSelect={selectView} />
@@ -816,6 +808,10 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
                       key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
                       selected={selected} onSelect={(n) => selectVisual(n)} menus canvasRef={liveCanvas}
                       editing={canvasEditing ?? layoutEditing} renderEmpty={renderEmpty}
+                      view={{
+                        gridlines: viewPrefs.gridlines, snap: viewPrefs.snap, lock: viewPrefs.lock,
+                        fit: viewPrefs.pageView, zoom, onScale: setScale,
+                      }}
                     />
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}
@@ -826,6 +822,18 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
             </>
           )}
         </main>
+        {page && !offReport && selectionPane !== 'off' && (
+          <SidePane
+            title="Selection" open={selectionPane === 'open'} className="odx-sidepane--selection"
+            onToggle={() => setSelectionPane((x) => (x === 'open' ? 'collapsed' : 'open'))}
+          >
+            <SelectionPane
+              page={page} selected={visual?.name} describe={describe} onSelect={(n) => selectVisual(n)}
+              onToggleHidden={editable ? hideVisual : undefined}
+              onMove={editable ? (n, to) => edit((r) => moveOrder(r, n, to)) : undefined}
+            />
+          </SidePane>
+        )}
         {page && !offReport && (
           <SidePane title="Filters" open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)} className={ds ? 'odx-sidepane--build' : undefined}>
             <FilterPane
@@ -856,7 +864,10 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         )}
       </div>
       <StatusBar
-        left={imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : onModel ? modelStatus : onSql ? `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}` : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
+        zoom={page && !offReport ? (
+          <ZoomControl percent={scale * 100} onZoom={(p) => setZoom(p / 100)} onFit={() => setPageView('page')} />
+        ) : undefined}
+        left={exporting ? 'Exporting\u2026' : imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : onModel ? modelStatus : onSql ? `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}` : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
         right={offReport ? undefined : ds ? (visual ? `${describe(visual)} \u00b7 ${visual.width} \u00d7 ${visual.height} at ${visual.x}, ${visual.y}` : undefined) : visualTitle}
       />
       {imp.dialog}
