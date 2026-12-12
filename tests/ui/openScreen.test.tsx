@@ -72,20 +72,40 @@ test('landingHasNoSampleReport', () => {
   expect(pkg.scripts.prebuild).toBeUndefined();
 });
 
-test('landingLeadsWithTheDropZoneThenProjectsThenWhatYouCanDo', () => {
+const names = () => within(screen.getByRole('main')).getAllByRole('button').map((b) => b.querySelector('.odx-tile__title, .odx-option__title, .odx-drop__title')?.textContent);
+
+test('homeOffersABlankReportAndEveryWayIn', () => {
   render(<OpenScreen createEngine={vi.fn()} onLoaded={vi.fn()} />);
-  const drop = screen.getByRole('button', { name: /Import a CSV or Excel file/ });
-  const folder = screen.getByRole('button', { name: /Open a project folder/ });
-  const pbix = screen.getByRole('button', { name: /Open a \.pbix file/ });
-  // Document order is the order of importance (and of keyboard focus).
-  const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-  expect(follows(drop, folder)).toBe(true);
-  expect(follows(folder, pbix)).toBe(true);
-  const features = screen.getByRole('list', { name: 'What you can do' });
-  expect(within(features).getAllByRole('heading').map((h) => h.textContent)).toEqual(['Import', 'Shape', 'Build visuals', 'Query with SQL']);
-  expect(follows(pbix, features)).toBe(true);
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Select a data source or start with a blank report');
+  expect(names()).toEqual(['Blank report', 'Excel workbook', 'CSV file', 'Open a saved report', 'Open a .pbix file', 'Open a project folder', 'Drop a CSV or Excel file here']);
+  expect(screen.queryByText(/onelake|sample/i)).toBeNull();
   // The landing page has nowhere to go home to.
-  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Back to the start page' })).toBeNull();
+});
+
+test('theSideBarSwitchesBetweenHomeAndOpen', () => {
+  render(<OpenScreen createEngine={vi.fn()} onLoaded={vi.fn()} />);
+  const nav = screen.getByRole('navigation', { name: 'Start' });
+  const [home, open] = within(nav).getAllByRole('button');
+  expect(home.getAttribute('aria-current')).toBe('page');
+  fireEvent.click(open);
+  expect(open.getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Open');
+  expect(names()).toEqual(['Open a saved report', 'Open a .pbix file', 'Open a project folder']);
+  fireEvent.click(home);
+  expect(screen.getByRole('button', { name: /Blank report/ })).toBeTruthy();
+});
+
+test('blankReportOpensAnEmptyUntitledReport', async () => {
+  const { engine } = engineSpy();
+  const onLoaded = vi.fn();
+  render(<OpenScreen createEngine={async () => engine} onLoaded={onLoaded} />);
+  fireEvent.click(screen.getByRole('button', { name: /Blank report/ }));
+  await waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1));
+  const loaded = onLoaded.mock.calls[0][0];
+  expect(loaded.project.name).toBe('Untitled');
+  expect(loaded.model.tables).toEqual([]);
+  expect(loaded.dataset.engine).toBe(engine);
 });
 
 test('largeDataAsksWithDialog', async () => {
