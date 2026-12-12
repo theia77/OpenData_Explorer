@@ -111,3 +111,36 @@ test('selectedTabFallsBackWhenItDisappears', () => {
   expect(screen.getByRole('tab', { name: 'Home' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByRole('group', { name: 'Data' })).toBeTruthy();
 });
+
+test('fileButtonOpensItsMenu', () => {
+  const save = vi.fn();
+  render(<Ribbon tabs={tabs()} file={[{ label: 'Save', onSelect: save }]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'File' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Save' }));
+  expect(save).toHaveBeenCalled();
+});
+
+test('collapsesToTheTabsAndATabClickReopensIt', () => {
+  const change = vi.fn();
+  const { rerender } = render(<Ribbon tabs={tabs()} collapsed={false} onCollapsedChange={change} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse ribbon' }));
+  expect(change).toHaveBeenLastCalledWith(true);
+  rerender(<Ribbon tabs={tabs()} collapsed onCollapsedChange={change} />);
+  expect(screen.queryByRole('tabpanel')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Expand ribbon' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: 'View' }));
+  expect(change).toHaveBeenLastCalledWith(false);
+});
+
+test('aCheckedCommandIsACheckbox', () => {
+  const toggle = vi.fn();
+  render(
+    <Ribbon tabs={[{ id: 'view', label: 'View', groups: [{ id: 'o', label: 'Page options', commands: [
+      { id: 'grid', label: 'Gridlines', icon, size: 'small', checked: true, onSelect: toggle },
+    ] }] }]} />,
+  );
+  const box = screen.getByRole('checkbox', { name: 'Gridlines' });
+  expect(box.getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(box);
+  expect(toggle).toHaveBeenCalled();
+});
