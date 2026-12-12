@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-cli/
 .superpowers/
 
 # Real reference report and its golden test: kept on this machine, never published.
