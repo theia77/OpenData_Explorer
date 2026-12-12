@@ -318,7 +318,21 @@ body {
   color: var(--odx-text-2); font-size: var(--odx-fs-xs);
 }
 .odx-statusbar__left, .odx-statusbar__right { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.odx-statusbar__right { text-align: right; }
+.odx-statusbar__right { margin-left: auto; text-align: right; }
+
+/* Zoom, at the right of the status bar. A narrow screen always fits the page, so it has none. */
+.odx-zoom { flex: none; display: flex; align-items: center; gap: var(--odx-s-1); }
+.odx-zoom .odx-iconbtn { width: 22px; height: 22px; }
+.odx-zoom__slider { width: 110px; accent-color: var(--odx-accent); }
+.odx-zoom__value { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 899px) { .odx-zoom { display: none; } }
+
+/* Gridlines under the visuals, on screen only. */
+.odx-gridlines {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(to right, var(--odx-canvas-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--odx-canvas-line) 1px, transparent 1px);
+}
 
 /* Landing page */
 .odx-landing {
