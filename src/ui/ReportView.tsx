@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import {
+import { CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from 'lucide-react';
@@ -618,6 +618,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     { id: 'redo', label: 'Redo', size: 'small' as const, icon: <Redo2 size={16} aria-hidden="true" />, title: 'Redo (Ctrl+Y)', disabled: !editor.canRedo || offReport, onSelect: editor.redo },
   ];
   const fileMenu: MenuItem[] = [
+    { label: 'Show the guide', icon: <CircleHelp size={16} aria-hidden="true" />, onSelect: () => window.dispatchEvent(new Event('odx-guide')) },
     ...(onHome ? [{ label: 'Start page', icon: <House size={16} aria-hidden="true" />, onSelect: () => void goHome() }] : []),
     ...(ds ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void save(), disabled: saving }] : []),
     ...(folder ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void saveFolder(), disabled: !folderUnsaved || saving }] : []),
