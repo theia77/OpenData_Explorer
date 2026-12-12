@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { designTab, ThemeDialog } from './view/designTab';
 import { CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
@@ -154,6 +155,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const [view, setView] = useState<ViewId>('report');
   const [sql, setSql] = useState<SqlState>(() => initialSql(project));
   const [queryDialog, setQueryDialog] = useState<'merge' | 'append'>();
+  const [themeOpen, setThemeOpen] = useState(false);
   /** Asks the Model view to open New relationship (the ribbon's command); a new number asks again. */
   const [relationshipRequest, setRelationshipRequest] = useState(0);
   const [dataStatus, setDataStatus] = useState<string>();
@@ -638,6 +640,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       selection: { shown: selectionPane !== 'off', toggle: () => setSelectionPane((s) => (s === 'off' ? 'open' : 'off')) },
     },
   });
+  const design = designTab({ report: project.report, page, edit: editor.edit, offReport, customise: () => setThemeOpen(true) });
   const datasetTabs: RibbonTab[] = [
     {
       id: 'home', label: 'Home', groups: [
@@ -712,6 +715,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
       ],
     },
+    design,
     view_,
   ];
   const folderTabs: RibbonTab[] = [
@@ -852,7 +856,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         {editable && (
           <SidePane title="Visualizations" open={vizOpen} onToggle={() => setVizOpen((o) => !o)} className="odx-sidepane--build">
             <VisualizationsPane
-              model={model} visual={visual} themeColors={project.report.theme.dataColors}
+              model={model} visual={visual} view={page && { project, page, state, dispatch, grouping }}
               onPickType={pickType} edit={edit} onDropOnWell={dropOnWell}
             />
           </SidePane>
@@ -877,6 +881,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       {imp.dialog}
       {ds && (
         <>
+          <ThemeDialog open={themeOpen} report={project.report} page={page} edit={editor.edit} onClose={() => setThemeOpen(false)} />
           <MergeDialog open={queryDialog === 'merge'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
           <AppendDialog open={queryDialog === 'append'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
         </>
