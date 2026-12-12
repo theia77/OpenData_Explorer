@@ -15,6 +15,8 @@ import { useImport } from './data/ImportFlow';
 import { createDataset } from '../data/dataset';
 import { datasetProject } from '../data/workspace';
 import { openOdx } from '../data/odx';
+import type { DirHandle } from '../app/pbipWrite';
+import { duplicateNames, snapshotPages } from '../project/pbipSave';
 
 interface Props {
   /** Creates a fresh engine for each opened project. */
@@ -56,6 +58,23 @@ function Tile({ icon, tone, title, note, disabled, onClick }: {
   );
 }
 
+/**
+ * A project whose layout can be saved back keeps its folder. It cannot when the browser gives no write access, or
+ * two visuals share a name (edits find visuals by name).
+ */
+async function withFolder(loaded: LoadedProject, files: ProjectFiles, handle: DirHandle | undefined): Promise<LoadedProject> {
+  if (!handle) return loaded;
+  const twice = duplicateNames(loaded.report);
+  if (twice.length > 0) {
+    const issue = { where: 'layout editing', reason: `off, because visuals share a name: ${twice.join(', ')}` };
+    return { ...loaded, issues: [...loaded.issues, issue] };
+  }
+  const reportDir = loaded.project.reportDir;
+  const original = await snapshotPages(files, reportDir);
+  const report = loaded.report;
+  return { ...loaded, folder: { report, opened: report, original, disk: new Map(original), reportDir, handle } };
+}
+
 const isReportFile = (f: File) => f.name.toLowerCase().endsWith('.odx');
 
 /**
@@ -64,6 +83,8 @@ const isReportFile = (f: File) => f.name.toLowerCase().endsWith('.odx');
  */
 export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
+  /** The chosen folder, where the browser lets us write into it. */
+  const folderHandle = useRef<DirHandle>();
   const [projects, setProjects] = useState<PbipProject[]>([]);
   const [skipped, setSkipped] = useState<SkippedProject[]>([]);
   const [status, setStatus] = useState('');
@@ -168,7 +189,8 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const choose = async () => {
     reset();
     try {
-      const { files: f } = await openFolderWithPicker();
+      const { files: f, handle } = await openFolderWithPicker();
+      folderHandle.current = handle as unknown as DirHandle | undefined;
       const found = await findPbipProjectsDetailed(f);
       setFiles(f);
       setProjects(found.projects);
@@ -214,7 +236,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
           return true;
         },
       });
-      onLoaded(loaded);
+      onLoaded(await withFolder(loaded, files, folderHandle.current));
     } catch (e) {
       if (!isAbort(e)) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -248,7 +270,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
                 <Tile icon={<FileText size={28} />} tone="data" title="CSV file" note=".csv" disabled={busy} onClick={() => csvPicker.current?.click()} />
                 <Tile icon={<FileArchive size={28} />} tone="file" title="Open a saved report" note=".odx, editable" disabled={busy} onClick={() => reportPicker.current?.click()} />
                 <Tile icon={<FileInput size={28} />} tone="report" title="Open a .pbix file" note="Layout only" disabled={busy} onClick={choosePbix} />
-                <Tile icon={<FolderOpen size={28} />} tone="report" title="Open a project folder" note=".pbip, view only" disabled={busy} onClick={choose} />
+                <Tile icon={<FolderOpen size={28} />} tone="report" title="Open a project folder" note=".pbip, move visuals" disabled={busy} onClick={choose} />
               </div>
               <button
                 ref={dropZone} type="button" className={dragging ? 'odx-drop odx-drop--active' : 'odx-drop'}
@@ -281,7 +303,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
                 <OpenOption
                   icon={<FolderOpen size={18} />}
                   title="Open a project folder"
-                  description="A folder with a .pbip project and its data. View only."
+                  description="A folder with a .pbip project and its data. Move, resize or delete visuals and save them back."
                   disabled={busy}
                   onClick={choose}
                 />

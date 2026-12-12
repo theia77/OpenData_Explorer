@@ -1,3 +1,5 @@
+import type { Snapshot } from '../project/pbipSave';
+import type { DirHandle } from './pbipWrite';
 import type { Engine } from '../engine/engine';
 import { registerEngineFile } from '../engine/sandbox';
 import type { ProjectFiles } from '../project/files';
@@ -35,6 +37,19 @@ export interface LoadedProject {
   dataset?: Dataset;
   /** Set when opened from a saved report: the choices it was saved with. */
   saved?: SavedView;
+  /** Set for a .pbip project whose layout can be edited and written back into its folder. */
+  folder?: ProjectFolder;
+}
+
+export interface ProjectFolder {
+  /** The report as edited; `opened` is as first read. */
+  report: Report;
+  opened: Report;
+  /** The page files as first read, and what the disk holds since the last save. */
+  original: Snapshot;
+  disk: Snapshot;
+  reportDir: string;
+  handle: DirHandle;
 }
 
 export interface LoadOptions {
