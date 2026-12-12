@@ -754,6 +754,13 @@ body {
 }
 .odx-swatch:hover { transform: scale(1.08); }
 .odx-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--odx-accent); }
+.odx-fmt__colour { display: flex; align-items: center; justify-content: space-between; gap: var(--odx-s-2); }
+.odx-fmt__colour label { display: flex; align-items: center; gap: var(--odx-s-2); min-width: 0; font-size: var(--odx-fs-md); cursor: pointer; }
+.odx-fmt__colour span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odx-fmt__colour input, .odx-colourgrid input { flex: none; width: 28px; height: 24px; padding: 0; border: 1px solid var(--odx-border-strong); border-radius: 4px; background: none; cursor: pointer; }
+.odx-colourgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--odx-s-2) var(--odx-s-4); }
+.odx-themechip { display: inline-flex; width: 40px; height: 14px; overflow: hidden; border: 1px solid var(--odx-border-strong); border-radius: 3px; }
+.odx-themechip i { flex: 1; }
 
 /* Data pane */
 .odx-datapane { display: flex; flex-direction: column; min-height: 100%; }
