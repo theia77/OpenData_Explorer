@@ -14,6 +14,7 @@ import { pickSaveTarget } from '../app/saveFile';
 import type { Measure } from '../model/types';
 import type { FieldRef, Report, Visual } from '../report/types';
 import { suggestPage } from '../builder/suggest';
+import { TEMPLATES, type TemplateId } from '../builder/templates';
 import { columnStats } from '../data/stats';
 import { writeChanges } from '../app/pbipWrite';
 import { diskChanges, isGrouped, moveLayout } from '../project/pbipSave';
@@ -21,6 +22,7 @@ import { EmptyCanvas, showsGhost, Toast, VisualGhost } from './builder/canvasPar
 import { DataPane, type FilterTarget } from './builder/DataPane';
 import type { FieldDrag } from './builder/fieldDrag';
 import { VISUAL_ICONS } from './builder/icons';
+import { TemplateDialog } from './builder/TemplateDialog';
 import { MeasureDialog } from './builder/MeasureDialog';
 import { useReportEditor } from './builder/useReportEditor';
 import { VisualizationsPane } from './builder/VisualizationsPane';
@@ -401,6 +403,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       say('error', `Couldn't suggest charts: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
+  const [templateId, setTemplateId] = useState<TemplateId>();
   const builderVisual = visual && isBuilderType(visual.type) ? visual : undefined;
   const pickType = (type: BuilderVisualType) => {
     if (builderVisual) edit((r) => changeType(r, builderVisual.name, type));
@@ -816,7 +819,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
                     />
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}
-                {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} onSuggest={() => void suggestCharts()} onAddData={model.tables.length === 0 ? () => addPicker.current?.click() : undefined} />}
+                {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} onSuggest={() => void suggestCharts()} onTemplate={setTemplateId} onAddData={model.tables.length === 0 ? () => addPicker.current?.click() : undefined} />}
                 {toast && <Toast tone={toast.tone} message={toast.message} onDismiss={dismissNotice} />}
               </div>
               {pages.length > 0 && <PageTabs pages={pages} current={pageIndex} onSelect={selectPage} editing={pageEditing} />}
@@ -877,6 +880,13 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
           <MergeDialog open={queryDialog === 'merge'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
           <AppendDialog open={queryDialog === 'append'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
         </>
+      )}
+      {ds && (
+        <TemplateDialog
+          template={TEMPLATES.find((t) => t.id === templateId)} model={model} engine={ds.engine}
+          onCreate={(build) => { if (page) edit((r) => build(r, page.name)); }}
+          onAddData={() => addPicker.current?.click()} onClose={() => setTemplateId(undefined)}
+        />
       )}
       {ds && (
         <MeasureDialog
