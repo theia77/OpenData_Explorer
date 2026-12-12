@@ -5,7 +5,7 @@ import type { Model } from '../../src/model/types';
 import { VISUAL_ROLES } from '../../src/query/visualQuery';
 import {
   addField, addFilter, addPage, addVisual, aggregationsFor, BuilderError, BUILT_THEME, changeType, colorOf, dataLabelsOn,
-  deletePage, duplicateVisual, findVisual, moveResize, newBuiltReport, removeField, removeFieldRefs, removeFilter, removeVisual,
+  deletePage, duplicateVisual, findVisual, moveOrder, moveResize, setHidden, newBuiltReport, removeField, removeFieldRefs, removeFilter, removeVisual,
   renameColumns, renameMeasureRefs, renamePage, ROLE_SPEC, setAggregation, setColor, setDataLabels, setRoleFields,
   setSort, setTextboxText, setTitle, suggestRole, textboxText, titleState, VISUAL_TYPES, visualTypeForField,
 } from '../../src/builder/report';
@@ -29,6 +29,7 @@ const column = (name: string): FieldRef => ({ kind: 'column', table: T, name });
 const measure = (name: string): FieldRef => ({ kind: 'measure', table: T, name });
 const sum = (name: string): FieldRef => ({ kind: 'aggregation', table: T, name, fn: 'sum' });
 
+const emptyPageReport = () => newBuiltReport();
 const only = (r: Report, name: string): Visual => findVisual(r, name)!.visual;
 const fieldsOf = (r: Report, name: string, role: string) => (only(r, name).roles[role] ?? []).map((p) => p.field);
 /** A report with one visual of the given type on Page 1. */
@@ -486,5 +487,32 @@ describe('default aggregation of a number column', () => {
   test('anIdIsCountedInAValueWellAndListedInATable', () => {
     expect(added('card', 'Values', 'order_id')).toEqual({ kind: 'aggregation', table: T, name: 'order_id', fn: 'distinctcount' });
     expect(added('tableEx', 'Values', 'order_id')).toEqual(column('order_id'));
+  });
+});
+
+describe('selection pane operations', () => {
+  const three = () => {
+    let r = emptyPageReport();
+    for (let i = 0; i < 3; i++) r = addVisual(r, r.pages[0].name, 'textbox').report;
+    return r;
+  };
+  const order = (r: Report) => [...r.pages[0].visuals].sort((a, b) => a.z - b.z).map((v) => v.name);
+
+  test('hidingWritesTheReportsOwnFlag', () => {
+    const r = three();
+    const name = r.pages[0].visuals[0].name;
+    const hidden = setHidden(r, name, true);
+    expect((findVisual(hidden, name)!.visual.raw as { isHidden?: boolean }).isHidden).toBe(true);
+    expect((findVisual(setHidden(hidden, name, false), name)!.visual.raw as { isHidden?: boolean }).isHidden).toBeUndefined();
+    expect(setHidden(r, name, false)).toBe(r);
+  });
+
+  test('moveOrderSwapsWithTheNeighbourAndStopsAtTheEnds', () => {
+    const r = three();
+    const [a, b, c] = order(r);
+    expect(order(moveOrder(r, a, 'forward'))).toEqual([b, a, c]);
+    expect(order(moveOrder(r, c, 'backward'))).toEqual([a, c, b]);
+    expect(moveOrder(r, c, 'forward')).toBe(r);
+    expect(moveOrder(r, a, 'backward')).toBe(r);
   });
 });

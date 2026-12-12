@@ -322,6 +322,19 @@ body {
 .odx-sidepane__strip:focus-visible { outline-offset: -2px; }
 .odx-sidepane__vtitle { writing-mode: vertical-rl; letter-spacing: .02em; }
 
+/* Selection pane */
+.odx-sidepane--selection.odx-sidepane--open { width: 240px; }
+.odx-selection { list-style: none; margin: 0; padding: var(--odx-s-1); }
+.odx-selection__row { display: flex; align-items: center; gap: 2px; border-radius: var(--odx-r-sm); }
+.odx-selection__row:hover { background: var(--odx-surface-2); }
+.odx-selection__row--current { background: var(--odx-accent-soft); }
+.odx-selection__name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+  padding: 6px var(--odx-s-2); border: 0; background: transparent; color: var(--odx-text); font: inherit; font-size: var(--odx-fs-sm);
+}
+.odx-selection__row--hidden .odx-selection__name { color: var(--odx-text-3); }
+.odx-selection__row .odx-iconbtn { flex: none; width: 24px; height: 24px; }
+
 /* Filters pane frame (its contents are styled separately) */
 .filter-pane { padding: var(--odx-s-2) var(--odx-s-3); font-size: var(--odx-fs-xs); }
 

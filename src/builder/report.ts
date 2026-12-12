@@ -460,6 +460,28 @@ export function duplicateVisual(r: Report, visual: string): { report: Report; vi
   return { report: { ...r, pages: r.pages.map((p) => (p === hit.page ? { ...p, visuals: [...p.visuals, copy] } : p)) }, visual: name };
 }
 
+/** Hides or shows a visual (the report's own `isHidden`). */
+export function setHidden(r: Report, visual: string, hidden: boolean): Report {
+  const v = (findVisual(r, visual) ?? fail(`There is no visual ${visual}`)).visual;
+  if (((v.raw as { isHidden?: boolean }).isHidden === true) === hidden) return r;
+  return mapVisual(r, visual, (x) => {
+    const { isHidden: _, ...raw } = x.raw as Record<string, unknown>;
+    return { ...x, raw: hidden ? { ...raw, isHidden: true } : raw };
+  });
+}
+
+/** Swaps the visual with the one in front of it or behind it; the same report when there is none. */
+export function moveOrder(r: Report, visual: string, to: 'forward' | 'backward'): Report {
+  const hit = findVisual(r, visual) ?? fail(`There is no visual ${visual}`);
+  const order = [...hit.page.visuals].sort((a, b) => a.z - b.z);
+  const i = order.indexOf(hit.visual);
+  const j = to === 'forward' ? i + 1 : i - 1;
+  if (j < 0 || j >= order.length) return r;
+  [order[i], order[j]] = [order[j], order[i]];
+  const z = new Map(order.map((v, k) => [v.name, k + 1] as const));
+  return { ...r, pages: r.pages.map((p) => (p === hit.page ? { ...p, visuals: p.visuals.map((v) => ({ ...v, z: z.get(v.name)! })) } : p)) };
+}
+
 /** Moves and/or resizes a visual, kept inside its page. */
 export function moveResize(r: Report, visual: string, rect: Partial<Rect>): Report {
   return mapVisual(r, visual, (v, page) => ({ ...v, ...clampRect(page, { x: v.x, y: v.y, width: v.width, height: v.height, ...rect }) }));
