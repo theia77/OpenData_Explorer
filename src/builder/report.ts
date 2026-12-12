@@ -4,9 +4,11 @@ import { findColumn, findMeasure } from '../model/load';
 import type { DataType, Model } from '../model/types';
 import { objectProp } from '../report/load';
 import type { AggFn, FieldRef, FilterDef, Page, Projection, Report, Theme, Visual } from '../report/types';
+import { friendlyName } from './names';
 import { lit, propsOf, solid, withProp } from './pbir';
 import { FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, ROLE_SPEC, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from './roles';
 
+export * from './names';
 export * from './roles';
 
 /**
@@ -33,7 +35,7 @@ const deepFreeze = <T>(o: T): T => {
 /** The theme of built reports. */
 export const BUILT_THEME: Theme = deepFreeze({
   dataColors: ['#117865', '#374649', '#E8A800', '#D64550', '#7FBFB0', '#E66C37', '#8C6D46', '#8A8886'],
-  background: '#F3F2F1',
+  background: '#FFFFFF',
   foreground: '#252423',
   textClasses: {
     label: { fontSize: 10, color: '#252423' },
@@ -93,8 +95,14 @@ export function sameFieldRef(a: FieldRef, b: FieldRef): boolean {
     && (a.kind !== 'aggregation' || (b.kind === 'aggregation' && a.fn === b.fn));
 }
 
-const autoDisplayName = (f: FieldRef): string | undefined =>
-  (f.kind === 'aggregation' ? `${AGG_LABELS[f.fn]} of ${f.name}` : undefined);
+const autoDisplayName = (f: FieldRef): string | undefined => {
+  if (f.kind === 'measure') return undefined;
+  const name = friendlyName(f.name);
+  if (f.kind !== 'aggregation') return name === f.name ? undefined : name;
+  // "Average of median sale price": the friendly name's capital belongs to the start of a title only.
+  const inner = name === f.name ? name : name.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase());
+  return `${AGG_LABELS[f.fn]} of ${inner}`;
+};
 const queryRefOf = (f: FieldRef) =>
   (f.kind === 'aggregation' ? `${f.fn}(${f.table}.${f.name})` : `${f.table}.${f.name}`);
 
