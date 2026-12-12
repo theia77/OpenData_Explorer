@@ -155,3 +155,20 @@ test('designTabChangesThemeColoursAndPageSize', async () => {
   fireEvent.change(dialog.getByLabelText('Wallpaper'), { target: { value: '#222831' } });
   expect([ds.report.theme.dataColors[0], outspaceColor(ds.report.theme)]).toEqual(['#123456', '#222831']);
 });
+
+test('ribbonMenusAreNotClippedAndThemesShowTheirColours', async () => {
+  await chart();
+  fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
+  fireEvent.click(screen.getByRole('button', { name: /Report theme/ }));
+  expect(screen.getByRole('menu').style.position).toBe('fixed');
+  expect(screen.getByRole('menuitemradio', { name: /Night/ }).querySelector('.odx-themechip')).toBeTruthy();
+});
+
+test('gridlinesFollowTheTheme', async () => {
+  await chart();
+  expect(drawn().yAxis.splitLine.lineStyle.color).toBe('#E6E6E6');
+  fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
+  fireEvent.click(screen.getByRole('button', { name: /Report theme/ }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Night/ }));
+  await waitFor(() => expect(drawn().yAxis.splitLine.lineStyle.color).toBe('#3A3A3A'));
+});

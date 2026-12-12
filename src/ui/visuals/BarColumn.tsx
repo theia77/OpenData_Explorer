@@ -12,7 +12,7 @@ import { literalKey, sameLiteral } from '../interaction';
 import { withChartDefaults } from './chartDefaults';
 import { seriesColorOf, type SeriesKey } from '../../builder/format';
 import type { FieldRef } from '../../report/types';
-import { boolProp, numProp, strProp, themeColor } from '../theme';
+import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
@@ -199,7 +199,7 @@ export function axisStyle(props: VisualProps) {
   return {
     showValueAxis: boolProp(objs, 'valueAxis', 'show') ?? true,
     gridlines: boolProp(objs, 'valueAxis', 'gridlineShow') ?? true,
-    gridColor: strProp(objs, 'valueAxis', 'gridlineColor') ?? '#E6E6E6',
+    gridColor: strProp(objs, 'valueAxis', 'gridlineColor') ?? ruleColour(props.project.report.theme),
     valueLabel: { color: strProp(objs, 'valueAxis', 'labelColor') ?? label.color, fontSize: px(numProp(objs, 'valueAxis', 'fontSize') ?? label.fontSize) },
     categoryLabel: { color: strProp(objs, 'categoryAxis', 'labelColor') ?? label.color, fontSize: px(numProp(objs, 'categoryAxis', 'fontSize') ?? label.fontSize) },
     showDataLabels: boolProp(objs, 'labels', 'show') ?? false,

@@ -121,9 +121,8 @@ export function Menu({ trigger, items, align = 'start', fixed = false }: MenuPro
               onClick={() => select(item)}
               onKeyDown={(e) => onKeyDown(e, i)}
             >
-              {item.checked !== undefined
-                ? <Check size={16} aria-hidden="true" className="odx-menu__check" style={{ visibility: item.checked ? 'visible' : 'hidden' }} />
-                : item.icon}
+              {item.checked !== undefined && <Check size={16} aria-hidden="true" className="odx-menu__check" style={{ visibility: item.checked ? 'visible' : 'hidden' }} />}
+              {item.icon}
               {item.label}
             </button>
           ))}
