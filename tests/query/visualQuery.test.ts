@@ -302,6 +302,11 @@ describe('buildVisualQuery semantics', () => {
     expect(reason(buildOne(bar([], { sort: [{ field: measureRef('N'), dir: 'asc' }] })))).toBe('sort by N, which is not in the visual');
   });
 
+  test('median is the middle value', async () => {
+    const q = mkVisual('c', 'card', { Values: [proj({ kind: 'aggregation', table: T, name: 'v', fn: 'median' }, 'q')] });
+    expect((await rows(buildOne(q))).rows).toEqual([{ q: 3.5 }]); // v is 1,2,3,4,5,5
+  });
+
   test('implicitMeasures', async () => {
     const card = (field: FieldRef) => mkVisual('c', 'card', { Values: [proj(field, 'q')] });
     expect((await rows(buildOne(card({ kind: 'aggregation', table: T, name: 'v', fn: 'max' })))).rows).toEqual([{ q: 5 }]);

@@ -163,9 +163,9 @@ test('datasetModelShape', async () => {
   expect(t.measures).toEqual([]);
   expect(t.partitions).toEqual([{ kind: 'other', raw: 'imported' }]);
   expect(t.columns.map((c) => [c.table, c.name, c.sourceColumn, c.dataType, c.summarizeBy, c.isHidden])).toEqual([
-    ['shop', 'id', 'id', 'int64', 'sum', false],
+    ['shop', 'id', 'id', 'int64', 'none', false],
     ['shop', 'name', 'name', 'string', 'none', false],
-    ['shop', 'price', 'price', 'double', 'sum', false],
+    ['shop', 'price', 'price', 'double', 'average', false],
   ]);
 });
 

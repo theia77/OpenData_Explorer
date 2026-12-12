@@ -1,37 +1,38 @@
 /*
  * Design tokens for the app chrome. Every colour the chrome uses lives here (app.css uses tokens only).
- * Quiet professional: a neutral canvas, white structural surfaces (header, ribbon, rail, panes), one indigo accent.
+ * Quiet professional: a neutral canvas, white structural surfaces (header, ribbon, rail, panes), Power BI-like greys, a teal accent and a yellow highlight.
  * Report canvases do not use these: they keep the report's own theme.
  */
 :root {
   color-scheme: light;
 
   /* Surfaces: canvas (60%), structure (30%), fills for hover and pressed states */
-  --odx-bg: #F3F4F6;
+  --odx-bg: #F3F2F1;
   --odx-surface: #FFFFFF;
-  --odx-surface-2: #F6F7F9;
-  --odx-surface-3: #EDEFF2;
-  --odx-border: #E3E5E9;
-  --odx-border-strong: #CDD1D7;
+  --odx-surface-2: #FAF9F8;
+  --odx-surface-3: #EDEBE9;
+  --odx-border: #E1DFDD;
+  --odx-border-strong: #C8C6C4;
 
   /* Text */
-  --odx-text: #1F2328;
-  --odx-text-2: #59616D;
-  --odx-text-3: #7C8490;
+  --odx-text: #252423;
+  --odx-text-2: #605E5C;
+  --odx-text-3: #6F6D6B;
 
-  /* Accent (10%): indigo */
-  --odx-accent: #4F46E5;
-  --odx-accent-hover: #4338CA;
-  --odx-accent-active: #3730A3;
-  --odx-accent-soft: #EEF0FF;
-  --odx-accent-soft-2: #E0E3FF;
-  --odx-accent-border: #C7CBFB;
+  /* Accent (10%): teal */
+  --odx-accent: #117865;
+  --odx-accent-hover: #0E6354;
+  --odx-accent-active: #0A4C41;
+  --odx-accent-soft: #E6F2EF;
+  --odx-accent-soft-2: #CFE6E0;
+  --odx-accent-border: #9FCBC0;
   --odx-on-accent: #FFFFFF;
 
-  /* Brand mark: a chart glyph on an indigo gradient square */
-  --odx-brand-from: #6D66F6;
-  --odx-brand-to: #4338CA;
-  --odx-on-brand: #FFFFFF;
+  /* Brand mark: a chart glyph on a yellow square */
+  --odx-brand-from: #F2C811;
+  --odx-brand-to: #F2C811;
+  --odx-on-brand: #252423;
+  --odx-highlight: #F2C811;
 
   /* Status */
   --odx-danger: #C42B1C;
@@ -48,8 +49,7 @@
 
   --odx-focus: var(--odx-accent);
   --odx-backdrop: rgba(17, 20, 28, .44);
-  --odx-overlay: rgba(243, 244, 246, .92);
-  --odx-hero-glow: rgba(79, 70, 229, .08);
+  --odx-overlay: rgba(243, 242, 241, .92);
 
   /* Shape */
   --odx-r-sm: 4px;
@@ -71,11 +71,11 @@
   /* Elevation: borders first; shadows stay light */
   --odx-shadow-1: 0 1px 2px rgba(16, 24, 40, .05);
   --odx-shadow-2: 0 6px 20px rgba(16, 24, 40, .08), 0 1px 3px rgba(16, 24, 40, .05);
-  --odx-shadow-accent: 0 1px 2px rgba(67, 56, 202, .25);
+  --odx-shadow-accent: none;
 
   /* Type: system fonts only (no web fonts). Compact desktop-tool density. */
-  --odx-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
-  --odx-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --odx-font: "Segoe UI", "Segoe UI Web", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --odx-font-display: "Segoe UI Semibold", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --odx-fs-2xs: 11px;
   --odx-fs-xs: 12px;
   --odx-fs-sm: 12px;
@@ -95,39 +95,39 @@
    * Editing chrome drawn on a report canvas. The canvas keeps the report's own (light) theme in both app themes, so
    * these do not change in dark mode.
    */
-  --odx-canvas-select: #4F46E5;
-  --odx-canvas-select-soft: rgba(79, 70, 229, .08);
-  --odx-canvas-hover: #A5A9F6;
+  --odx-canvas-select: #117865;
+  --odx-canvas-select-soft: rgba(17, 120, 101, .08);
+  --odx-canvas-hover: #7FBFB0;
   --odx-canvas-handle: #FFFFFF;
-  --odx-canvas-ghost: #B4BAC4;
-  --odx-canvas-ghost-text: #5F6773;
-  --odx-canvas-ghost-bg: #FAFBFC;
-  --odx-canvas-text: #1F2328;
-  --odx-canvas-line: #E1E4E8;
+  --odx-canvas-ghost: #BEBBB8;
+  --odx-canvas-ghost-text: #605E5C;
+  --odx-canvas-ghost-bg: #FAF9F8;
+  --odx-canvas-text: #252423;
+  --odx-canvas-line: #E1DFDD;
   --odx-canvas-lift: 0 12px 28px rgba(16, 24, 40, .08);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --odx-bg: #0F1115;
-  --odx-surface: #181B21;
-  --odx-surface-2: #20242B;
-  --odx-surface-3: #282D35;
-  --odx-border: #2A2F37;
-  --odx-border-strong: #3A404A;
-  --odx-text: #E8EAEE;
-  --odx-text-2: #A2A9B4;
-  --odx-text-3: #7F8793;
-  --odx-accent: #8B85FF;
-  --odx-accent-hover: #A19CFF;
-  --odx-accent-active: #B6B2FF;
-  --odx-accent-soft: #23223F;
-  --odx-accent-soft-2: #2D2B55;
-  --odx-accent-border: #48448A;
-  --odx-on-accent: #11102A;
-  --odx-brand-from: #8B85FF;
-  --odx-brand-to: #5B52E8;
-  --odx-on-brand: #FFFFFF;
+  --odx-bg: #1B1A19;
+  --odx-surface: #252423;
+  --odx-surface-2: #2D2C2B;
+  --odx-surface-3: #3B3A39;
+  --odx-border: #3B3A39;
+  --odx-border-strong: #55534F;
+  --odx-text: #F3F2F1;
+  --odx-text-2: #C8C6C4;
+  --odx-text-3: #9E9C9A;
+  --odx-accent: #4FBFA8;
+  --odx-accent-hover: #6FD0BC;
+  --odx-accent-active: #8FDECD;
+  --odx-accent-soft: #17332D;
+  --odx-accent-soft-2: #1F443C;
+  --odx-accent-border: #2F6B5E;
+  --odx-on-accent: #08211C;
+  --odx-brand-from: #F2C811;
+  --odx-brand-to: #F2C811;
+  --odx-on-brand: #252423;
   --odx-danger: #FF8A7E;
   --odx-danger-hover: #FFA79E;
   --odx-danger-bg: #3A1714;
@@ -138,8 +138,7 @@
   --odx-success: #5BC27A;
   --odx-success-bg: #132A1B;
   --odx-backdrop: rgba(0, 0, 0, .6);
-  --odx-overlay: rgba(15, 17, 21, .92);
-  --odx-hero-glow: rgba(139, 133, 255, .10);
+  --odx-overlay: rgba(27, 26, 25, .92);
   --odx-shadow-1: 0 1px 2px rgba(0, 0, 0, .08);
   --odx-shadow-2: 0 6px 20px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .08);
   --odx-shadow-accent: none;
@@ -148,25 +147,25 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --odx-bg: #0F1115;
-    --odx-surface: #181B21;
-    --odx-surface-2: #20242B;
-    --odx-surface-3: #282D35;
-    --odx-border: #2A2F37;
-    --odx-border-strong: #3A404A;
-    --odx-text: #E8EAEE;
-    --odx-text-2: #A2A9B4;
-    --odx-text-3: #7F8793;
-    --odx-accent: #8B85FF;
-    --odx-accent-hover: #A19CFF;
-    --odx-accent-active: #B6B2FF;
-    --odx-accent-soft: #23223F;
-    --odx-accent-soft-2: #2D2B55;
-    --odx-accent-border: #48448A;
-    --odx-on-accent: #11102A;
-    --odx-brand-from: #8B85FF;
-    --odx-brand-to: #5B52E8;
-    --odx-on-brand: #FFFFFF;
+    --odx-bg: #1B1A19;
+    --odx-surface: #252423;
+    --odx-surface-2: #2D2C2B;
+    --odx-surface-3: #3B3A39;
+    --odx-border: #3B3A39;
+    --odx-border-strong: #55534F;
+    --odx-text: #F3F2F1;
+    --odx-text-2: #C8C6C4;
+    --odx-text-3: #9E9C9A;
+    --odx-accent: #4FBFA8;
+    --odx-accent-hover: #6FD0BC;
+    --odx-accent-active: #8FDECD;
+    --odx-accent-soft: #17332D;
+    --odx-accent-soft-2: #1F443C;
+    --odx-accent-border: #2F6B5E;
+    --odx-on-accent: #08211C;
+    --odx-brand-from: #F2C811;
+    --odx-brand-to: #F2C811;
+    --odx-on-brand: #252423;
     --odx-danger: #FF8A7E;
     --odx-danger-hover: #FFA79E;
     --odx-danger-bg: #3A1714;
@@ -177,8 +176,7 @@
     --odx-success: #5BC27A;
     --odx-success-bg: #132A1B;
     --odx-backdrop: rgba(0, 0, 0, .6);
-    --odx-overlay: rgba(15, 17, 21, .92);
-    --odx-hero-glow: rgba(139, 133, 255, .10);
+    --odx-overlay: rgba(27, 26, 25, .92);
     --odx-shadow-1: 0 1px 2px rgba(0, 0, 0, .08);
     --odx-shadow-2: 0 6px 20px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .08);
     --odx-shadow-accent: none;

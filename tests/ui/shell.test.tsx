@@ -280,9 +280,9 @@ test('appChromeUsesTokensOnly', () => {
   expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   expect(css).not.toMatch(/\b(?:rgba?|hsla?)\(/);
   const tokens = readFileSync('src/ui/styles/tokens.css', 'utf8');
-  // One accent: indigo, in light and dark.
-  expect(tokens).toMatch(/--odx-accent:\s*#4F46E5/i);
-  expect(tokens).toMatch(/--odx-accent:\s*#8B85FF/i);
+  // One accent: teal, in light and dark.
+  expect(tokens).toMatch(/--odx-accent:\s*#117865/i);
+  expect(tokens).toMatch(/--odx-accent:\s*#4FBFA8/i);
 });
 
 test('pageTabsScrollSidewaysOnWheelWhenOverflowing', () => {

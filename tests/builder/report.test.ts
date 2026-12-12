@@ -44,9 +44,9 @@ describe('newBuiltReport', () => {
     expect(r.pages[0]).toMatchObject({ name: 'page1', displayName: 'Page 1', width: 1280, height: 720, visuals: [], filters: [] });
     expect(r.filters).toEqual([]);
     expect(r.theme).toBe(BUILT_THEME);
-    expect(BUILT_THEME.dataColors).toEqual(['#2A78D6', '#EB6834', '#1BAF7A', '#EDA100', '#E87BA4', '#008300', '#6250D6', '#E34948']);
-    expect(BUILT_THEME.foreground).toBe('#1F2328');
-    expect(BUILT_THEME.background).toBe('#F3F4F6');
+    expect(BUILT_THEME.dataColors).toEqual(['#117865', '#374649', '#E8A800', '#D64550', '#7FBFB0', '#E66C37', '#8C6D46', '#8A8886']);
+    expect(BUILT_THEME.foreground).toBe('#252423');
+    expect(BUILT_THEME.background).toBe('#FFFFFF');
   });
 });
 
@@ -244,7 +244,7 @@ describe('fields', () => {
   });
 
   test('aggregations', () => {
-    expect(aggregationsFor('double')).toEqual(['sum', 'avg', 'min', 'max', 'count', 'distinctcount']);
+    expect(aggregationsFor('double')).toEqual(['sum', 'avg', 'median', 'min', 'max', 'count', 'distinctcount']);
     expect(aggregationsFor('string')).toEqual(['count', 'distinctcount']);
     expect(aggregationsFor('dateTime')).toEqual(['min', 'max', 'count', 'distinctcount']);
     const { r, v } = withVisual('card');
@@ -349,7 +349,7 @@ describe('format', () => {
     const vc = only(r, v).vcObjects;
     expect(objectProp(vc, 'background', 'color')).toBe('#FFFFFF');
     expect(objectProp(vc, 'border', 'show')).toBe(true);
-    expect(objectProp(vc, 'border', 'color')).toBe('#E1E4E8');
+    expect(objectProp(vc, 'border', 'color')).toBe('#E1DFDD');
     expect(objectProp(vc, 'border', 'radius')).toBe(8);
     expect(objectProp(vc, 'title', 'bold')).toBe(true);
     expect(objectProp(vc, 'title', 'show')).toBe(true);
@@ -466,5 +466,25 @@ describe('filters', () => {
     const a = addFilter(r, { page: 'page1' }, column('region'), model);
     expect(() => addFilter(a.report, { page: 'page1' }, column('region'), model)).toThrow('already filters on region');
     expect(() => removeFilter(r, 'f9')).toThrow(BuilderError);
+  });
+});
+
+describe('default aggregation of a number column', () => {
+  const m: Model = {
+    ...model,
+    tables: [{ ...model.tables[0], columns: [...model.tables[0].columns, col('unit_price', 'double'), col('order_id', 'int64')] }],
+  };
+  const added = (type: Parameters<typeof addVisual>[2], role: string, name: string) => {
+    const { r, v } = withVisual(type);
+    return fieldsOf(addField(r, v, role, column(name), m), v, role)[0];
+  };
+  test('aPriceIsAveragedAndAQuantityIsSummed', () => {
+    expect(added('card', 'Values', 'unit_price')).toEqual({ kind: 'aggregation', table: T, name: 'unit_price', fn: 'avg' });
+    expect(added('card', 'Values', 'qty')).toEqual({ kind: 'aggregation', table: T, name: 'qty', fn: 'sum' });
+    expect(added('tableEx', 'Values', 'unit_price')).toEqual({ kind: 'aggregation', table: T, name: 'unit_price', fn: 'avg' });
+  });
+  test('anIdIsCountedInAValueWellAndListedInATable', () => {
+    expect(added('card', 'Values', 'order_id')).toEqual({ kind: 'aggregation', table: T, name: 'order_id', fn: 'distinctcount' });
+    expect(added('tableEx', 'Values', 'order_id')).toEqual(column('order_id'));
   });
 });
