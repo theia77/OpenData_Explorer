@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenData Explorer: dashboards from your spreadsheet, in your browser</title>
+<meta name="description" content="Turn a CSV or Excel file into a sales, HR or inventory dashboard. Runs in your browser; your files are not uploaded.">
+<style>
+  :root { --ink: #252423; --ink-2: #605E5C; --paper: #F3F2F1; --card: #FFFFFF; --line: #E1DFDD; --night: #1B1A19; --night-2: #C8C6C4; --yellow: #F2C811; --teal: #117865; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 16px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: var(--ink); background: var(--paper); }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: inherit; }
+  a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+  .wrap { width: min(1080px, 100% - 48px); margin: 0 auto; }
+  .nav { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; color: #fff; }
+  .nav strong { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  .mark { width: 24px; height: 24px; border-radius: 5px; background: var(--yellow); }
+  .nav a { min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; }
+  .button { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 4px; font-weight: 600; text-decoration: none; background: var(--yellow); color: var(--ink); }
+  .button:hover { background: #E0B80A; }
+
+  /* The stage: a tall section whose contents stay put while scrolling turns and zooms the screen. --p runs 0 to 1. */
+  .stage { --p: 0; height: 320vh; background: var(--night); color: #fff; }
+  .stage__view { position: sticky; top: 0; height: 100vh; min-height: 560px; overflow: hidden; perspective: 1400px; }
+  .hero { position: absolute; inset: 12vh 24px auto; text-align: center; opacity: calc(1 - var(--p) * 4); transform: translateY(calc(var(--p) * -120px)); }
+  .hero h1 { margin: 0 auto 12px; max-width: 18ch; font-size: clamp(32px, 5.2vw, 60px); line-height: 1.08; font-weight: 700; }
+  .hero p { margin: 0 auto 20px; max-width: 52ch; color: var(--night-2); }
+  .screen { position: absolute; left: 50%; top: 52vh; width: min(960px, 92vw); transform-origin: 50% 0;
+    transform: translate(-50%, calc(var(--p) * -36vh)) rotateX(calc((1 - min(var(--p) * 2, 1)) * 34deg)) scale(calc(0.86 + var(--p) * 0.34)); }
+  .screen__lid { padding: 10px; border-radius: 12px; background: #3B3A39; border: 1px solid #605E5C; }
+  .screen__lid img { width: 100%; border-radius: 4px; }
+  .screen__base { height: 14px; margin: 0 -4%; border-radius: 0 0 14px 14px; background: #484644; }
+  .note { position: absolute; left: 50%; bottom: 4vh; width: min(520px, 100% - 32px); transform: translate(-50%, 16px); opacity: 0; padding: 14px 18px; border-radius: 6px; background: var(--card); color: var(--ink); transition: opacity .25s, transform .25s; }
+  .note strong { display: block; }
+  .note span { color: var(--ink-2); font-size: 14px; }
+  .note.on { opacity: 1; transform: translate(-50%, 0); }
+
+  section.plain { padding: 96px 0; }
+  h2 { margin: 0 0 12px; font-size: clamp(26px, 3.4vw, 40px); line-height: 1.15; }
+  .lead { margin: 0 0 40px; max-width: 60ch; color: var(--ink-2); }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--teal); border-radius: 6px; padding: 24px; }
+  .card h3 { margin: 0 0 8px; font-size: 19px; }
+  .card p { margin: 0 0 12px; color: var(--ink-2); }
+  .card ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .split { display: grid; grid-template-columns: 1fr 260px; gap: 64px; align-items: center; }
+  .phone { padding: 8px; border-radius: 28px; background: var(--night); }
+  .phone img { border-radius: 20px; }
+  .end { background: var(--night); color: #fff; text-align: center; }
+  .end .lead { color: var(--night-2); margin-inline: auto; }
+  footer { padding: 24px; text-align: center; font-size: 13px; color: var(--ink-2); }
+
+  @media (max-width: 760px) { .three, .split { grid-template-columns: 1fr; } .phone { max-width: 260px; margin: 0 auto; } .screen { top: 60vh; } }
+  /* Without motion (or without script) everything is simply laid out down the page. */
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  .still .stage { height: auto; }
+  .still .stage__view { position: static; height: auto; overflow: visible; padding: 96px 24px 56px; }
+  .still .hero { position: static; opacity: 1; transform: none; margin-bottom: 40px; }
+  .still .screen { position: static; margin: 0 auto; transform: none; }
+  .still .note { position: static; transform: none; opacity: 1; margin: 16px auto 0; }
+</style>
+</head>
+<body class="still">
+<header class="nav">
+  <strong><span class="mark" aria-hidden="true"></span>OpenData Explorer</strong>
+  <a href="./">Open the app</a>
+</header>
+<main>
+  <div class="stage">
+    <div class="stage__view">
+      <div class="hero">
+        <h1>Your spreadsheet, as a dashboard</h1>
+        <p>Open a CSV or Excel file and build charts in your browser. No account, no install, and the file stays on your device.</p>
+        <a class="button" href="./">Open the app</a>
+      </div>
+      <div class="screen">
+        <div class="screen__lid"><img src="./welcome/desktop.jpg" width="1536" height="639" alt="A sales dashboard in the app: totals, revenue by product, revenue over time and by region"></div>
+        <div class="screen__base" aria-hidden="true"></div>
+      </div>
+      <p class="note"><strong>Pick your department</strong><span>Sales, HR and inventory templates ask which column is which, then lay out the page.</span></p>
+      <p class="note"><strong>Then make it yours</strong><span>Drag visuals, change chart types, filter, and undo anything.</span></p>
+      <p class="note"><strong>Take it with you</strong><span>Save the report, or export the page as PNG or the whole report as PDF.</span></p>
+    </div>
+  </div>
+
+  <section class="plain">
+    <div class="wrap">
+      <h2>Start from the question your team asks</h2>
+      <p class="lead">Each template works on your own file. A column it cannot recognise is left for you to choose, never guessed.</p>
+      <div class="three">
+        <article class="card"><h3>Sales</h3><p>What is selling, where and when.</p><ul><li>Revenue and units sold</li><li>Revenue by product and region</li><li>Revenue over time</li></ul></article>
+        <article class="card"><h3>HR</h3><p>Who works where, and what they earn.</p><ul><li>Headcount by department</li><li>Average salary</li><li>Hires over time</li></ul></article>
+        <article class="card"><h3>Inventory</h3><p>What is on the shelves.</p><ul><li>Stock by product and category</li><li>Stock by warehouse</li><li>Reorder levels beside stock</li></ul></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="plain" style="background: var(--card)">
+    <div class="wrap split">
+      <div>
+        <h2>Opens in your phone's browser</h2>
+        <p class="lead">The app opens on a phone with its panes folded away. A wide report page is small there, so building is easier on a laptop.</p>
+        <h2>Already use Power BI?</h2>
+        <p class="lead">Open a .pbip project to rearrange its visuals and save the layout back, or open a .pbix file to look through its pages. Visuals the app cannot draw say so.</p>
+      </div>
+      <div class="phone"><img src="./welcome/phone.png" width="488" height="799" loading="lazy" alt="The same dashboard shown on a phone-sized screen with its side panes folded"></div>
+    </div>
+  </section>
+
+  <section class="plain end">
+    <div class="wrap">
+      <h2>Try it with your own file</h2>
+      <p class="lead">It opens straight into the app.</p>
+      <a class="button" href="./">Open the app</a>
+    </div>
+  </section>
+</main>
+<footer>Screenshots use made-up data. Not affiliated with Microsoft. <a href="https://github.com/theia77/OpenData_Explorer">Source on GitHub</a></footer>
+<script>
+  // Turns scroll position into --p (0 to 1) and shows the notes in turn. Left alone when motion is turned off.
+  (function () {
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var stage = document.querySelector('.stage');
+    var notes = document.querySelectorAll('.note');
+    var waiting = false;
+    function draw() {
+      waiting = false;
+      var box = stage.getBoundingClientRect();
+      var p = Math.max(0, Math.min(1, -box.top / (box.height - window.innerHeight)));
+      stage.style.setProperty('--p', Math.min(1, p / 0.45).toFixed(3));
+      for (var i = 0; i < notes.length; i++) notes[i].classList.toggle('on', p > 0.45 + i * 0.18 && (i === notes.length - 1 || p <= 0.45 + (i + 1) * 0.18));
+    }
+    function later() { if (!waiting) { waiting = true; requestAnimationFrame(draw); } }
+    function apply() {
+      document.body.classList.toggle('still', still.matches);
+      if (still.matches) { window.removeEventListener('scroll', later); window.removeEventListener('resize', later); }
+      else { window.addEventListener('scroll', later, { passive: true }); window.addEventListener('resize', later); draw(); }
+    }
+    still.addEventListener('change', apply);
+    apply();
+  })();
+</script>
+</body>
+</html>

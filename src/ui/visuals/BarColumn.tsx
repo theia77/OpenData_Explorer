@@ -9,6 +9,7 @@ import type { VisualSpec } from '../../query/visualQuery';
 import { pivotLookup, pivotSeries } from '../../query/series';
 import { cellText } from '../data/cell';
 import { literalKey, sameLiteral } from '../interaction';
+import { withChartDefaults } from './chartDefaults';
 import { boolProp, numProp, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
@@ -41,7 +42,7 @@ export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption;
       chart.current = undefined;
     };
   }, []);
-  useEffect(() => { chart.current?.setOption(option, true); }, [option]);
+  useEffect(() => { chart.current?.setOption(withChartDefaults(option as Record<string, unknown>), true); }, [option]);
 
   return <div ref={box} style={{ width: '100%', height: '100%' }} />;
 }
