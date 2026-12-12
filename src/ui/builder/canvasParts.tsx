@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { CircleAlert, CircleCheck, LayoutDashboard, MousePointerClick, X } from 'lucide-react';
 import { isBuilderType, ROLE_SPEC, textboxText, VISUAL_TYPES, type BuilderVisualType } from '../../builder/report';
+import { TEMPLATES, type TemplateId } from '../../builder/templates';
 import type { Visual } from '../../report/types';
 import { IconButton } from '../kit';
 import { VISUAL_ICONS } from './icons';
@@ -56,9 +57,20 @@ export function showsGhost(v: Visual, editing: boolean): boolean {
 }
 
 /** The guidance over an empty page: how to start, and quick-start buttons. */
-export function EmptyCanvas({ onAdd, onSuggest, onAddData }: {
+export function EmptyCanvas({ onAdd, onSuggest, onAddData, onTemplate }: {
   onAdd: (type: BuilderVisualType) => void; onSuggest: () => void; /** Given when the report has no tables yet. */ onAddData?: () => void;
+  onTemplate: (id: TemplateId) => void;
 }) {
+  const templates = (
+    <div className="odx-templates">
+      <p className="odx-templates__label">Or start from a department dashboard</p>
+      <div className="odx-templates__list">
+        {TEMPLATES.map((t) => (
+          <button key={t.id} type="button" className="odx-templates__item" title={t.summary} onClick={() => onTemplate(t.id)}>{t.name}</button>
+        ))}
+      </div>
+    </div>
+  );
   const quick: { type: BuilderVisualType; label: string; hint: string }[] = [
     { type: 'card', label: 'Card', hint: 'One big number' },
     { type: 'clusteredColumnChart', label: 'Column chart', hint: 'Compare categories' },
@@ -72,6 +84,7 @@ export function EmptyCanvas({ onAdd, onSuggest, onAddData }: {
           <h2 className="odx-getstarted__title">Add data to your report</h2>
           <p className="odx-getstarted__text">Choose CSV files or an Excel workbook. Then build visuals from their columns.</p>
           <button type="button" className="odx-getstarted__suggest" onClick={onAddData}>Add data from Excel or CSV</button>
+          {templates}
         </div>
       </section>
     );
@@ -98,6 +111,7 @@ export function EmptyCanvas({ onAdd, onSuggest, onAddData }: {
             );
           })}
         </div>
+        {templates}
         <p className="odx-getstarted__tip"><MousePointerClick size={14} aria-hidden="true" /> Drag to move, pull the handles to resize, Delete removes, Ctrl+Z undoes.</p>
       </div>
     </section>
