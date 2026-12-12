@@ -32,17 +32,17 @@ const deepFreeze = <T>(o: T): T => {
 
 /** The theme of built reports. */
 export const BUILT_THEME: Theme = deepFreeze({
-  dataColors: ['#2A78D6', '#EB6834', '#1BAF7A', '#EDA100', '#E87BA4', '#008300', '#6250D6', '#E34948'],
-  background: '#F3F4F6',
-  foreground: '#1F2328',
+  dataColors: ['#117865', '#374649', '#E8A800', '#D64550', '#7FBFB0', '#E66C37', '#8C6D46', '#8A8886'],
+  background: '#F3F2F1',
+  foreground: '#252423',
   textClasses: {
-    label: { fontSize: 10, color: '#1F2328' },
-    callout: { fontSize: 28, color: '#1F2328' },
+    label: { fontSize: 10, color: '#252423' },
+    callout: { fontSize: 28, color: '#252423' },
   },
   raw: { name: 'OpenData Explorer' },
 });
 
-const CARD_BORDER = '#E1E4E8';
+const CARD_BORDER = '#E1DFDD';
 const PAGE_WIDTH = 1280;
 const PAGE_HEIGHT = 720;
 const GAP = 16;
