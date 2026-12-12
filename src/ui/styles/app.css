@@ -1038,3 +1038,15 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-model__relnote { color: var(--odx-text-2); font-size: var(--odx-fs-xs); }
 .odx-relation__side { margin: 0; padding: var(--odx-s-3); border: 1px solid var(--odx-border); border-radius: var(--odx-r-md); }
 @media (max-width: 599px) { .odx-model__toolbar { flex-wrap: wrap; } }
+
+/* Get started: the one-click starting page */
+.odx-getstarted__suggest {
+  height: var(--odx-h-md); padding: 0 var(--odx-s-4); border: 0; border-radius: var(--odx-r-sm); background: var(--odx-accent);
+  color: var(--odx-on-accent); font: inherit; font-size: var(--odx-fs-md); font-weight: 600; cursor: pointer;
+}
+.odx-getstarted__suggest:hover { background: var(--odx-accent-hover); }
+.odx-getstarted__suggest:active { background: var(--odx-accent-active); }
+
+/* Visuals fade in as they appear */
+@keyframes odx-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) { .canvas [data-visual] { animation: odx-appear .2s var(--odx-ease); } }

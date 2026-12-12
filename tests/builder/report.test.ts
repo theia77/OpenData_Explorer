@@ -46,7 +46,7 @@ describe('newBuiltReport', () => {
     expect(r.theme).toBe(BUILT_THEME);
     expect(BUILT_THEME.dataColors).toEqual(['#117865', '#374649', '#E8A800', '#D64550', '#7FBFB0', '#E66C37', '#8C6D46', '#8A8886']);
     expect(BUILT_THEME.foreground).toBe('#252423');
-    expect(BUILT_THEME.background).toBe('#F3F2F1');
+    expect(BUILT_THEME.background).toBe('#FFFFFF');
   });
 });
 
