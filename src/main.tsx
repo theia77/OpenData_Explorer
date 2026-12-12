@@ -6,3 +6,5 @@ import { applySavedTheme } from './ui/kit';
 
 applySavedTheme();
 createRoot(document.getElementById('root')!).render(<App />);
+// Keeps the engine on this device between visits (not while developing, where files change under the same name).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => {});
