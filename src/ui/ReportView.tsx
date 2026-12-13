@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { designTab, ThemeDialog } from './view/designTab';
 import { CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, CloudUpload, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from 'lucide-react';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -12,6 +12,8 @@ import {
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
 import { saveOdx, savedSignature, type SavedView } from '../data/odx';
 import { pickSaveTarget } from '../app/saveFile';
+import { ConflictError, saveReport } from '../sync/reports';
+import { useAccount } from './account/context';
 import type { Measure } from '../model/types';
 import type { FieldRef, Report, Visual } from '../report/types';
 import { suggestPage } from '../builder/suggest';
@@ -214,7 +216,11 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   const stateNow = useRef(state);
   stateNow.current = state;
   const savingNow = useRef(false);
-  const save = async () => {
+  // The account copy this report is tied to. Another person signing in on this tab does not inherit it.
+  const account = useAccount();
+  const [link, setLink] = useState(project.cloud);
+  const linked = link !== undefined && account?.user?.id === link.userId;
+  const saveFile = async () => {
     if (!ds || savingNow.current) return;
     savingNow.current = true;
     setSaveError(undefined);
@@ -224,7 +230,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       const view = viewOf(stateNow.current);
       const signature = savedSignature(ds, view);
       await target.write(await saveOdx(ds, view));
-      setSavedAs(signature);
+      // A file on this computer does not bring the account copy up to date.
+      if (!linked) setSavedAs(signature);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setSaveError(messageOf(e));
     } finally {
@@ -232,6 +239,49 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
       setSaving(false);
     }
   };
+  const saveToAccount = async () => {
+    if (!ds || !account || savingNow.current) return;
+    if (!account.user) {
+      account.signIn();
+      return;
+    }
+    const userId = account.user.id;
+    const ref = linked ? link : undefined;
+    savingNow.current = true;
+    setSaveError(undefined);
+    try {
+      if (!ref && !(await confirmDialog(
+        'This report and all the rows in it are uploaded to your OpenData Explorer account. Only you can sign in to them, but they are not end-to-end encrypted: the owner of this site can technically read them.',
+        { title: 'Save to your account?', confirmLabel: 'Upload' },
+      ))) return;
+      setSaving(true);
+      const view = viewOf(stateNow.current);
+      const signature = savedSignature(ds, view);
+      const bytes = await saveOdx(ds, view);
+      const backend = await account.backend();
+      const name = ref?.name ?? project.project.name;
+      let row;
+      try {
+        row = await saveReport(backend, userId, { name, bytes, ref });
+      } catch (e) {
+        if (!(e instanceof ConflictError)) throw e;
+        const copy = await confirmDialog(
+          `${e.message} Nothing was overwritten. You can keep both by saving yours as a separate report.`,
+          { title: 'Changed on another device', confirmLabel: 'Save as a copy' },
+        );
+        if (!copy) return;
+        row = await saveReport(backend, userId, { name: `${name} (copy)`, bytes });
+      }
+      setLink({ id: row.id, version: row.version, userId, name: row.name });
+      setSavedAs(signature);
+    } catch (e) {
+      setSaveError(messageOf(e));
+    } finally {
+      savingNow.current = false;
+      setSaving(false);
+    }
+  };
+  const save = linked ? saveToAccount : saveFile;
   const saveFolder = async () => {
     if (!folder || savingNow.current) return;
     const changes = diskChanges(folder.original, folder.disk, folder.reportDir, folder.opened, folder.report);
@@ -626,6 +676,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
     { label: 'Show the guide', icon: <CircleHelp size={16} aria-hidden="true" />, onSelect: () => window.dispatchEvent(new Event('odx-guide')) },
     ...(onHome ? [{ label: 'Start page', icon: <House size={16} aria-hidden="true" />, onSelect: () => void goHome() }] : []),
     ...(ds ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void save(), disabled: saving }] : []),
+    ...(ds && account && !linked ? [{ label: 'Save to account', icon: <CloudUpload size={16} aria-hidden="true" />, onSelect: () => void saveToAccount(), disabled: saving }] : []),
+    ...(ds && linked ? [{ label: 'Save a copy to this computer', icon: <Download size={16} aria-hidden="true" />, onSelect: () => void saveFile(), disabled: saving }] : []),
     ...(folder ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void saveFolder(), disabled: !folderUnsaved || saving }] : []),
     { label: 'Export this page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng(), disabled: busy || !page || offReport, divider: true },
     { label: 'Export report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf(), disabled: busy || !page || offReport },
@@ -679,8 +731,11 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
         {
           id: 'project', label: 'Project', commands: [{
             id: 'save', label: 'Save', icon: <Save size={20} aria-hidden="true" />, busy: saving, busyLabel: 'Saving',
-            title: 'Save this report and its data to a file (Ctrl+S)', onSelect: () => void save(),
-          }, startPageCommand],
+            title: linked ? 'Save to your account (Ctrl+S)' : 'Save this report and its data to a file (Ctrl+S)', onSelect: () => void save(),
+          }, ...(account && !linked ? [{
+            id: 'save-account', label: 'Save to account', icon: <CloudUpload size={20} aria-hidden="true" />,
+            title: 'Keep this report in your account, to open it on your other devices', onSelect: () => void saveToAccount(),
+          }] : []), startPageCommand],
         },
       ],
     },
@@ -741,7 +796,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange }: Props
   return (
     <div className="report-view odx-shell">
       <AppHeader
-        title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : 'Saved') : folder ? (folderUnsaved ? 'Not saved' : 'Layout editing') : 'Read-only'}
+        title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : linked ? 'Saved to account' : 'Saved') : folder ? (folderUnsaved ? 'Not saved' : 'Layout editing') : 'Read-only'}
         onHome={onHome ? () => void goHome() : undefined}
       />
       <Ribbon

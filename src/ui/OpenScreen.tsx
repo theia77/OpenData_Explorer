@@ -10,6 +10,9 @@ import type { Engine } from '../engine/engine';
 import { openPbix, PBIX_LEGACY_MESSAGE } from '../project/pbix';
 import { Banner, confirmDialog, Spinner } from './kit';
 import { AppHeader } from './shell/AppHeader';
+import { AccountReports } from './account/AccountReports';
+import { useAccount } from './account/context';
+import { openReport as downloadReport, type ReportRow } from '../sync/reports';
 import { LocateFileDialog } from './LocateFileDialog';
 import { useImport } from './data/ImportFlow';
 import { createDataset } from '../data/dataset';
@@ -91,6 +94,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const [error, setError] = useState('');
   const [legacy, setLegacy] = useState(false);
   const imp = useImport(createEngine);
+  const account = useAccount();
   const [section, setSection] = useState<'home' | 'open'>('home');
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -121,6 +125,23 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     try {
       const { ds, view } = await openOdx(new Uint8Array(await file.arrayBuffer()), createEngine, setStatus);
       onLoaded({ ...datasetProject(ds, file.name.replace(/\.odx$/i, '') || file.name), saved: view });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStatus('');
+    }
+  };
+
+  const openFromAccount = async (row: ReportRow) => {
+    const userId = account?.user?.id;
+    if (busy || !account || !userId) return;
+    reset();
+    setStatus('Downloading the report');
+    try {
+      const bytes = await downloadReport(await account.backend(), row);
+      const { ds, view } = await openOdx(bytes, createEngine, setStatus);
+      const cloud = { id: row.id, version: row.version, userId, name: row.name };
+      onLoaded({ ...datasetProject(ds, row.name), saved: view, cloud });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -281,6 +302,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
                 <span className="odx-drop__title">Drop a CSV or Excel file here</span>
                 <span id="odx-drop-hint" className="odx-drop__hint">Or choose several at once. Each file or sheet becomes a table.</span>
               </button>
+              <AccountReports busy={busy} onOpen={(row) => void openFromAccount(row)} />
             </>
           ) : (
             <>
@@ -401,7 +423,11 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       </div>
       <footer className="odx-landing__footer">
         <LockKeyhole size={14} aria-hidden="true" />
-        <span>Runs entirely in your browser. Your files are never uploaded.</span>
+        <span>
+          {account
+            ? 'Runs in your browser. Nothing is uploaded unless you sign in and choose Save to account.'
+            : 'Runs entirely in your browser. Your files are never uploaded.'}
+        </span>
         <a href="./welcome.html">What this app does</a>
       </footer>
       <LocateFileDialog />
