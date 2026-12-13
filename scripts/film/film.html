@@ -1,0 +1,204 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>film</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const pen = document.getElementById('c').getContext('2d');
+const INK = '#252423', SOFT = '#605e5c', ACCENT = '#f2c811';
+const WIN = { x: 232, y: 124, w: 1456, bar: 36, h: 819 };
+const FONT = '"Segoe UI", sans-serif';
+let cap, line;
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+const out = (p) => 1 - (1 - p) ** 3;
+
+/* Where the camera looks: [seconds after an action, centre x, centre y, zoom], in app pixels. */
+const SHOTS = [
+  ['open', -1.6, 640, 360, 1], ['open', 0.5, 640, 360, 1],
+  ['suggest', -0.6, 402, 320, 1.55], ['suggest', 0.5, 402, 320, 1.55], ['suggest', 1.5, 540, 380, 1.18],
+  ['bar', -0.5, 400, 370, 1.5], ['unbar', 0.4, 400, 370, 1.5], ['unbar', 1.4, 640, 360, 1],
+  ['newPage', -0.4, 300, 560, 1.4], ['newPage', 0.5, 300, 560, 1.4], ['product', -0.3, 860, 360, 1.3],
+  ['sales', 0.4, 860, 360, 1.3], ['column', -0.3, 860, 320, 1.35], ['column', 0.4, 860, 320, 1.35],
+  ['column', 1.3, 380, 330, 1.6],
+  ['page1', 0.3, 640, 360, 1], ['design', -0.3, 320, 180, 1.5], ['theme', 0.5, 320, 190, 1.5], ['earth', 0.3, 320, 210, 1.45], ['earth', 1.3, 450, 380, 1.12],
+  ['home', 0.1, 640, 360, 1], ['save', -0.1, 900, 200, 1.5], ['save', 1.3, 900, 200, 1.5], ['signin', -0.1, 1010, 130, 1.5], ['signin', 1.2, 1010, 130, 1.5],
+];
+
+const images = new Map();
+async function frame(file) {
+  if (!images.has(file)) {
+    const image = new Image();
+    image.src = `/cap/${file}`;
+    await image.decode();
+    images.set(file, image);
+    if (images.size > 6) images.delete(images.keys().next().value);
+  }
+  return images.get(file);
+}
+
+/** What the page shows at film time t: the state before a click, then a short fade to the settled
+ *  result, so that no loading spinner is left on screen. Opening the file keeps a moment of "Reading". */
+function captured(t) {
+  const events = line.events;
+  const lastBefore = (at) => { let file = cap.frames[0].file; for (const f of cap.frames) if (f.at <= at) file = f.file; return file; };
+  const settled = (i) => lastBefore(i + 1 < events.length ? cap.events[events[i + 1].id].at - 0.2 : Infinity);
+  let i = -1;
+  while (i + 1 < events.length && events[i + 1].t <= t) i += 1;
+  if (i < 0) return { from: lastBefore(cap.events.open.at - 0.05), to: null, mix: 0 };
+  const since = t - events[i].t;
+  const before = i === 0 ? lastBefore(cap.events.open.at - 0.05) : settled(i - 1);
+  if (events[i].id === 'open' && since < 0.7) return { from: lastBefore(cap.events.open.at + Math.min(since, 0.25)), to: null, mix: 0 };
+  return { from: before, to: settled(i), mix: clamp((since - 0.14) / 0.3) };
+}
+
+function camera(t) {
+  const keys = SHOTS.map(([id, offset, x, y, z]) => ({ t: line.events.find((e) => e.id === id).t + offset, x, y, z })).sort((a, b) => a.t - b.t);
+  let a = keys[0], b = keys[0];
+  for (const k of keys) { if (k.t <= t) a = k; b = k; if (k.t > t) break; }
+  const span = Math.min(0.9, b.t - a.t);
+  const p = span > 0 ? ease(clamp((t - (b.t - span)) / span)) : 1;
+  const z = a.z + (b.z - a.z) * p;
+  const x = clamp(a.x + (b.x - a.x) * p, 640 / z, 1280 - 640 / z);
+  const y = clamp(a.y + (b.y - a.y) * p, 360 / z, 720 - 360 / z);
+  return { x, y, z };
+}
+
+function pointer(t) {
+  let from = { x: 640, y: 520 }, to = from, when = 0;
+  for (const e of line.events) {
+    to = cap.events[e.id]; when = e.t;
+    if (t < e.t) break;
+    from = to;
+  }
+  const p = ease(clamp((t - (when - 0.85)) / 0.75));
+  const bend = Math.sin(Math.PI * p) * Math.min(40, Math.hypot(to.x - from.x, to.y - from.y) * 0.08);
+  return { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p - bend };
+}
+
+function mark(x, y, size) {
+  pen.fillStyle = ACCENT;
+  pen.beginPath(); pen.roundRect(x, y, size, size, size * 0.22); pen.fill();
+  pen.fillStyle = INK;
+  [0.28, 0.5, 0.38].forEach((h, i) => pen.fillRect(x + size * (0.22 + i * 0.22), y + size * (0.76 - h), size * 0.13, size * h));
+}
+
+function background() {
+  pen.fillStyle = '#f3f2f1';
+  pen.fillRect(0, 0, 1920, 1080);
+  pen.fillStyle = '#e9e7e5';
+  for (let x = 24; x < 1920; x += 48) for (let y = 24; y < 1080; y += 48) pen.fillRect(x, y, 3, 3);
+}
+
+async function appWindow(t, lift, alpha) {
+  const shown = captured(t);
+  const image = await frame(shown.from);
+  const next = shown.to && shown.mix > 0 ? await frame(shown.to) : null;
+  const { x, w, bar, h } = WIN;
+  const y = WIN.y + lift;
+  pen.save();
+  pen.globalAlpha = alpha;
+  pen.shadowColor = 'rgba(37,36,35,0.20)'; pen.shadowBlur = 48; pen.shadowOffsetY = 20;
+  pen.fillStyle = '#fff';
+  pen.beginPath(); pen.roundRect(x, y, w, h + bar, 14); pen.fill();
+  pen.shadowColor = 'transparent';
+  pen.clip();
+  pen.fillStyle = '#e8e6e4';
+  pen.fillRect(x, y, w, bar);
+  pen.fillStyle = '#bab8b6';
+  [0, 1, 2].forEach((i) => { pen.beginPath(); pen.arc(x + 22 + i * 22, y + bar / 2, 6, 0, 7); pen.fill(); });
+
+  const cam = camera(t);
+  const k = (w / 1280) * cam.z;
+  const left = x + w / 2 - cam.x * k, top = y + bar + h / 2 - cam.y * k;
+  pen.beginPath(); pen.rect(x, y + bar, w, h); pen.clip();
+  pen.imageSmoothingQuality = 'high';
+  pen.drawImage(image, left, top, 1280 * k, 720 * k);
+  if (next) {
+    pen.globalAlpha = alpha * shown.mix;
+    pen.drawImage(next, left, top, 1280 * k, 720 * k);
+    pen.globalAlpha = alpha;
+  }
+
+  for (const e of line.events) {
+    const since = t - e.t;
+    if (since < 0 || since > 0.5 || e.id === 'save' || e.id === 'signin') continue;
+    const at = cap.events[e.id];
+    pen.strokeStyle = `rgba(242,200,17,${1 - since / 0.5})`;
+    pen.lineWidth = 5;
+    pen.beginPath(); pen.arc(left + at.x * k, top + at.y * k, 12 + out(since / 0.5) * 42, 0, 7); pen.stroke();
+  }
+
+  const p = pointer(t);
+  const press = line.events.some((e) => Math.abs(t - e.t) < 0.09) ? 0.86 : 1;
+  pen.translate(left + p.x * k, top + p.y * k);
+  pen.scale(1.7 * press, 1.7 * press);
+  pen.shadowColor = 'rgba(0,0,0,0.3)'; pen.shadowBlur = 8; pen.shadowOffsetY = 3;
+  pen.beginPath();
+  [[0, 0], [0, 19], [4.6, 14.8], [7.8, 21.8], [11, 20.3], [7.9, 13.6], [14, 13.4]].forEach(([px, py], i) => (i ? pen.lineTo(px, py) : pen.moveTo(px, py)));
+  pen.closePath();
+  pen.fillStyle = INK; pen.fill();
+  pen.shadowColor = 'transparent';
+  pen.strokeStyle = '#fff'; pen.lineWidth = 1.4; pen.stroke();
+  pen.restore();
+}
+
+function headline(scene, t) {
+  const inn = out(clamp((t - scene.start) / 0.45));
+  const leave = clamp((scene.end - t) / 0.25);
+  pen.save();
+  pen.globalAlpha = inn * leave;
+  pen.textAlign = 'center'; pen.textBaseline = 'alphabetic';
+  pen.fillStyle = INK; pen.font = `600 50px ${FONT}`;
+  pen.fillText(scene.title, 960, 76 + (1 - inn) * 18);
+  pen.fillStyle = ACCENT;
+  pen.fillRect(960 - 32 * inn, 92, 64 * inn, 5);
+  pen.restore();
+}
+
+function card(t, start, lines) {
+  const show = (delay) => out(clamp((t - start - delay) / 0.6));
+  pen.save();
+  pen.textAlign = 'center'; pen.textBaseline = 'alphabetic';
+  pen.globalAlpha = show(0.05);
+  mark(960 - 56, 300 + (1 - show(0.05)) * 30, 112);
+  pen.globalAlpha = show(0.2);
+  pen.fillStyle = INK; pen.font = `700 96px ${FONT}`;
+  pen.fillText('OpenData Explorer', 960, 540 + (1 - show(0.2)) * 30);
+  lines.forEach(([text, font, colour], i) => {
+    pen.globalAlpha = show(0.55 + i * 0.5);
+    pen.fillStyle = colour; pen.font = font;
+    pen.fillText(text, 960, 630 + i * 74 + (1 - show(0.55 + i * 0.5)) * 24);
+  });
+  pen.restore();
+}
+
+window.render = async (t) => {
+  background();
+  const intro = line.scenes[0], end = line.scenes.at(-1);
+  if (t < intro.end) {
+    const gone = clamp((t - (intro.end - 0.7)) / 0.7);
+    pen.save();
+    pen.globalAlpha = 1 - clamp(gone * 2);
+    card(t, 0, [['Turn a spreadsheet into an interactive report', `400 40px ${FONT}`, SOFT]]);
+    pen.restore();
+    if (gone > 0) await appWindow(intro.end, (1 - out(gone)) * 260, out(gone));
+  } else if (t < end.start) {
+    await appWindow(t, 0, 1);
+    headline(line.scenes.find((s) => t >= s.start && t < s.end), t);
+  } else {
+    const gone = clamp((t - end.start) / 0.5);
+    if (gone < 1) await appWindow(end.start - 0.01, gone * 120, 1 - gone);
+    card(t, end.start + 0.3, [['Open it and try your own data', `400 40px ${FONT}`, SOFT]]);
+  }
+  return document.getElementById('c').toDataURL('image/jpeg', 0.94).slice(23);
+};
+
+(async () => {
+  cap = await (await fetch('/cap/capture.json')).json();
+  line = await (await fetch('/out/timeline.json')).json();
+  await document.fonts.ready;
+  window.READY = true;
+})();
+</script>
