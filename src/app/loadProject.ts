@@ -23,6 +23,8 @@ export type FileResolver = (need: FileNeed, project: string) => Promise<Resolved
 const asResolved = (r: ResolvedFile | Uint8Array | null): ResolvedFile | null =>
   r instanceof Uint8Array ? { size: r.byteLength, read: async () => r } : r;
 
+import type { CloudRef } from '../sync/reports';
+
 export interface LoadedProject {
   project: PbipProject;
   model: Model;
@@ -37,6 +39,8 @@ export interface LoadedProject {
   dataset?: Dataset;
   /** Set when opened from a saved report: the choices it was saved with. */
   saved?: SavedView;
+  /** Set when opened from the signed-in account. */
+  cloud?: CloudRef;
   /** Set for a .pbip project whose layout can be edited and written back into its folder. */
   folder?: ProjectFolder;
 }

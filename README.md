@@ -18,7 +18,7 @@ Work you haven't saved is only in the browser tab, so leaving it asks first: the
 
 ## Your own data
 
-A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is never uploaded. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
+A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is not uploaded unless you save its report to your account. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
 
 Imported data opens in the Report view, ready to build on. It gets a ribbon under the header with a **File** menu and four tabs:
 
@@ -83,9 +83,22 @@ The Model view shows each table with its columns, and its relationships as lines
 
 ## Privacy
 
-Everything runs in your browser. Your project files and data are not uploaded anywhere, and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
+Everything runs in your browser. Your project files and data are not uploaded unless you choose **Save to account** (below), and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
 
 The one thing the app stores is, in your browser's IndexedDB on your computer, a handle to a data file you located by hand (for example a CSV that lives outside the project folder), so you are not asked again. It never leaves your machine, and you can clear it by clearing the site's data in your browser.
+
+## Accounts and sync
+
+Signing in is optional and only used to open the same reports on more than one device. Signed out, the app sends nothing to any account service.
+
+- **Sign in** (with Google) opens a separate window, so work in the tab is kept.
+- **Save to account** uploads one report and all its rows. It asks first. After that, **Save** updates the account copy; **Save a copy to this computer** still makes a file.
+- **In your account** on the start page lists those reports, to open or delete.
+- If another device changed a report, your save is not applied over it; you can keep yours as a copy.
+- A report can be at most 50 MB. Reports are private to your sign-in but not end-to-end encrypted: whoever runs the site's database can read them.
+- **Sign out** ends the session on that device.
+
+Running your own copy: create a Supabase project, run `supabase/schema.sql` in its SQL editor, turn on Google sign-in, and put the project's URL and publishable key in `src/sync/config.ts`.
 
 ## Supported browsers
 
