@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ChartColumnBig, House } from 'lucide-react';
 import { ThemeToggle } from '../kit';
 import { AccountButton } from '../account/AccountButton';
+import { HowToUse } from './HowToUse';
 
 interface Props {
   title: string;
@@ -51,6 +52,7 @@ export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
       </div>
       <div className="odx-appheader__actions">
         {actions}
+        <HowToUse />
         <AccountButton />
         <ThemeToggle />
         {onHome && (

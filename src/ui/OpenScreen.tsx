@@ -12,7 +12,7 @@ import { Banner, confirmDialog, Spinner } from './kit';
 import { AppHeader } from './shell/AppHeader';
 import { AccountReports } from './account/AccountReports';
 import { useAccount } from './account/context';
-import { openReport as downloadReport, type ReportRow } from '../sync/reports';
+import { openReport as downloadReport, type ReportRow, type Role } from '../sync/reports';
 import { LocateFileDialog } from './LocateFileDialog';
 import { useImport } from './data/ImportFlow';
 import { createDataset } from '../data/dataset';
@@ -132,7 +132,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     }
   };
 
-  const openFromAccount = async (row: ReportRow) => {
+  const openFromAccount = async (row: ReportRow, role?: Role) => {
     const userId = account?.user?.id;
     if (busy || !account || !userId) return;
     reset();
@@ -140,7 +140,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     try {
       const bytes = await downloadReport(await account.backend(), row);
       const { ds, view } = await openOdx(bytes, createEngine, setStatus);
-      const cloud = { id: row.id, version: row.version, userId, name: row.name };
+      const cloud = { id: row.id, version: row.version, userId, name: row.name, ...(role ? { role } : {}) };
       onLoaded({ ...datasetProject(ds, row.name), saved: view, cloud });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -302,7 +302,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
                 <span className="odx-drop__title">Drop a CSV or Excel file here</span>
                 <span id="odx-drop-hint" className="odx-drop__hint">Or choose several at once. Each file or sheet becomes a table.</span>
               </button>
-              <AccountReports busy={busy} onOpen={(row) => void openFromAccount(row)} />
+              <AccountReports busy={busy} onOpen={(row, role) => void openFromAccount(row, role)} />
             </>
           ) : (
             <>
