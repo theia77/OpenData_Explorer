@@ -1,0 +1,50 @@
+// Makes the "How to use" video: records the real app with made-up data, speaks the steps and puts them together.
+//   npm run build && npx vite preview --port 5199        (in another window)
+//   node scripts/film/make.mjs                           writes public/demo
+//   node scripts/film/make.mjs --to some/folder          writes there instead
+//   node scripts/film/make.mjs --from compose            repeats only the later steps
+// The words and their timing are in scenes.json; the picture is drawn by film.html. Setup: see README.md beside this file.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { ffmpeg, ffprobe, python, WORK } from './paths.mjs';
+
+const here = import.meta.dirname;
+const option = (name, fallback) => { const i = process.argv.indexOf(name); return i < 0 ? fallback : process.argv[i + 1]; };
+const to = resolve(option('--to', join(here, '..', '..', 'public', 'demo')));
+const POSTER_AT = 12.9; // seconds: the finished dashboard
+
+for (const tool of [ffmpeg, ffprobe, python]) if (!existsSync(tool)) throw new Error(`Missing ${tool}. See scripts/film/README.md.`);
+const out = (name) => join(WORK, 'out', name);
+const env = { ...process.env, ODX_FILM: WORK, PYTHONUTF8: '1' };
+const run = (program, args) => execFileSync(program, args, { stdio: 'inherit', env });
+
+/** Measures loudness, sets it to -14 LUFS with peaks under -1 dB, and joins sound and picture. */
+function finish() {
+  const target = 'loudnorm=I=-14:TP=-2:LRA=11';
+  const { stderr, status } = spawnSync(ffmpeg, ['-hide_banner', '-nostats', '-i', out('mix.wav'), '-af', `${target}:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' });
+  if (status !== 0) throw new Error(stderr);
+  const m = JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1));
+  const level = `${target}:linear=true:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}`;
+  run(ffmpeg, ['-y', '-loglevel', 'error', '-i', out('video.mp4'), '-i', out('mix.wav'), '-map', '0:v', '-map', '1:a',
+    '-af', `${level},aresample=48000`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-shortest', out('demo.mp4')]);
+  run(ffmpeg, ['-y', '-loglevel', 'error', '-ss', String(POSTER_AT), '-i', out('demo.mp4'), '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '3', out('poster.jpg')]);
+  run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height', '-of', 'default=noprint_wrappers=1', out('demo.mp4')]);
+}
+
+const steps = {
+  capture: () => run(process.execPath, [join(here, 'capture.mjs')]),
+  voice: () => run(python, [join(here, 'voice.py')]),
+  compose: () => run(python, [join(here, 'compose.py')]),
+  render: () => run(process.execPath, [join(here, 'render.mjs')]),
+  finish,
+};
+const names = Object.keys(steps);
+const first = option('--from', names[0]);
+if (!names.includes(first)) throw new Error(`--from takes one of: ${names.join(', ')}`);
+for (const name of names.slice(names.indexOf(first))) { console.log(`\n${name}`); steps[name](); }
+
+mkdirSync(to, { recursive: true });
+for (const file of ['demo.mp4', 'demo.vtt', 'poster.jpg']) copyFileSync(out(file), join(to, file));
+console.log(`\nWritten to ${to}`);
