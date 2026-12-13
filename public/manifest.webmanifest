@@ -1,0 +1,45 @@
+{
+  "id": "./",
+  "name": "OpenData Explorer",
+  "short_name": "OpenData",
+  "description": "Turn your CSV and Excel files into interactive reports.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F3F2F1",
+  "theme_color": "#FFFFFF",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "icons/screen-wide.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "A report built from a spreadsheet" },
+    { "src": "icons/screen-phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "The same report on a phone" }
+  ],
+  "launch_handler": { "client_mode": "navigate-new" },
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/csv": [".csv"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/x-opendata-explorer": [".odx"]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "files",
+          "accept": ["text/csv", "text/comma-separated-values", ".csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"]
+        }
+      ]
+    }
+  }
+}

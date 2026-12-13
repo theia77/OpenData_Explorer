@@ -48,8 +48,9 @@ import { Ribbon, type RibbonTab } from './shell/Ribbon';
 import { useImport } from './data/ImportFlow';
 import { datasetProject, IMPORT_EXTENSIONS } from '../data/workspace';
 import { PAGE_STAGE_ID, PageTabs, pageTabId } from './shell/PageTabs';
-import { isNarrow } from './shell/narrow';
+import { isNarrow, isPhone } from './shell/narrow';
 import { SidePane } from './shell/SidePane';
+import { useBackButton } from './shell/useBackButton';
 import { StatusBar } from './shell/StatusBar';
 import { ViewRail } from './shell/ViewRail';
 import { AppendDialog } from './queries/AppendDialog';
@@ -180,6 +181,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const abort = useRef<AbortController>();
   const [exportError, setExportError] = useState<string>();
   const [filtersOpen, setFiltersOpen] = useState(() => !isNarrow() && (!project.dataset || roomForFilters()));
+  /** On a phone the ribbon starts folded, whatever was chosen on a larger screen; undefined follows that choice. */
+  const [phoneRibbon, setPhoneRibbon] = useState(() => (isPhone() ? true : undefined));
   const [vizOpen, setVizOpen] = useState(() => !isNarrow());
   const [dataOpen, setDataOpen] = useState(() => !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
@@ -313,6 +316,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     }
     onHome();
   };
+  useBackButton(onHome && goHome);
   const pageIndex = Math.max(0, Math.min(current, pages.length - 1));
   const page = pages[pageIndex];
   const onData = view === 'data';
@@ -773,7 +777,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       />
       <Ribbon
         tabs={ribbon} file={fileMenu}
-        collapsed={viewPrefs.ribbonCollapsed} onCollapsedChange={(ribbonCollapsed) => setViewPrefs({ ribbonCollapsed })}
+        collapsed={phoneRibbon ?? viewPrefs.ribbonCollapsed}
+        onCollapsedChange={(c) => (phoneRibbon === undefined ? setViewPrefs({ ribbonCollapsed: c }) : setPhoneRibbon(c))}
       />
       {ds && (
           <input

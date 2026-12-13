@@ -1,10 +1,12 @@
 # OpenData Explorer
 
-OpenData Explorer turns your own CSV and Excel files into interactive reports, in your browser: import tables, shape them, relate them, write measures, query them with SQL and build report pages of charts, cards, tables and slicers. It also opens a Power BI project folder (`.pbip`) and draws its report pages, with numbers and text meant to match what Power BI shows. Its visuals can be moved, resized and deleted and saved back into the folder; nothing is written until you press Save. It opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
+OpenData Explorer turns your own CSV and Excel files into interactive reports, on your own device: import tables, shape them, relate them, write measures, query them with SQL and build report pages of charts, cards, tables and slicers. It also opens a Power BI project folder (`.pbip`) and draws its report pages, with numbers and text meant to match what Power BI shows. Its visuals can be moved, resized and deleted and saved back into the folder; nothing is written until you press Save. It opens a .pbix file for its layout only, has a light and a dark theme, and lets you export a page as a PNG, the report as a PDF, or a visual's data as CSV.
 
 You can save imported data and its report together in one `.odx` file on your computer and open it again later.
 
 Try it: https://theia77.github.io/OpenData_Explorer/
+
+It installs as an app on Android phones and on laptops: see [Install it as an app](#install-it-as-an-app).
 
 **Terminal and AI agents:** build and read dashboards from a terminal, or from Claude Code and Codex over MCP. See [Terminal and MCP](docs/terminal-and-mcp.md).
 
@@ -15,6 +17,15 @@ The start page leads with a large drop zone, **Import a CSV or Excel file**: dro
 Inside a project, the brand name at the top left and the **Home** button at the top right both go back to the start page. The view rail on the left switches between the **Report**, **Data** and **Model** views, and, for imported data, the **SQL** view. The header has a light, dark or system theme toggle. Pages are tabs at the bottom of the Report view.
 
 Work you haven't saved is only in the browser tab, so leaving it asks first: the Home button, the ribbon's **Start page**, and also a refresh, the browser's Back button or closing the tab. A `.pbip` project closes without asking.
+
+## Install it as an app
+
+Open the site in Chrome or Edge and press **Install app** at the top of the start page. If the button isn't there, use the browser's menu: on Android, "Add to Home screen" or "Install app"; on a laptop, the install icon in the address bar. On an iPhone or iPad, use Safari's Share button, then "Add to Home Screen".
+
+The installed app has its own icon and window and updates itself from the site. The first time it runs it downloads all its parts (about 40 MB), and after that it opens and works without a connection; signing in, account reports and sharing still need one.
+
+- **On a laptop:** `.csv`, `.xlsx` and `.odx` files can be opened with it from the file's "Open with" menu. Each file opens in its own window.
+- **On Android:** share a `.csv` or `.xlsx` file from another app to OpenData Explorer to import it. The Back button asks before leaving unsaved work.
 
 ## Your own data
 
@@ -83,7 +94,7 @@ The Model view shows each table with its columns, and its relationships as lines
 
 ## Privacy
 
-Everything runs in your browser. Your project files and data are not uploaded unless you choose **Save to account** (below), and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
+Everything runs on your device. Your project files and data are not uploaded unless you choose **Save to account** (below), and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
 
 The one thing the app stores is, in your browser's IndexedDB on your computer, a handle to a data file you located by hand (for example a CSV that lives outside the project folder), so you are not asked again. It never leaves your machine, and you can clear it by clearing the site's data in your browser.
 
