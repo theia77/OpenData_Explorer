@@ -151,3 +151,28 @@ create policy "shared report files: add" on storage.objects for insert to authen
 drop policy if exists "shared report files: tidy" on storage.objects;
 create policy "shared report files: tidy" on storage.objects for delete to authenticated
   using (bucket_id = 'reports' and exists (select 1 from private.file_role(name) f where f.role = 'editor' and not f.current));
+
+-- Ask AI: how many questions each person has asked today. Nobody reads or writes this table directly; only the
+-- function below does, so the count cannot be reset from the app.
+create table if not exists public.ai_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  questions integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.ai_usage enable row level security;
+revoke all on public.ai_usage from anon, authenticated;
+
+-- Counts one question for the signed-in person and returns how many are left today, or -1 when all 20 are used.
+create or replace function public.take_ai_question() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare used integer;
+begin
+  if (select auth.uid()) is null then raise exception 'Sign in first'; end if;
+  insert into public.ai_usage as u (user_id, day, questions) values ((select auth.uid()), current_date, 1)
+  on conflict (user_id, day) do update set questions = u.questions + 1 where u.questions < 20
+  returning u.questions into used;
+  return coalesce(20 - used, -1);
+end $$;
+revoke execute on function public.take_ai_question() from public, anon;
+grant execute on function public.take_ai_question() to authenticated;

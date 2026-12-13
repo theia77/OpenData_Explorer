@@ -83,7 +83,7 @@ The Model view shows each table with its columns, and its relationships as lines
 
 ## Privacy
 
-Everything runs in your browser. Your project files and data are not uploaded unless you choose **Save to account** (below), and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
+Everything runs in your browser. Your project files and data are not uploaded unless you choose **Save to account** (below), **Ask AI** sends only your question and column names, and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
 
 The one thing the app stores is, in your browser's IndexedDB on your computer, a handle to a data file you located by hand (for example a CSV that lives outside the project folder), so you are not asked again. It never leaves your machine, and you can clear it by clearing the site's data in your browser.
 
@@ -103,6 +103,19 @@ Signing in is optional. It is used to open the same reports on more than one dev
 **How to use**, in the header, plays a short demo of the app.
 
 Running your own copy: create a Supabase project, run `supabase/schema.sql` in its SQL editor, turn on Google sign-in, and put the project's URL and publishable key in `src/sync/config.ts`.
+
+## Ask AI
+
+On a dataset you imported, **Ask AI** on the Home tab turns a request such as “Total sales by region” into visuals. You need to be signed in, and each person gets 20 questions a day.
+
+The AI receives your question and the names of your tables and columns, never your rows. It only chooses which visuals to draw and from which columns; the app calculates every number itself. If part of a request can’t be done with those visuals (a filter, a top 10, grouping by month), the app says so.
+
+To set it up in your own Supabase project:
+
+1. Run `supabase/schema.sql` in the SQL editor (running it again is harmless).
+2. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey). On Google’s free plan, questions and column names can be used to improve its products, and the app may not be offered to people in the EEA, Switzerland or the UK; use a paid plan for a public site.
+3. In the Supabase dashboard, under Edge Functions → Secrets, add `GEMINI_API_KEY` with that key. The key stays on the server: never put it in the app or the repository.
+4. Deploy `supabase/functions/ask/index.ts` as a function named `ask` (Edge Functions → Deploy a new function → Via Editor).
 
 ## Supported browsers
 
