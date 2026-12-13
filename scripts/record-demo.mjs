@@ -1,9 +1,10 @@
 // Re-makes the "How to use" video (public/demo/) from the real app with made-up data.
 //   npm run build && npx vite preview --port 5199    (leave running)
 //   node scripts/record-demo.mjs http://localhost:5199/
-// Needs Node 22+ and Chrome. Chrome runs hidden on a fresh, empty profile, so nothing personal can appear.
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+// The steps are read aloud by the Windows voice and also written as captions.
+// Needs Windows, Node 22+ and Chrome. Chrome runs hidden on a fresh, empty profile, so nothing personal can appear.
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from './cdp.mjs';
@@ -32,6 +33,40 @@ function makeData() {
   writeFileSync(file, rows.join('\n'));
   return file;
 }
+
+/** What is said and captioned, in order. */
+const lines = [
+  'Open a CSV or Excel file. It is read on your own device.',
+  'Let the app suggest a page of charts.',
+  'Click a bar to filter the whole page. Click it again to clear.',
+  'Add a page, tick the fields you want to see, and pick a chart type.',
+  'Change the colours on the Design tab.',
+  'Save keeps a file. Sign in to open it on your other devices, or to share it.',
+];
+
+/** Each line as a sound clip, made by the voice that comes with Windows. */
+function makeSpeech() {
+  writeFileSync(join(work, 'lines.txt'), lines.join('\n'));
+  const script = `Add-Type -AssemblyName System.Speech
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$voice.SelectVoice('Microsoft Zira Desktop')
+$format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(44100, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+$i = 0
+foreach ($line in Get-Content -LiteralPath (Join-Path $env:ODX_WORK 'lines.txt')) {
+  $voice.SetOutputToWaveFile((Join-Path $env:ODX_WORK "line$i.wav"), $format)
+  $voice.Speak($line)
+  $i++
+}
+$voice.Dispose()`;
+  const made = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, ODX_WORK: work }, stdio: 'inherit' });
+  if (made.status !== 0) throw new Error('The speech could not be made.');
+  return lines.map((_, i) => {
+    const wav = readFileSync(join(work, `line${i}.wav`));
+    const seconds = (wav.length - wav.indexOf('data') - 8) / wav.readUInt32LE(wav.indexOf('fmt ') + 16);
+    return { data: wav.toString('base64'), seconds };
+  });
+}
+const speech = makeSpeech();
 
 const chrome = spawn(chromePath, [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${join(work, 'profile')}`,
@@ -68,7 +103,18 @@ try {
   await tab.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: W, maxHeight: H });
   const started = Date.now();
   const cues = [];
-  const say = (text) => { console.log(text); cues.push({ at: (Date.now() - started) / 1000, text }); };
+  const now = () => (Date.now() - started) / 1000;
+  /** Lets the line being spoken finish before going on. */
+  const spoken = async (gap) => {
+    const last = cues.at(-1);
+    if (last) await wait(Math.max(0, (last.at + speech[cues.length - 1].seconds + gap - now()) * 1000));
+  };
+  const say = async () => {
+    await spoken(0.3);
+    const text = lines[cues.length];
+    console.log(text);
+    cues.push({ at: now(), text });
+  };
 
   /** Glides the pointer to what `find` returns, then clicks it for real. */
   async function click(find, after = 900) {
@@ -84,34 +130,35 @@ try {
   const field = (name) => `[...document.querySelectorAll('input[type=checkbox]')].find(c => c.closest('li,label,[role=treeitem],div').textContent.trim() === ${JSON.stringify(name)})`;
   const bar = `[...document.querySelectorAll('svg path')].filter(p => { const r = p.getBoundingClientRect(); return r.width > 30 && r.width < 90 && r.height > 40; })[0]`;
 
-  say('Open a CSV or Excel file. It is read on your own device.');
+  await say();
   await wait(2000);
   const csv = makeData();
   const { root } = await tab.send('DOM.getDocument', {});
   const { nodeIds } = await tab.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'input[type=file]' });
   await tab.send('DOM.setFileInputFiles', { nodeId: nodeIds[0], files: [csv] });
   await tab.run(`new Promise((ok) => { const t = setInterval(() => { if (${button('Suggest charts from my data')}) { clearInterval(t); ok(); } }, 100); })`);
-  say('Let the app suggest a page of charts.');
+  await say();
   await wait(1500);
   await click(button('Suggest charts from my data'), 3500);
-  say('Click a bar to filter the whole page. Click it again to clear.');
+  await say();
   await click(bar, 2800);
   await click(bar, 1500);
-  say('Add a page, tick the fields you want to see, and pick a chart type.');
+  await say();
   await click(button('New page'), 1200);
   await click(field('Product'), 1200);
   await click(field('Sales'), 1500);
   await click(button('Column chart'), 3000);
-  say('Change the colours on the Design tab.');
+  await say();
   await click(button('Page 1'), 1500);
   await click(button('Design'), 800);
   await click(button('Report theme'), 900);
   await click(button('Earth'), 2500);
-  say('Save keeps a file. Sign in to open it on your other devices, or to share it.');
+  await say();
   await click(`[...document.querySelectorAll('[role=tab]')].find(e => e.innerText.trim() === 'Home')`, 800);
   await tab.run(`Object.assign(document.getElementById('demo-pointer').style, { left: '1085px', top: '24px' })`);
-  await wait(4000);
-  const length = (Date.now() - started) / 1000;
+  await wait(1500);
+  await spoken(1);
+  const length = now();
 
   console.log(`captured ${frames.length} frames`);
   await tab.send('Page.stopScreencast');
@@ -128,6 +175,7 @@ try {
     await tab.run(`window.frames_.push(...${JSON.stringify(batch)})`);
   }
   console.log('encoding');
+  await tab.run(`window.speech_ = ${JSON.stringify(speech.map((s, i) => ({ data: s.data, at: cues[i].at })))}`);
   const video = await tab.run(`(async () => {
     // One picture in memory at a time: hundreds of decoded frames would not fit.
     const frames = window.frames_;
@@ -136,14 +184,29 @@ try {
     const canvas = Object.assign(document.createElement('canvas'), { width: ${W}, height: ${H} });
     const pen = canvas.getContext('2d');
     pen.drawImage(shown, 0, 0, ${W}, ${H});
-    const type = ['video/mp4;codecs=avc1.640028', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
-    if (!type) throw new Error('This Chrome cannot record MP4.');
-    const recorder = new MediaRecorder(canvas.captureStream(25), { mimeType: type, videoBitsPerSecond: 1200000 });
+    // AAC, so that the sound also plays on iPhones.
+    const type = 'video/mp4;codecs=avc1.640028,mp4a.40.2';
+    if (!MediaRecorder.isTypeSupported(type)) throw new Error('This Chrome cannot record MP4 with AAC sound.');
+    const audio = new AudioContext();
+    await audio.resume();
+    const track = audio.createMediaStreamDestination();
+    const clips = await Promise.all(window.speech_.map(async (s) => ({
+      at: s.at, sound: await audio.decodeAudioData(await (await fetch('data:audio/wav;base64,' + s.data)).arrayBuffer()),
+    })));
+    const stream = new MediaStream([...canvas.captureStream(25).getVideoTracks(), ...track.stream.getAudioTracks()]);
+    const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1200000, audioBitsPerSecond: 96000 });
     const parts = [];
     recorder.ondataavailable = (e) => parts.push(e.data);
     const stopped = new Promise((ok) => { recorder.onstop = ok; });
     recorder.start();
     const t0 = performance.now();
+    const from = audio.currentTime;
+    for (const { at, sound } of clips) {
+      const source = audio.createBufferSource();
+      source.buffer = sound;
+      source.connect(track);
+      source.start(from + at);
+    }
     let next = 1;
     while (performance.now() - t0 < ${Math.round(length * 1000)}) {
       const now = performance.now() - t0;
