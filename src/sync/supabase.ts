@@ -1,23 +1,36 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { SESSION_KEY, SUPABASE_KEY, SUPABASE_URL } from './config';
-import type { Backend, ReportRow } from './reports';
+import type { Backend, Device, ReportRow, Share } from './reports';
 
 export interface User {
   id: string;
   email: string;
+  name?: string;
+  /** The Google account's picture. */
+  picture?: string;
+  joined?: string;
+  lastSignIn?: string;
 }
 export interface Connection {
   user(): Promise<User | undefined>;
   onChange(listener: (user: User | undefined) => void): () => void;
   signInUrl(redirectTo: string): Promise<string>;
   signOut(): Promise<void>;
+  signOutOthers(): Promise<void>;
   backend: Backend;
 }
 
-const userOf = (session: Session | null): User | undefined =>
-  (session ? { id: session.user.id, email: session.user.email ?? 'your account' } : undefined);
+const userOf = (session: Session | null): User | undefined => {
+  if (!session) return undefined;
+  const { id, email, created_at, last_sign_in_at, user_metadata: about } = session.user;
+  // Name and picture are only shown to their owner; nothing is allowed or refused by them.
+  return {
+    id, email: email ?? 'your account', joined: created_at, lastSignIn: last_sign_in_at,
+    name: about?.full_name, picture: about?.avatar_url,
+  };
+};
 
-const COLUMNS = 'id,name,path,size,version,updated_at';
+const COLUMNS = 'id,name,path,size,version,updated_at,user_id,owner_email';
 const NOT_SET_UP = 'Account storage isn\u2019t set up yet: supabase/schema.sql has not been run in the Supabase project.';
 
 function check<T>({ data, error }: { data: T; error: { message: string; code?: string } | null }): T {
@@ -39,6 +52,13 @@ function backendOf(client: SupabaseClient): Backend {
     },
     getFile: async (path) => new Uint8Array(await (check(await files().download(path)) as Blob).arrayBuffer()),
     removeFile: async (path) => { check(await files().remove([path])); },
+    shares: async (reportId) => check(await client.from('report_shares').select('report_id,email,role').eq('report_id', reportId).order('email')) as Share[],
+    sharedWith: async (email) => check(await client.from('report_shares').select('report_id,email,role').eq('email', email.toLowerCase())) as Share[],
+    addShare: async (share) => { check(await client.from('report_shares').upsert(share, { onConflict: 'report_id,email' })); },
+    removeShare: async (reportId, email) => { check(await client.from('report_shares').delete().eq('report_id', reportId).eq('email', email)); },
+    devices: async () => check(await client.from('devices').select('id,label,created_at,last_seen').order('last_seen', { ascending: false })) as Device[],
+    saveDevice: async (device) => { check(await client.from('devices').upsert(device, { onConflict: 'user_id,id' })); },
+    removeDevices: async (ids) => { check(await client.from('devices').delete().in('id', ids)); },
   };
 }
 
@@ -62,6 +82,7 @@ export function connect(): Promise<Connection> {
         return data.url;
       },
       signOut: async () => { check({ data: null, ...(await client.auth.signOut({ scope: 'local' })) }); },
+      signOutOthers: async () => { check({ data: null, ...(await client.auth.signOut({ scope: 'others' })) }); },
       backend: backendOf(client),
     } satisfies Connection;
   });
