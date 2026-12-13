@@ -127,5 +127,6 @@ test('howToUsePlaysTheDemoWithCaptions', async () => {
   const video = document.querySelector('video')!;
   expect(video.getAttribute('src')).toBe('./demo/demo.mp4');
   expect(video.hasAttribute('controls')).toBe(true);
+  expect(video.muted).toBe(false); // the steps are spoken
   expect(video.querySelector('track')!.getAttribute('src')).toBe('./demo/demo.vtt');
 });
