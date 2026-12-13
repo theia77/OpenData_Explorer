@@ -1,0 +1,10 @@
+[
+  { "id": "intro", "title": "", "text": "This is OpenData Explorer. Turn a spreadsheet into an interactive report.", "say": "This is Open Data Explorer. Turn a spreadsheet into an interactive report.", "actions": [] },
+  { "id": "open", "title": "Open your data", "text": "Open a CSV or Excel file. It is read on your own device.", "say": "Open a C S V or Excel file. It's read on your own device.", "actions": [["open", 0.9]] },
+  { "id": "suggest", "title": "A dashboard in one click", "text": "One click, and you have a page of charts.", "actions": [["suggest", 1.0]] },
+  { "id": "filter", "title": "Click to filter", "text": "Click any bar and the whole page follows. Click it again to clear.", "actions": [["bar", 0.9], ["unbar", 3.3]] },
+  { "id": "build", "title": "Build your own page", "text": "Want your own view? Add a page, tick two fields, and pick a chart.", "actions": [["newPage", 1.3], ["product", 2.5], ["sales", 3.4], ["column", 4.2]] },
+  { "id": "theme", "title": "Make it yours", "text": "Then give the report your own look with a theme.", "actions": [["page1", 0.6], ["design", 1.6], ["theme", 2.5], ["earth", 3.5]] },
+  { "id": "save", "title": "Save, sync and share", "text": "Save it as a file. Or sign in to open it on your other devices, and share it.", "actions": [["home", 0.2], ["save", 1.0], ["signin", 3.0]] },
+  { "id": "outro", "title": "", "text": "OpenData Explorer. Open it, and try it with your own data.", "say": "Open Data Explorer. Open it, and try it with your own data.", "actions": [] }
+]
