@@ -15,6 +15,8 @@ const engines = warmEngine(() => createBrowserEngine());
 export function App() {
   const [loaded, setLoaded] = useState<LoadedProject | null>(null);
   const current = useRef<LoadedProject | null>(null);
+  /** Counts reloads, so a newer copy of a report starts with fresh view state. */
+  const [generation, setGeneration] = useState(0);
   const grouping = defaultGrouping(navigator.language);
   // A project replaced by another, or left for the open screen, releases its engine (worker and database).
   const replace = (next: LoadedProject | null) => {
@@ -33,7 +35,10 @@ export function App() {
   return (
     <AccountProvider>
       {loaded
-        ? <ReportView project={loaded} grouping={grouping} onHome={() => replace(null)} onProjectChange={replace} />
+        ? <ReportView
+            key={generation} project={loaded} grouping={grouping} onHome={() => replace(null)} onProjectChange={replace}
+            createEngine={engines.take} onReload={(next) => { setGeneration((g) => g + 1); replace(next); }}
+          />
         : <OpenScreen createEngine={engines.take} onLoaded={replace} />}
       <Guide stage={!loaded ? 'start' : loaded.dataset ? 'build' : 'layout'} />
     </AccountProvider>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { messageOf } from '../../app/loadProject';
 import { SESSION_KEY } from '../../sync/config';
+import { deviceId, registerDevice } from '../../sync/device';
 import { connect, type User } from '../../sync/supabase';
 import { Banner } from '../kit';
 import { AccountContext, type Account } from './context';
@@ -58,6 +59,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, [inSignInWindow, refresh]);
 
+  // Notes this browser under the person's devices once they are known.
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) void refresh().then((c) => registerDevice(c.backend)).catch(() => {});
+  }, [userId, refresh]);
+
   const signIn = useCallback(() => {
     setError(undefined);
     // Opened while the click still counts, before anything is awaited.
@@ -81,12 +88,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     signIn,
     signOut: async () => {
       try {
-        await (await refresh()).signOut();
+        const connection = await refresh();
+        const id = deviceId();
+        // While still signed in: afterwards the list can't be changed. It is only informative, so a failure is passed over.
+        if (id) await connection.backend.removeDevices([id]).catch(() => {});
+        await connection.signOut();
         setUser(undefined);
       } catch (e) {
         setError(messageOf(e));
       }
     },
+    signOutOthers: async () => (await refresh()).signOutOthers(),
   }), [user, signIn, refresh]);
 
   if (inSignInWindow) return <SignInDone />;

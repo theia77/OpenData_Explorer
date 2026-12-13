@@ -89,14 +89,18 @@ The one thing the app stores is, in your browser's IndexedDB on your computer, a
 
 ## Accounts and sync
 
-Signing in is optional and only used to open the same reports on more than one device. Signed out, the app sends nothing to any account service.
+Signing in is optional. It is used to open the same reports on more than one device and to share them. Signed out, the app sends nothing to any account service.
 
 - **Sign in** (with Google) opens a separate window, so work in the tab is kept.
-- **Save to account** uploads one report and all its rows. It asks first. After that, **Save** updates the account copy; **Save a copy to this computer** still makes a file.
+- **Save to account** uploads one report and all its rows. It asks first. After that the account copy saves itself a few seconds after each change; **Save a copy to this computer** still makes a file.
 - **In your account** on the start page lists those reports, to open or delete.
-- If another device changed a report, your save is not applied over it; you can keep yours as a copy.
-- A report can be at most 50 MB. Reports are private to your sign-in but not end-to-end encrypted: whoever runs the site's database can read them.
+- An open report notices when a newer version was saved elsewhere and offers **Load it**. A newer version is never overwritten; you can keep yours as a copy.
+- **Share** adds another Google account as viewer or editor. The report appears for them under **Shared with me**. No email is sent. Changes show after they are saved; two people do not edit the same screen live.
+- **Profile** shows your details and the devices you are signed in on, with **Sign out all other devices** (they lose access within an hour).
+- A report can be at most 50 MB. Reports are private to you and the people you share them with, but not end-to-end encrypted: whoever runs the site's database can read them.
 - **Sign out** ends the session on that device.
+
+**How to use**, in the header, plays a short demo of the app.
 
 Running your own copy: create a Supabase project, run `supabase/schema.sql` in its SQL editor, turn on Google sign-in, and put the project's URL and publishable key in `src/sync/config.ts`.
 

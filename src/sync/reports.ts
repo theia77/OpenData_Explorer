@@ -9,6 +9,8 @@ export interface CloudRef {
   version: number;
   userId: string;
   name: string;
+  /** Left out for your own report. A viewer can open it but not save into it. */
+  role?: 'owner' | Role;
 }
 
 /** The free plan's cap on one file. */
@@ -21,6 +23,23 @@ export interface ReportRow {
   size: number;
   version: number;
   updated_at: string;
+  /** The owner: someone else for a report shared with you. */
+  user_id?: string;
+  owner_email?: string | null;
+}
+
+export type Role = 'viewer' | 'editor';
+export interface Share {
+  report_id: string;
+  email: string;
+  role: Role;
+}
+/** A browser that has signed in. */
+export interface Device {
+  id: string;
+  label: string;
+  last_seen: string;
+  created_at?: string;
 }
 
 /** What the rest of this module needs from the account: the table and the bucket. */
@@ -34,6 +53,15 @@ export interface Backend {
   putFile(path: string, bytes: Uint8Array): Promise<void>;
   getFile(path: string): Promise<Uint8Array>;
   removeFile(path: string): Promise<void>;
+  /** Who one report is shared with (the owner's view). */
+  shares(reportId: string): Promise<Share[]>;
+  /** What is shared with this address. */
+  sharedWith(email: string): Promise<Share[]>;
+  addShare(share: Share): Promise<void>;
+  removeShare(reportId: string, email: string): Promise<void>;
+  devices(): Promise<Device[]>;
+  saveDevice(device: Device): Promise<void>;
+  removeDevices(ids: string[]): Promise<void>;
 }
 
 /** The account's copy was changed or deleted since this device opened it. */
@@ -56,18 +84,20 @@ export async function saveReport(
   const before = ref ? await backend.get(ref.id) : undefined;
   if (ref && before?.version !== ref.version) throw new ConflictError();
   const id = ref?.id ?? crypto.randomUUID();
-  const row: ReportRow = {
-    id,
+  // An editor saves into the owner's folder, and the report stays the owner's.
+  const owner = before?.user_id ?? userId;
+  const change = {
     name: name.slice(0, 200) || 'Untitled',
-    path: `${userId}/${id}/${crypto.randomUUID()}.odx`,
+    path: `${owner}/${id}/${crypto.randomUUID()}.odx`,
     size: bytes.byteLength,
     version: ref ? ref.version + 1 : 1,
     updated_at: new Date().toISOString(),
   };
+  const row: ReportRow = { ...before, id, user_id: owner, ...change };
   await backend.putFile(row.path, bytes);
   try {
     if (!ref) await backend.insert(row);
-    else if (!(await backend.update(id, ref.version, row))) throw new ConflictError();
+    else if (!(await backend.update(id, ref.version, change))) throw new ConflictError();
   } catch (e) {
     await tidy(backend, row.path);
     throw e;
