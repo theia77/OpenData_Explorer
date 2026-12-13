@@ -49,7 +49,7 @@ const chooseFiles = (view: ReturnType<typeof render>, files: File[]) => {
 test('landingHasImportDropZone', () => {
   const { view } = setup();
   expect(screen.getByText('Drop a CSV or Excel file here')).toBeTruthy();
-  expect(screen.getByText('Runs entirely in your browser. Your files are never uploaded.')).toBeTruthy();
+  expect(screen.getByText('Runs entirely on your device. Your files are never uploaded.')).toBeTruthy();
   const input = view.container.querySelector('input[type=file]') as HTMLInputElement;
   expect(input.accept).toBe('.csv,.xlsx');
   expect(input.multiple).toBe(true);
