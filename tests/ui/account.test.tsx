@@ -39,6 +39,7 @@ const account = (user?: string): Account => ({
   backend: async () => store.backend,
   signIn: vi.fn(),
   signOut: vi.fn(async () => {}),
+  signOutOthers: vi.fn(async () => {}),
 });
 const within_ = (a: Account) => ({ wrapper: ({ children }: { children: ReactNode }) => <AccountContext.Provider value={a}>{children}</AccountContext.Provider> });
 const project = () => datasetProject(createDataset(engine), 'sales');

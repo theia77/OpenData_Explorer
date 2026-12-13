@@ -44,3 +44,110 @@ create policy "own report files: add" on storage.objects for insert to authentic
 drop policy if exists "own report files: remove" on storage.objects;
 create policy "own report files: remove" on storage.objects for delete to authenticated
   using (bucket_id = 'reports' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Profile: the browsers a person has signed in on.
+create table if not exists public.devices (
+  id uuid not null,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  label text not null check (char_length(label) between 1 and 100),
+  created_at timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  primary key (user_id, id)
+);
+alter table public.devices enable row level security;
+revoke all on public.devices from anon;
+grant select, insert, update, delete on public.devices to authenticated;
+drop policy if exists "own devices" on public.devices;
+create policy "own devices" on public.devices for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Sharing: an owner lets other Google accounts view or edit a report.
+alter table public.reports add column if not exists owner_email text;
+-- Reports saved before this script had no sender recorded. (The guard below is re-created further down.)
+drop trigger if exists keep_owner on public.reports;
+update public.reports r set owner_email = u.email from auth.users u where u.id = r.user_id and r.owner_email is null;
+
+create table if not exists public.report_shares (
+  report_id uuid not null references public.reports (id) on delete cascade,
+  email text not null check (email = lower(email) and email like '%_@_%' and char_length(email) <= 320),
+  role text not null check (role in ('viewer', 'editor')),
+  created_at timestamptz not null default now(),
+  primary key (report_id, email)
+);
+create index if not exists report_shares_email on public.report_shares (email);
+
+-- These look past row-level security, so they live where the API cannot call them, and each asks who is calling.
+create schema if not exists private;
+grant usage on schema private to authenticated;
+
+-- The caller's address, only when Google vouches for it.
+create or replace function private.my_email() returns text language sql stable set search_path = '' as $$
+  select case when auth.jwt() -> 'app_metadata' ->> 'provider' = 'google' then lower(auth.jwt() ->> 'email') end
+$$;
+create or replace function private.owns(report uuid) returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.reports r where r.id = report and r.user_id = auth.uid())
+$$;
+create or replace function private.shared_role(report uuid) returns text language sql stable security definer set search_path = '' as $$
+  select s.role from public.report_shares s where s.report_id = report and s.email = private.my_email()
+$$;
+-- A file is `<owner>/<report>/<name>.odx`. What the caller's share allows on it.
+create or replace function private.file_role(object text) returns table (role text, current boolean)
+  language sql stable security definer set search_path = '' as $$
+  select s.role, r.path = object from public.reports r join public.report_shares s on s.report_id = r.id
+  where s.email = private.my_email() and r.user_id::text = split_part(object, '/', 1) and r.id::text = split_part(object, '/', 2)
+$$;
+revoke all on all functions in schema private from public;
+grant execute on all functions in schema private to authenticated;
+
+alter table public.report_shares enable row level security;
+revoke all on public.report_shares from anon;
+grant select, insert, update, delete on public.report_shares to authenticated;
+drop policy if exists "shares: owner manages" on public.report_shares;
+create policy "shares: owner manages" on public.report_shares for all to authenticated
+  using (private.owns(report_id)) with check (private.owns(report_id));
+drop policy if exists "shares: mine to see" on public.report_shares;
+create policy "shares: mine to see" on public.report_shares for select to authenticated using (email = private.my_email());
+drop policy if exists "shares: mine to leave" on public.report_shares;
+create policy "shares: mine to leave" on public.report_shares for delete to authenticated using (email = private.my_email());
+
+drop policy if exists "shared reports: read" on public.reports;
+create policy "shared reports: read" on public.reports for select to authenticated using (private.shared_role(id) is not null);
+drop policy if exists "shared reports: change" on public.reports;
+create policy "shared reports: change" on public.reports for update to authenticated
+  using (private.shared_role(id) = 'editor') with check (private.shared_role(id) = 'editor');
+
+-- The sender shown under "Shared with me" is taken from the sign-in, whatever the app sends.
+create or replace function private.stamp_owner() returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.owner_email := auth.jwt() ->> 'email';
+  return new;
+end $$;
+drop trigger if exists stamp_owner on public.reports;
+create trigger stamp_owner before insert on public.reports for each row execute function private.stamp_owner();
+
+-- Whoever saves, a report never changes hands, and its file stays in its own folder.
+create or replace function private.keep_owner() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.id <> old.id or new.user_id <> old.user_id or new.owner_email is distinct from old.owner_email then
+    raise exception 'a report cannot change owner';
+  end if;
+  if not starts_with(new.path, old.user_id::text || '/' || old.id::text || '/') then
+    raise exception 'a report file stays in its own folder';
+  end if;
+  return new;
+end $$;
+drop trigger if exists keep_owner on public.reports;
+create trigger keep_owner before update on public.reports for each row execute function private.keep_owner();
+
+drop policy if exists "shared report files: read" on storage.objects;
+create policy "shared report files: read" on storage.objects for select to authenticated
+  using (bucket_id = 'reports' and exists (select 1 from private.file_role(name)));
+drop policy if exists "shared report files: add" on storage.objects;
+create policy "shared report files: add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'reports' and exists (select 1 from private.file_role(name) f where f.role = 'editor'));
+-- An editor clears away replaced or failed uploads, never the file the report points at.
+drop policy if exists "shared report files: tidy" on storage.objects;
+create policy "shared report files: tidy" on storage.objects for delete to authenticated
+  using (bucket_id = 'reports' and exists (select 1 from private.file_role(name) f where f.role = 'editor' and not f.current));

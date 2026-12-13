@@ -770,6 +770,26 @@ body {
 .odx-accounterror { position: fixed; right: var(--odx-s-4); bottom: var(--odx-s-4); z-index: 80; max-width: 420px; }
 .odx-signindone { display: grid; place-items: center; min-height: 100vh; padding: var(--odx-s-5); text-align: center; }
 
+/* Profile, sharing and the demo */
+.odx-profile__picture { width: 56px; height: 56px; border-radius: 50%; }
+.odx-profile__facts { display: grid; gap: var(--odx-s-1); margin: 0; }
+.odx-profile__facts div { display: flex; justify-content: space-between; gap: var(--odx-s-4); }
+.odx-profile__facts dt { color: var(--odx-text-2); }
+.odx-profile__facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.odx-profile__subtitle { margin: var(--odx-s-3) 0 var(--odx-s-1); font-size: var(--odx-fs-md); }
+.odx-profile__devices, .odx-share__list { display: grid; gap: var(--odx-s-1); margin: 0 0 var(--odx-s-2); padding: 0; list-style: none; }
+.odx-profile__devices li, .odx-share__list li { display: flex; align-items: center; justify-content: space-between; gap: var(--odx-s-3); }
+.odx-share__list li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.odx-profile__when { color: var(--odx-text-2); font-size: var(--odx-fs-xs); }
+.odx-share__note { margin: 0; color: var(--odx-text-2); }
+.odx-share__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--odx-s-2); }
+.odx-share__form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--odx-fs-xs); color: var(--odx-text-2); }
+.odx-share__email { flex: 1; min-width: 200px; }
+.odx-share__form input, .odx-share__form select { height: 30px; padding: 0 var(--odx-s-2); font: inherit; color: var(--odx-text); background: var(--odx-surface); border: 1px solid var(--odx-border-strong); border-radius: var(--odx-r-md); }
+.odx-demo { display: block; width: min(880px, 80vw); max-height: 70vh; }
+.odx-dialog:has(.odx-demo) { width: auto; max-width: 92vw; }
+.odx-newer { display: flex; flex-wrap: wrap; gap: var(--odx-s-2); margin-top: var(--odx-s-1); }
+
 /* Data pane */
 .odx-datapane { display: flex; flex-direction: column; min-height: 100%; }
 .odx-datapane__search { position: relative; display: flex; align-items: center; padding: var(--odx-s-3) var(--odx-s-3) var(--odx-s-2); }
