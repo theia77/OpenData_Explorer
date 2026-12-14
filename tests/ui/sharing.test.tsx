@@ -130,3 +130,13 @@ test('howToUsePlaysTheDemoWithCaptions', async () => {
   expect(video.muted).toBe(false); // the steps are spoken
   expect(video.querySelector('track')!.getAttribute('src')).toBe('./demo/demo.vtt');
 });
+
+test('aVideoThatCannotBeLoadedSaysSoAndCanBeTriedAgain', async () => {
+  render(<HowToUse />);
+  await click('How to use');
+  fireEvent.error(document.querySelector('video')!);
+  expect(screen.getByRole('alert').textContent).toContain("The video couldn't be loaded");
+  expect(document.querySelector('video')).toBeNull();
+  await click('Try again');
+  expect(document.querySelector('video')).not.toBeNull();
+});
