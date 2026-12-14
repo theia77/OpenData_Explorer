@@ -1,3 +1,4 @@
+const isEmpty = (response: Response) => response.headers.get('content-length') === '0'; // as in public/sw.js
 const here = (path: string) => new URL(path, window.location.href.split(/[?#]/)[0]).href;
 
 /**
@@ -12,9 +13,11 @@ export async function keepOffline(): Promise<void> {
   if (!worker.controller) await new Promise((ok) => { worker.addEventListener('controllerchange', ok, { once: true }); });
   const assets = await caches.open('odx-assets');
   const keep = async (url: string) => {
-    if (await assets.match(url)) return;
+    const kept = await assets.match(url);
+    if (kept && !isEmpty(kept)) return;
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    if (isEmpty(response)) throw new Error(`${url}: empty`);
     await response.arrayBuffer(); // to the end
   };
   const own = [...document.querySelectorAll<HTMLElement>('script[src], link[rel="stylesheet"]')]
