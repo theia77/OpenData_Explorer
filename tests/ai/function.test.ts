@@ -5,7 +5,7 @@ const tables = [{ name: 'sales', columns: [{ name: 'region', type: 'string' }], 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const plan = { visuals: [{ type: 'column' }], notDone: '' };
 
-/** Stands for Supabase (who is asking, how many questions are left) and Gemini. */
+/** Stands for Supabase (who is asking, how many questions are left) and the AI. */
 function env(over: { user?: number; left?: unknown; ai?: Response; key?: string } = {}) {
   const calls: { url: string; init: RequestInit }[] = [];
   const fetch = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
@@ -29,9 +29,11 @@ test('aSignedInPersonGetsAPlanAndSeesWhatIsLeft', async () => {
   const res = await handle(ask(good), e.value);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ plan, left: 19 });
-  const ai = e.calls.find((c) => c.url.includes('generativelanguage.googleapis.com'))!;
+  const ai = e.calls.find((c) => c.url.includes('integrate.api.nvidia.com'))!;
   expect(new Headers(ai.init.headers).get('authorization')).toBe('Bearer test-key');
   expect(String(ai.init.body)).toContain('region');
+  // The service streams and thinks at length unless told not to; the reply is read as one JSON answer.
+  expect(JSON.parse(String(ai.init.body))).toMatchObject({ stream: false, chat_template_kwargs: { enable_thinking: false } });
   expect(res.headers.get('access-control-allow-origin')).toBe('*');
 });
 
@@ -62,7 +64,7 @@ test.each([
   const res = await handle(request, e.value);
   expect(res.status).toBe(status);
   expect((await res.json()).error).toBeTruthy();
-  expect(e.calls.some((c) => c.url.includes('generativelanguage.googleapis.com'))).toBe(false);
+  expect(e.calls.some((c) => c.url.includes('integrate.api.nvidia.com'))).toBe(false);
 });
 
 test('aBusyOrGarbledAiIsSaidPlainly', async () => {

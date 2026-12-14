@@ -18,6 +18,7 @@ import { useImport } from './data/ImportFlow';
 import { createDataset } from '../data/dataset';
 import { datasetProject } from '../data/workspace';
 import { openOdx } from '../data/odx';
+import { receiveFiles } from '../app/incoming';
 import type { DirHandle } from '../app/pbipWrite';
 import { duplicateNames, snapshotPages } from '../project/pbipSave';
 
@@ -167,6 +168,11 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     const first = list.find((f) => src === f.name || src.startsWith(`${f.name}, sheet `)) ?? list[0];
     onLoaded(datasetProject(done.dataset, first.name.replace(/\.[^.]*$/, '') || first.name));
   };
+
+  // Files opened with the installed app, or shared to it.
+  const incoming = useRef(importFiles);
+  incoming.current = importFiles;
+  useEffect(() => receiveFiles((list) => void incoming.current(list)), []);
 
   /** A report with no tables yet: data is added from its ribbon. */
   const startBlank = async () => {
@@ -425,8 +431,8 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
         <LockKeyhole size={14} aria-hidden="true" />
         <span>
           {account
-            ? 'Runs in your browser. Nothing is uploaded unless you sign in and choose Save to account. Ask AI sends your question and column names.'
-            : 'Runs entirely in your browser. Your files are never uploaded.'}
+            ? 'Runs on your device. Nothing is uploaded unless you sign in and choose Save to account. Ask AI sends your question and column names.'
+            : 'Runs entirely on your device. Your files are never uploaded.'}
         </span>
         <a href="./welcome.html">What this app does</a>
       </footer>

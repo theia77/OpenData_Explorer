@@ -26,7 +26,13 @@ function SignInDone() {
       if (user) window.close();
     }, (e) => setResult(`Sign-in didn\u2019t finish: ${messageOf(e)}`));
   }, []);
-  return <main className="odx-signindone" role="status">{result}</main>;
+  return <main className="odx-signindone" role="status">
+    <div>
+      <p>{result}</p>
+      {/* On a phone the installed app may open this page itself, with no window to close. */}
+      {result.startsWith('You are') && <a href="./">Open the app</a>}
+    </div>
+  </main>;
 }
 
 export function AccountProvider({ children }: { children: ReactNode }) {

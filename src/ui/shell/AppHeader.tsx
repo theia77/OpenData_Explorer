@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ChartColumnBig, House } from 'lucide-react';
 import { ThemeToggle } from '../kit';
 import { AccountButton } from '../account/AccountButton';
+import { InstallApp } from './InstallApp';
 import { HowToUse } from './HowToUse';
 
 interface Props {
@@ -52,15 +53,16 @@ export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
       </div>
       <div className="odx-appheader__actions">
         {actions}
+        {!onHome && <InstallApp />}
         <HowToUse />
         <AccountButton />
         <ThemeToggle />
         {onHome && (
           <>
             <span className="odx-appheader__divider" aria-hidden="true" />
-            <button type="button" className="odx-btn odx-btn--subtle odx-appheader__homebtn" onClick={onHome} title="Back to the start page">
+            <button type="button" className="odx-btn odx-btn--subtle odx-appheader__homebtn" onClick={onHome} aria-label="Home" title="Back to the start page">
               <House size={16} aria-hidden="true" />
-              <span>Home</span>
+              <span className="odx-hide-narrow">Home</span>
             </button>
           </>
         )}

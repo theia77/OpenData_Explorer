@@ -72,7 +72,7 @@ test('theDialogSaysWhatIsSentAndWhatWasNotDone', async () => {
   view(a);
   await click('Ask AI');
   expect(screen.getByRole('dialog', { name: 'Ask AI' }).textContent).toContain('Your rows are not sent');
-  expect(screen.getByRole('dialog', { name: 'Ask AI' }).textContent).toContain('may use them to improve its products');
+  expect(screen.getByRole('dialog', { name: 'Ask AI' }).textContent).toContain('go to NVIDIA, which may use them to improve its products');
   await click('Cancel');
   await ask('total sales in 2025');
   const dialog = screen.getByRole('dialog', { name: 'Ask AI' });
