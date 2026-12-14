@@ -12,9 +12,9 @@ export function AccountButton() {
   const { user } = account;
   if (!user) {
     return (
-      <button type="button" className="odx-btn odx-btn--subtle" onClick={account.signIn} title="Sign in with Google to sync reports between devices">
+      <button type="button" className="odx-btn odx-btn--subtle" onClick={account.signIn} aria-label="Sign in" title="Sign in with Google to sync reports between devices">
         <CircleUserRound size={16} aria-hidden="true" />
-        <span>Sign in</span>
+        <span className="odx-hide-narrow">Sign in</span>
       </button>
     );
   }

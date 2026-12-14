@@ -6,7 +6,7 @@ import type { DataType } from '../../model/types';
 import { Banner } from '../kit';
 import { cellText } from './cell';
 
-export const ROW_HEIGHT = 28;
+export const ROW_HEIGHT = 34;
 export const PAGE_SIZE = 200;
 
 /**
@@ -116,7 +116,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
       {error && <div className="odx-grid__error"><Banner tone="error" title="Could not read this table">{error}</Banner></div>}
       <div
         ref={scroller} className="odx-grid" tabIndex={0} role="region" aria-label={`${table} data`} onScroll={measure}
-        style={{ ['--odx-grid-cols' as string]: `56px repeat(${columns.length}, minmax(120px, 200px))` }}
+        style={{ ['--odx-grid-cols' as string]: `64px repeat(${columns.length}, minmax(140px, 220px))` }}
       >
         <div className="odx-grid__inner" role="grid" aria-rowcount={total} aria-colcount={columns.length + 1}>
           <div className="odx-grid__head" role="row" style={{ height: ROW_HEIGHT * 1.5 }}>

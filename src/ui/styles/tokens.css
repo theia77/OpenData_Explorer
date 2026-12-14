@@ -73,21 +73,22 @@
   --odx-shadow-2: 0 6px 20px rgba(16, 24, 40, .08), 0 1px 3px rgba(16, 24, 40, .05);
   --odx-shadow-accent: none;
 
-  /* Type: system fonts only (no web fonts). Compact desktop-tool density. */
+  /* Type: system fonts only (no web fonts). Body text is 15px on a laptop and 16px on a phone (below);
+     headings step up clearly from it, and nothing is under 12px. */
   --odx-font: "Segoe UI", "Segoe UI Web", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --odx-font-display: "Segoe UI Semibold", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --odx-fs-2xs: 11px;
-  --odx-fs-xs: 12px;
-  --odx-fs-sm: 12px;
-  --odx-fs-md: 13px;
-  --odx-fs-lg: 15px;
-  --odx-fs-xl: 18px;
-  --odx-fs-2xl: 24px;
+  --odx-fs-2xs: 12px;
+  --odx-fs-xs: 13px;
+  --odx-fs-sm: 14px;
+  --odx-fs-md: 15px;
+  --odx-fs-lg: 18px;
+  --odx-fs-xl: 22px;
+  --odx-fs-2xl: 30px;
   --odx-fs-3xl: 38px;
 
   /* Control heights */
-  --odx-h-sm: 28px;
-  --odx-h-md: 32px;
+  --odx-h-sm: 32px;
+  --odx-h-md: 36px;
 
   --odx-ease: cubic-bezier(.2, 0, 0, 1);
 
@@ -105,6 +106,20 @@
   --odx-canvas-text: #252423;
   --odx-canvas-line: #E1DFDD;
   --odx-canvas-lift: 0 12px 28px rgba(16, 24, 40, .08);
+}
+
+/* A phone: larger text, and controls a thumb can hit. */
+@media (max-width: 599px) {
+  :root {
+    --odx-fs-2xs: 13px;
+    --odx-fs-xs: 14px;
+    --odx-fs-sm: 15px;
+    --odx-fs-md: 16px;
+    --odx-fs-lg: 20px;
+    --odx-fs-2xl: 28px;
+    --odx-h-sm: 40px;
+    --odx-h-md: 44px;
+  }
 }
 
 :root[data-theme="dark"] {

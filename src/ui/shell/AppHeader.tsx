@@ -60,9 +60,9 @@ export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
         {onHome && (
           <>
             <span className="odx-appheader__divider" aria-hidden="true" />
-            <button type="button" className="odx-btn odx-btn--subtle odx-appheader__homebtn" onClick={onHome} title="Back to the start page">
+            <button type="button" className="odx-btn odx-btn--subtle odx-appheader__homebtn" onClick={onHome} aria-label="Home" title="Back to the start page">
               <House size={16} aria-hidden="true" />
-              <span>Home</span>
+              <span className="odx-hide-narrow">Home</span>
             </button>
           </>
         )}
