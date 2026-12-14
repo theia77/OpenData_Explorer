@@ -84,3 +84,14 @@ test('keepingTheAppOfflineFetchesWhatIsMissingAndKeepsThePageOfThisVersion', asy
   await keepOffline();
   expect(caches.stores.get('odx-page')!.size).toBe(0);
 });
+
+test('aPartThatArrivesEmptyStopsThePageBeingKept', async () => {
+  document.head.innerHTML = '<script src="./assets/index-AAAAAAAA.js"></script>';
+  const caches = fakeCaches();
+  vi.stubGlobal('caches', caches);
+  vi.stubGlobal('navigator', { serviceWorker: { ready: Promise.resolve(), controller: {} } });
+  vi.stubGlobal('fetch', async (url: string) => (url.endsWith('.js')
+    ? new Response('', { headers: { 'content-length': '0' } }) : new Response('<script src="./assets/index-AAAAAAAA.js">')));
+  await expect(keepOffline()).rejects.toThrow('empty');
+  expect(caches.stores.get('odx-page')).toBeUndefined();
+});
