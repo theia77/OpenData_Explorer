@@ -1,9 +1,9 @@
 import type { Model, Relationship } from '../../model/types';
 
 /** Model diagram geometry, in CSS pixels. */
-export const CARD_WIDTH = 208;
-export const HEADER = 36;
-export const ROW = 26;
+export const CARD_WIDTH = 236;
+export const HEADER = 40;
+export const ROW = 30;
 const PAD = 6;
 const GAP_X = 104;
 const GAP_Y = 48;
