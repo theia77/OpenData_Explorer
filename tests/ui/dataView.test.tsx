@@ -105,13 +105,13 @@ test('virtualPages', async () => {
   const region = await screen.findByRole('region', { name: 'big data' });
   await waitFor(() => expect(screen.getByText('big: 1,000 rows, 1 column')).toBeTruthy());
   await act(async () => {
-    region.scrollTop = 14000;
+    region.scrollTop = 17000;
     fireEvent.scroll(region);
   });
   await waitFor(() => expect(within(region).getByText('501')).toBeTruthy());
   expect(seen.some((s) => s.includes('OFFSET 400'))).toBe(true);
   await waitFor(() => expect(within(region).getAllByText('501').length).toBe(2)); // row number and its value
-  expect(ROW_HEIGHT).toBe(28);
+  expect(ROW_HEIGHT).toBe(34);
 });
 
 test('unsupportedTableBanner', async () => {
