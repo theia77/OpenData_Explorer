@@ -150,15 +150,15 @@ test('layoutLinesLeaveEachBoxOnTheSideFacingTheOther', () => {
   };
   const { boxes, width, height } = layoutTables(model);
   // Five tables: three a row.
-  expect([...boxes.values()].map((b) => [b.x, b.y])).toEqual([[24, 24], [336, 24], [648, 24], [24, 166], [336, 166]]);
-  expect([width, height]).toEqual([880, 284]);
+  expect([...boxes.values()].map((b) => [b.x, b.y])).toEqual([[24, 24], [364, 24], [704, 24], [24, 178], [364, 178]]);
+  expect([width, height]).toEqual([964, 308]);
   const rel = (from: string, to: string) => ({ name: 'r', fromTable: from, fromColumn: 'x', toTable: to, toColumn: 'k', crossFilter: 'single' as const, isActive: true });
   const right = relationshipLine(model, boxes, rel('a', 'b'))!;
-  expect([right.many, right.one, right.manyDir, right.oneDir]).toEqual([{ x: 232, y: 99 }, { x: 336, y: 73 }, 1, -1]);
+  expect([right.many, right.one, right.manyDir, right.oneDir]).toEqual([{ x: 260, y: 109 }, { x: 364, y: 79 }, 1, -1]);
   const left = relationshipLine(model, boxes, rel('b', 'a'))!;
-  expect([left.many.x, left.one.x, left.manyDir, left.oneDir]).toEqual([336, 232, -1, 1]);
+  expect([left.many.x, left.one.x, left.manyDir, left.oneDir]).toEqual([364, 260, -1, 1]);
   const stacked = relationshipLine(model, boxes, rel('d', 'a'))!;
-  expect([stacked.many.x, stacked.one.x, stacked.manyDir, stacked.oneDir]).toEqual([232, 232, 1, 1]);
+  expect([stacked.many.x, stacked.one.x, stacked.manyDir, stacked.oneDir]).toEqual([260, 260, 1, 1]);
   expect(relationshipLine(model, boxes, rel('a', 'nope'))).toBeUndefined();
 });
 
