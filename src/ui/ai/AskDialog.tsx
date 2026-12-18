@@ -63,7 +63,7 @@ export function AskDialog({ account, model, onPlan, onClose }: Props) {
         <span>What do you want to see?</span>
         <textarea rows={3} maxLength={500} value={question} placeholder="Total sales by region, and the average price" onChange={(e) => setQuestion(e.target.value)} />
       </label>
-      <p className="odx-ask__privacy">Your question and the names of your tables and columns go to NVIDIA, which may use them to improve its products. Don’t type personal or confidential details. Your rows are not sent.</p>
+      <p className="odx-ask__privacy">Your question and the names of your tables and columns go to Google’s Gemini AI. Google may use them to improve its products. Your rows are not sent.</p>
       {error && <Banner tone="error">{error}</Banner>}
       {done && (
         <div className="odx-ask__result" role="status">

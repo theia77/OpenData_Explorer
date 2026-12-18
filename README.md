@@ -124,8 +124,8 @@ The AI receives your question and the names of your tables and columns, never yo
 To set it up in your own Supabase project:
 
 1. Run `supabase/schema.sql` in the SQL editor (running it again is harmless).
-2. Create an API key at [build.nvidia.com](https://build.nvidia.com). NVIDIA's free key is a trial: it is for testing and evaluation, not for a public app, and NVIDIA can use what is sent to improve its products. Use a provider whose terms allow production before offering Ask AI to others.
-3. In the Supabase dashboard, under Edge Functions → Secrets, add `NVIDIA_API_KEY` with that key. The key stays on the server: never put it in the app or the repository.
+2. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey). On Google’s free plan, questions and column names can be used to improve its products, and the app may not be offered to people in the EEA, Switzerland or the UK; use a paid plan for a public site.
+3. In the Supabase dashboard, under Edge Functions → Secrets, add `GEMINI_API_KEY` with that key. The key stays on the server: never put it in the app or the repository.
 4. Deploy `supabase/functions/ask/index.ts` as a function named `ask` (Edge Functions → Deploy a new function → Via Editor).
 
 ## Supported browsers

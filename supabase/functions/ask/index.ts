@@ -1,5 +1,5 @@
 // "Ask AI" for OpenData Explorer: a Supabase Edge Function named `ask`.
-// It holds the AI key (the NVIDIA_API_KEY secret) so the key is never in the app. It sends the question and the names of
+// It holds the AI key (the GEMINI_API_KEY secret) so the key is never in the app. It sends the question and the names of
 // the tables and columns to the AI and returns which visuals to draw. No data values come here.
 // One file with no imports, so it can be pasted into the dashboard's editor.
 
@@ -9,7 +9,7 @@ export interface Env {
   fetch: typeof fetch;
 }
 
-const MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+const MODEL = 'gemini-4-hydrogen';
 const CORS = {
   'access-control-allow-origin': '*', // a request is only ever accepted on the signed-in token it carries
   'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info',
@@ -72,11 +72,11 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   if (typeof left !== 'number') return refuse(503, 'Ask AI isn\u2019t set up yet: run supabase/schema.sql in the Supabase project.');
   if (left < 0) return refuse(429, 'You have used today\u2019s questions. More tomorrow.');
 
-  const ai = await env.fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+  const ai = await env.fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
     method: 'POST',
     headers: { authorization: `Bearer ${env.aiKey}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL, stream: false, temperature: 0.2, max_tokens: 2048, chat_template_kwargs: { enable_thinking: false },
+      model: MODEL, reasoning_effort: 'low',
       messages: [
         { role: 'system', content: INSTRUCTIONS },
         { role: 'user', content: JSON.stringify({ request: asked.question, tables: asked.tables }) },
@@ -104,6 +104,6 @@ interface DenoRuntime {
 const deno = (globalThis as unknown as { Deno?: DenoRuntime }).Deno;
 deno?.serve((req) => handle(req, {
   supabaseUrl: deno.env.get('SUPABASE_URL') ?? '',
-  aiKey: deno.env.get('NVIDIA_API_KEY'),
+  aiKey: deno.env.get('GEMINI_API_KEY'),
   fetch,
 }));
