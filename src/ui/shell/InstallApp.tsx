@@ -1,4 +1,4 @@
-import { MonitorSmartphone } from 'lucide-react';
+import { MonitorSmartphone } from '../icons';
 import { useInstall } from '../../app/install';
 
 /** Puts the app on this phone or laptop. Shown only where the browser can do that and it isn't done yet. */

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, X } from '../icons';
 import { checkNewTableName, type Dataset } from '../../data/dataset';
 import { JOIN_KINDS, mergePlan, mergeTables, previewMerge, type JoinKind, type MergeSpec } from '../../data/combine';
 import { Button, Dialog, IconButton } from '../kit';

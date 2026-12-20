@@ -1,5 +1,5 @@
 /** The ribbon's Design tab: the report's theme and the page, and the dialog that sets single colours. */
-import { Palette, RectangleHorizontal, SwatchBook } from 'lucide-react';
+import { Palette, RectangleHorizontal, SwatchBook } from '../icons';
 import { setPageBackground, setPageSize, setTheme, setThemeColor, setWallpaper, THEME_PRESETS, type ThemePreset } from '../../builder/format';
 import type { Page, Report } from '../../report/types';
 import { Colour, NumberField, type Edit } from '../builder/FormatTab';

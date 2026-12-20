@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Filter, MoreHorizontal, Pencil, Plus, Search, Sheet, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Filter, MoreHorizontal, Pencil, Plus, Search, Sheet, Trash2, X } from '../icons';
 import { isBuilderType, ROLE_SPEC } from '../../builder/report';
 import type { Measure, Model } from '../../model/types';
 import type { FieldRef, Visual } from '../../report/types';

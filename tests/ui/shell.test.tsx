@@ -215,8 +215,8 @@ test('aReadOnlyProjectHasOnlyFileAndViewInItsRibbon', () => {
   fireEvent.click(within(theme).getByRole('button', { name: 'Dark' }));
   expect(document.documentElement.dataset.theme).toBe('dark');
   expect(within(theme).getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true');
-  // The header's toggle follows the ribbon's choice.
-  expect(screen.getByRole('button', { name: /^Theme: dark/ })).toBeTruthy();
+  // The header's theme menu follows the ribbon's choice.
+  expect(screen.getByRole('button', { name: /^Theme: Dark,/ })).toBeTruthy();
 });
 
 test('ribbonStartPageAsksBeforeLeavingADataset', async () => {

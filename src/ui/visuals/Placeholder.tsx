@@ -1,4 +1,4 @@
-import { CircleSlash } from 'lucide-react';
+import { CircleSlash } from '../icons';
 import { PBIX_LAYOUT_ONLY_MESSAGE } from '../../project/pbix';
 import { Spinner as KitSpinner } from '../kit';
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FileChartColumn, Trash2 } from 'lucide-react';
+import { FileChartColumn, Trash2 } from '../icons';
 import { messageOf } from '../../app/loadProject';
 import { deleteReport, type ReportRow, type Role } from '../../sync/reports';
 import { sizeOf, whenOf } from './text';

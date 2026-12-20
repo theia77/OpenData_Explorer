@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { CircleAlert, CircleCheck, LayoutDashboard, MousePointerClick, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, LayoutDashboard, MousePointerClick, X } from '../icons';
 import { isBuilderType, ROLE_SPEC, textboxText, VISUAL_TYPES, type BuilderVisualType } from '../../builder/report';
 import { TEMPLATES, type TemplateId } from '../../builder/templates';
 import type { Visual } from '../../report/types';

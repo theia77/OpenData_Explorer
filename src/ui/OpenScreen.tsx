@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
   ChevronRight, FileArchive, FileChartColumn, FileInput, FilePlus2, FileSpreadsheet, FileText, FolderOpen, House, LockKeyhole, Upload,
-} from 'lucide-react';
+} from './icons';
 import { openFolderWithPicker, openPbixWithPicker, rememberedResolver } from '../app/fileAccess';
 import { formatGb, loadPbixProject, loadProject, type LoadedProject } from '../app/loadProject';
 import { findPbipProjectsDetailed, type PbipProject, type SkippedProject } from '../project/pbip';
@@ -292,12 +292,12 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             <>
               <h1 className="odx-start__title">Select a data source or start with a blank report</h1>
               <div className="odx-tiles">
-                <Tile icon={<FilePlus2 size={28} />} tone="report" title="Blank report" note="Start empty" disabled={busy} onClick={startBlank} />
-                <Tile icon={<FileSpreadsheet size={28} />} tone="data" title="Excel workbook" note=".xlsx" disabled={busy} onClick={() => excelPicker.current?.click()} />
-                <Tile icon={<FileText size={28} />} tone="data" title="CSV file" note=".csv" disabled={busy} onClick={() => csvPicker.current?.click()} />
-                <Tile icon={<FileArchive size={28} />} tone="file" title="Open a saved report" note=".odx, editable" disabled={busy} onClick={() => reportPicker.current?.click()} />
-                <Tile icon={<FileInput size={28} />} tone="report" title="Open a .pbix file" note="Layout only" disabled={busy} onClick={choosePbix} />
-                <Tile icon={<FolderOpen size={28} />} tone="report" title="Open a project folder" note=".pbip, move visuals" disabled={busy} onClick={choose} />
+                <Tile icon={<FilePlus2 size={32} />} tone="report" title="Blank report" note="Start empty" disabled={busy} onClick={startBlank} />
+                <Tile icon={<FileSpreadsheet size={32} />} tone="data" title="Excel workbook" note=".xlsx" disabled={busy} onClick={() => excelPicker.current?.click()} />
+                <Tile icon={<FileText size={32} />} tone="data" title="CSV file" note=".csv" disabled={busy} onClick={() => csvPicker.current?.click()} />
+                <Tile icon={<FileArchive size={32} />} tone="file" title="Open a saved report" note=".odx, editable" disabled={busy} onClick={() => reportPicker.current?.click()} />
+                <Tile icon={<FileInput size={32} />} tone="report" title="Open a .pbix file" note="Layout only" disabled={busy} onClick={choosePbix} />
+                <Tile icon={<FolderOpen size={32} />} tone="report" title="Open a project folder" note=".pbip, move visuals" disabled={busy} onClick={choose} />
               </div>
               <button
                 ref={dropZone} type="button" className={dragging ? 'odx-drop odx-drop--active' : 'odx-drop'}

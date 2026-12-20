@@ -1,4 +1,4 @@
-import { Database, Filter, LayoutGrid, ListTree, Scan } from 'lucide-react';
+import { Database, Filter, LayoutGrid, ListTree, Scan } from '../icons';
 import type { RibbonCommand, RibbonTab } from '../shell/Ribbon';
 import { THEME_ICONS, type ThemeMode } from '../kit';
 import type { PageView, ViewPrefs } from './prefs';

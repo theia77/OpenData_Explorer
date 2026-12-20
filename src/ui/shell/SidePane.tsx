@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react';
-import { ChevronLeft, PanelRightClose } from 'lucide-react';
+import { ChevronLeft, PanelRightClose } from '../icons';
 import { IconButton } from '../kit';
 
 interface Props {

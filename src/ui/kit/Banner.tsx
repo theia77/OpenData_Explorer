@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from '../icons';
 import { IconButton } from './IconButton';
 
 const ICONS = { info: Info, warning: TriangleAlert, error: CircleAlert, success: CircleCheck };

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Eraser, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eraser, X } from './icons';
 import type { LoadedProject } from '../app/loadProject';
 import { formatValue, type Grouping } from '../format/format';
 import { findColumn } from '../model/load';

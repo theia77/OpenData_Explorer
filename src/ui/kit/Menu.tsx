@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Check } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Check } from '../icons';
 
 /**
  * A menu command. `checked` makes it one of a set of choices (a menuitemradio with a tick when chosen); `divider`
- * draws a line above it.
+ * draws a line above it; `section` puts a small heading above it, starting a group.
  */
-export type MenuItem = { label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean; checked?: boolean; divider?: boolean };
+export type MenuItem = {
+  label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean; checked?: boolean; divider?: boolean; section?: string;
+};
 export type MenuProps = {
   trigger: (p: { open: boolean; toggle: () => void; ref: Ref<HTMLButtonElement> }) => ReactNode;
   items: MenuItem[];
@@ -15,9 +17,11 @@ export type MenuProps = {
    * pane doesn't clip it. Not for menus inside a transformed element such as the report canvas.
    */
   fixed?: boolean;
+  /** Text shown at the top of the list, not a command: for example who is signed in. */
+  header?: ReactNode;
 };
 
-export function Menu({ trigger, items, align = 'start', fixed = false }: MenuProps) {
+export function Menu({ trigger, items, align = 'start', fixed = false, header }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<React.CSSProperties>();
   const listRef = useRef<HTMLDivElement>(null);
@@ -109,14 +113,16 @@ export function Menu({ trigger, items, align = 'start', fixed = false }: MenuPro
           ref={listRef} className={`odx-menu__list odx-menu__list--${align}`} role="menu"
           style={fixed ? (place ?? { position: 'fixed', visibility: 'hidden' }) : undefined}
         >
+          {header && <div className="odx-menu__header">{header}</div>}
           {items.map((item, i) => (
+            <Fragment key={item.label}>
+            {item.section && <div className={item.divider ? 'odx-menu__section odx-menu__item--divider' : 'odx-menu__section'} aria-hidden="true">{item.section}</div>}
             <button
-              key={item.label}
               ref={(el) => { itemRefs.current[i] = el; }}
               type="button"
               role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
               aria-checked={item.checked}
-              className={item.divider ? 'odx-menu__item odx-menu__item--divider' : 'odx-menu__item'}
+              className={item.divider && !item.section ? 'odx-menu__item odx-menu__item--divider' : 'odx-menu__item'}
               disabled={item.disabled}
               onClick={() => select(item)}
               onKeyDown={(e) => onKeyDown(e, i)}
@@ -125,6 +131,7 @@ export function Menu({ trigger, items, align = 'start', fixed = false }: MenuPro
               {item.icon}
               {item.label}
             </button>
+            </Fragment>
           ))}
         </div>
       )}

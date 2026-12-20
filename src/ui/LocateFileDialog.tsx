@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FolderSearch } from 'lucide-react';
+import { FolderSearch } from './icons';
 import { setLocateHandler, type LocatedFile } from '../app/fileAccess';
 import type { FileNeed } from '../m/toSql';
 import { Button, Dialog } from './kit';
