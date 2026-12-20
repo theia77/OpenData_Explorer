@@ -5,7 +5,7 @@ import { registerEngineFile } from '../engine/sandbox';
 import { MODEL_TYPE_MAP } from '../m/toSql';
 import { messageOf } from '../app/loadProject';
 import { freeName } from './order';
-import type { DataColumn } from './steps';
+import { DATE_PARTS, type DataColumn } from './steps';
 import type { Measure, Relationship } from '../model/types';
 import type { Condition, Literal, Report } from '../report/types';
 
@@ -14,7 +14,8 @@ import type { Condition, Literal, Report } from '../report/types';
  * in the manifest, so nothing is guessed when it is read back. (DuckDB-WASM has no built-in Parquet, and the sandbox
  * forbids fetching it.)
  */
-export const ODX_VERSION = 1;
+/** The newest file format this app reads. Version 2 adds date steps; a file without one is still written as 1. */
+export const ODX_VERSION = 2;
 const FORMAT = 'opendata-explorer-report';
 
 /** What the user picked on the report: slicer selections and filter-card conditions. */
@@ -54,7 +55,7 @@ const byName = <T>(entries: [string, T][]) => [...entries].sort((a, b) => a[0].l
 function snapshot(ds: Dataset, view: SavedView) {
   return {
     format: FORMAT,
-    version: ODX_VERSION,
+    version: ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
     tables: ds.tables.map((t, i) => ({
       name: t.name,
       source: t.source,
@@ -139,7 +140,8 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 const every = (v: unknown, test: (x: any) => boolean): boolean => Array.isArray(v) && v.every(test);
 const isType = (v: unknown) => isText(v) && Object.hasOwn(MODEL_TYPE_MAP, v);
 const isStep = (s: unknown) => isObject(s) && isText(s.column)
-  && (s.kind === 'remove' || (s.kind === 'rename' && isText(s.to)) || (s.kind === 'changeType' && isType(s.to)));
+  && (s.kind === 'remove' || (s.kind === 'rename' && isText(s.to)) || (s.kind === 'changeType' && isType(s.to))
+    || (s.kind === 'datePart' && isText(s.to) && (DATE_PARTS as readonly unknown[]).includes(s.part)));
 const isPair = (v: unknown) => Array.isArray(v) && v.length === 2 && isText(v[0]);
 
 const isTable = (t: unknown) => isObject(t)

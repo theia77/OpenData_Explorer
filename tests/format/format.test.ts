@@ -195,3 +195,16 @@ describe('more edge cases', () => {
     expect(formatValue(1.005, '0%', 'international')).toBe('101%');
   });
 });
+
+test('datesTakePowerBiDateFormats', async () => {
+  const { formatDateText } = await import('../../src/format/format');
+  expect(formatValue('2025-01-01T00:00:00', 'mmm yyyy', 'international')).toBe('Jan 2025');
+  expect(formatValue('2025-01-01T00:00:00', 'yyyy', 'international')).toBe('2025');
+  expect(formatDateText('2024-03-09', 'dd/mm/yy')).toBe('09/03/24');
+  expect(formatDateText('2024-03-09 13:45:00', 'dddd d mmmm yyyy')).toBe('Saturday 9 March 2024');
+  expect(formatDateText('2024-03-09', '"Week of" d mmm')).toBe('Week of 9 Mar');
+  // Times and named formats are left alone, as is text that isn't a date.
+  expect(formatDateText('2024-03-09T13:45:00', 'hh:mm')).toBeUndefined();
+  expect(formatValue('2024-03-09T00:00:00', 'General Date', 'international')).toBe('2024-03-09T00:00:00');
+  expect(formatValue('Tea', 'mmm yyyy', 'international')).toBe('Tea');
+});

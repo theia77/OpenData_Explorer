@@ -7,7 +7,7 @@ import type { Measure, Model, Relationship, Table } from '../model/types';
 import type { Literal, Report } from '../report/types';
 import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
-import { planSteps, duckToModelType, TYPE_LABELS, type DataColumn, type Step } from './steps';
+import { planSteps, duckToModelType, DATE_PART_FORMATS, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { skippedLinesNote } from './csvTop';
 import { normaliseLineEnds, toUtf8 } from './text';
 import { normaliseQueryTable } from './queryTypes';
@@ -368,12 +368,25 @@ export function adoptTable(ds: Dataset, spec: SavedTable, fill: (rawTable: strin
   });
 }
 
-/** Raw column name → its name after the steps, for the raw columns the steps keep. */
+/** Marks the key of a column a date step added (no raw column name holds this character). */
+const ADDED = '\u0000';
+/**
+ * Raw column name → its name after the steps, for the raw columns the steps keep; a column a date step added is
+ * keyed by the name it was added with (and how many earlier date steps used that name), so a rename of it is followed
+ * like any other and removing an unrelated step leaves it alone.
+ */
 function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
   let cols = raw.map((c) => ({ name: c.name, raw: c.name }));
+  const added = new Map<string, number>();
   for (const s of steps) {
     if (s.kind === 'remove') cols = cols.filter((c) => c.name !== s.column);
     else if (s.kind === 'rename') cols = cols.map((c) => (c.name === s.column ? { ...c, name: s.to.trim() } : c));
+    else if (s.kind === 'datePart') {
+      const name = s.to.trim();
+      const n = added.get(name.toLowerCase()) ?? 0;
+      added.set(name.toLowerCase(), n + 1);
+      cols.push({ name, raw: `${ADDED}${name.toLowerCase()}#${n}` });
+    }
   }
   return new Map(cols.map((c) => [c.raw, c.name]));
 }
@@ -544,7 +557,7 @@ export async function removeStep(ds: Dataset, table: string, index: number): Pro
 
 /** Names of the raw columns that still feed a shaped column after `steps`. */
 function liveRawColumns(t: ImportedTable): Set<string> {
-  return new Set(shapedNames(t.raw, t.steps).keys());
+  return new Set([...shapedNames(t.raw, t.steps).keys()].filter((k) => !k.startsWith(ADDED)));
 }
 
 const summarizeByFor = (name: string) => {
@@ -561,6 +574,7 @@ export function datasetModel(ds: Dataset): Model {
       dataType: c.type,
       sourceColumn: c.name,
       summarizeBy: c.type === 'int64' || c.type === 'double' || c.type === 'decimal' ? summarizeByFor(c.name) : 'none',
+      ...(c.derived ? { formatString: DATE_PART_FORMATS[c.derived.part] } : {}),
       isHidden: false,
     })),
     measures: ds.measures.filter((m) => m.table.toLowerCase() === t.name.toLowerCase()),

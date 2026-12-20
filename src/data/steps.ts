@@ -5,12 +5,23 @@ import { sqlIdent } from '../engine/engine';
 export interface DataColumn {
   name: string;
   type: DataType;
+  /** A column added by a date step: the column it starts from (its name now, if it is still there) and the period. */
+  derived?: { from?: string; part: DatePart };
 }
+
+/** The periods a date column can be grouped by: each value becomes the first day of its month or year. */
+export type DatePart = 'month' | 'year';
+export const DATE_PARTS: readonly DatePart[] = ['month', 'year'];
+export const DATE_PART_LABELS: Record<DatePart, string> = { month: 'Month', year: 'Year' };
+/** How a date step's column is shown: Power BI format strings, applied by src/format/format.ts. */
+export const DATE_PART_FORMATS: Record<DatePart, string> = { month: 'mmm yyyy', year: 'yyyy' };
 
 export type Step =
   | { kind: 'rename'; column: string; to: string }
   | { kind: 'remove'; column: string }
-  | { kind: 'changeType'; column: string; to: DataType };
+  | { kind: 'changeType'; column: string; to: DataType }
+  /** Adds column `to`: each date of `column` as the first day of its month or year (Power Query's Start of Month/Year). */
+  | { kind: 'datePart'; column: string; part: DatePart; to: string };
 
 export type StepPlan =
   | { ok: true; columns: DataColumn[]; /** SELECT list over the raw table, in output order */ select: string }
@@ -31,6 +42,7 @@ interface WorkingColumn {
   type: DataType;
   /** One CAST per type change, in step order; null while the column keeps its raw type. */
   expr: string | null;
+  derived?: { from: WorkingColumn; part: DatePart };
 }
 
 /** Applies the steps in order over the raw columns; each type change nests one CAST, so the build equals the step-by-step result (validity is checked elsewhere). */
@@ -42,6 +54,19 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
     if (!col) return { ok: false, step: i, reason: `Column ${step.column} no longer exists` };
     if (step.kind === 'remove') {
       cols = cols.filter((c) => c !== col);
+    } else if (step.kind === 'datePart') {
+      if (col.type !== 'dateTime') return { ok: false, step: i, reason: `Column ${col.name} isn't a date` };
+      if (!DATE_PARTS.includes(step.part)) return { ok: false, step: i, reason: `Unknown period ${String(step.part)}` };
+      const to = step.to.trim();
+      if (to === '') return { ok: false, step: i, reason: "A column name can't be blank" };
+      if (cols.some((c) => c.name.toLowerCase() === to.toLowerCase())) {
+        return { ok: false, step: i, reason: `A column named ${to} already exists` };
+      }
+      const src = col.expr ?? `CAST(${sqlIdent(col.sourceName)} AS TIMESTAMP)`;
+      cols.push({
+        name: to, sourceName: col.sourceName, type: 'dateTime',
+        expr: `CAST(date_trunc('${step.part}', ${src}) AS TIMESTAMP)`, derived: { from: col, part: step.part },
+      });
     } else if (step.kind === 'changeType') {
       col.expr = `CAST(${col.expr ?? sqlIdent(col.sourceName)} AS ${MODEL_TYPE_MAP[step.to]})`;
       col.type = step.to;
@@ -56,7 +81,10 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
   }
   return {
     ok: true,
-    columns: cols.map((c) => ({ name: c.name, type: c.type })),
+    columns: cols.map((c) => ({
+      name: c.name, type: c.type,
+      ...(c.derived ? { derived: { ...(cols.includes(c.derived.from) ? { from: c.derived.from.name } : {}), part: c.derived.part } } : {}),
+    })),
     select: cols.map((c) => `${c.expr ?? `CAST(${sqlIdent(c.sourceName)} AS ${MODEL_TYPE_MAP[c.type]})`} AS ${sqlIdent(c.name)}`).join(', '),
   };
 }
@@ -69,6 +97,8 @@ export function stepLabel(step: Step): string {
       return `Removed ${step.column}`;
     case 'changeType':
       return `Changed type of ${step.column} to ${TYPE_LABELS[step.to]}`;
+    case 'datePart':
+      return `Added ${step.to.trim()}: ${step.column} by ${DATE_PART_LABELS[step.part].toLowerCase()}`;
   }
 }
 
