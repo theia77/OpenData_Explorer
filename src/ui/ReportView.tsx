@@ -937,7 +937,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       {ds && (
         <TemplateDialog
           template={TEMPLATES.find((t) => t.id === templateId)} model={model} engine={ds.engine}
-          onCreate={(build) => { if (page) edit((r) => build(r, page.name)); }}
+          onCreate={(build) => { if (page) { edit((r) => build(r, page.name)); setView('report'); } }}
           onAddData={() => addPicker.current?.click()} onClose={() => setTemplateId(undefined)}
         />
       )}

@@ -1,13 +1,10 @@
 import { Database, Filter, LayoutGrid, ListTree, Scan } from '../icons';
 import type { RibbonCommand, RibbonTab } from '../shell/Ribbon';
-import { THEME_ICONS, type ThemeMode } from '../kit';
+import { THEME_ICONS, THEME_MODES, type ThemeMode } from '../kit';
 import type { PageView, ViewPrefs } from './prefs';
 
 const PAGE_VIEWS: { id: PageView; label: string }[] = [
   { id: 'page', label: 'Fit to page' }, { id: 'width', label: 'Fit to width' }, { id: 'actual', label: 'Actual size' },
-];
-const THEMES: { mode: ThemeMode; label: string }[] = [
-  { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'System' },
 ];
 
 /** A pane the View tab shows or hides. */
@@ -62,7 +59,7 @@ export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, pane
         ],
       },
       {
-        id: 'theme', label: 'Theme', commands: THEMES.map(({ mode, label }) => {
+        id: 'theme', label: 'Theme', commands: THEME_MODES.map(({ mode, label }) => {
           const Icon = THEME_ICONS[mode];
           return {
             id: `theme-${mode}`, label, size: 'small' as const, icon: <Icon size={16} aria-hidden="true" />,

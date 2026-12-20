@@ -82,3 +82,16 @@ test('withoutDataItListsWhatTheFileNeedsAndOffersABlankOne', async () => {
   expect(decodeURIComponent(link.getAttribute('href')!)).toContain('Employee,Department,Salary');
   expect(dialog.getByRole('button', { name: 'Add data' })).toBeTruthy();
 });
+
+test('creatingADashboardFromTheDataViewOpensTheReport', async () => {
+  await open('item,stock\nTea,5\nCoffee,3\n');
+  fireEvent.click(screen.getByRole('button', { name: 'Inventory' }));
+  // Adding a file moves to the Data view while the dialog is open; creating the dashboard must come back.
+  fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+  expect(document.querySelector('.odx-shell__stage [data-visual]')).toBeNull();
+  fireEvent.change(select('Product'), { target: { value: 'item' } });
+  fireEvent.change(select('Stock on hand'), { target: { value: 'stock' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create dashboard' }));
+  await waitFor(() => expect(visuals()).toBeGreaterThan(1));
+  expect(screen.getByRole('button', { name: 'Report' }).getAttribute('aria-current')).toBe('page');
+});

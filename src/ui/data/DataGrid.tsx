@@ -6,6 +6,9 @@ import type { DataType } from '../../model/types';
 import { Banner } from '../kit';
 import { cellText } from './cell';
 
+/** Numbers are right-aligned, as in Power BI's Data view, so their digits line up. */
+const NUMERIC = new Set<DataType>(['int64', 'double', 'decimal']);
+
 export const ROW_HEIGHT = 34;
 export const PAGE_SIZE = 200;
 
@@ -102,7 +105,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
         {columns.map((c) => {
           const text = row ? cellText(row[c.name]) : '';
           return (
-            <div key={c.name} role="gridcell" className={`odx-grid__cell${row && (row[c.name] === null || row[c.name] === undefined) ? ' odx-grid__null' : ''}`} title={text || undefined}>
+            <div key={c.name} role="gridcell" className={`odx-grid__cell${NUMERIC.has(c.type) ? ' odx-grid__cell--num' : ''}${row && (row[c.name] === null || row[c.name] === undefined) ? ' odx-grid__null' : ''}`} title={text || undefined}>
               {text}
             </div>
           );
@@ -122,7 +125,7 @@ export function DataGrid({ engine, table, columns, headerExtra, onTotal, version
           <div className="odx-grid__head" role="row" style={{ height: ROW_HEIGHT * 1.5 }}>
             <div className="odx-grid__cell odx-grid__rownum" role="columnheader" aria-label="Row number">#</div>
             {columns.map((c) => (
-              <div key={c.name} className="odx-grid__cell odx-grid__headcell" role="columnheader" title={c.problem}>
+              <div key={c.name} className={`odx-grid__cell odx-grid__headcell${NUMERIC.has(c.type) ? ' odx-grid__cell--num' : ''}`} role="columnheader" title={c.problem}>
                 <span className="odx-grid__name">{c.name}</span>
                 <span className="odx-grid__type">{TYPE_LABELS[c.type]}</span>
                 {headerExtra?.(c.name)}

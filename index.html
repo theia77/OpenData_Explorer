@@ -10,9 +10,39 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#252423" />
     <title>OpenData Explorer</title>
+    <script>
+      // The saved theme, before anything is drawn, so the loading screen is in the right colours (main.tsx applies it again).
+      try { var t = localStorage.getItem('odx-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
+    <style>
+      /* Loading screen, shown until the app draws itself (React replaces the contents of #root). */
+      .odx-boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+        background: #F3F2F1; color: #605E5C; font: 15px "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+      .odx-boot__name { color: #252423; font-size: 18px; font-weight: 600; }
+      .odx-boot__bar { position: relative; width: 160px; height: 3px; overflow: hidden; border-radius: 3px; background: #E1DFDD; }
+      .odx-boot__bar::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: 3px; background: #117865; animation: odx-boot 1.2s cubic-bezier(.4, 0, .2, 1) infinite; }
+      @keyframes odx-boot { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { .odx-boot__bar::after { animation: none; width: 100%; opacity: .5; } }
+      :root[data-theme="dark"] .odx-boot { background: #1B1A19; color: #C8C6C4; }
+      :root[data-theme="dark"] .odx-boot__name { color: #F3F2F1; }
+      :root[data-theme="dark"] .odx-boot__bar { background: #3B3A39; }
+      :root[data-theme="dark"] .odx-boot__bar::after { background: #4FBFA8; }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) .odx-boot { background: #1B1A19; color: #C8C6C4; }
+        :root:not([data-theme]) .odx-boot__name { color: #F3F2F1; }
+        :root:not([data-theme]) .odx-boot__bar { background: #3B3A39; }
+        :root:not([data-theme]) .odx-boot__bar::after { background: #4FBFA8; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="odx-boot" role="status" aria-label="Loading OpenData Explorer">
+        <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#F2C811"/><circle cx="14" cy="14" r="8.2" fill="none" stroke="#252423" stroke-width="2.6"/><path d="M20.2 20.2 25.4 25.4" stroke="#252423" stroke-width="3.4" stroke-linecap="round"/><rect x="9.9" y="14.6" width="2.4" height="4.4" rx=".6" fill="#252423"/><rect x="12.8" y="11.8" width="2.4" height="7.2" rx=".6" fill="#252423"/><rect x="15.7" y="9.2" width="2.4" height="9.8" rx=".6" fill="#252423"/></svg>
+        <span class="odx-boot__name">OpenData Explorer</span>
+        <span class="odx-boot__bar" aria-hidden="true"></span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

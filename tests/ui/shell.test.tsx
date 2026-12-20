@@ -211,7 +211,7 @@ test('aReadOnlyProjectHasOnlyFileAndViewInItsRibbon', () => {
   expect(within(panel).getByRole('button', { name: 'Start page' })).toBeTruthy();
   fireEvent.click(within(ribbon).getByRole('tab', { name: 'View' }));
   const theme = within(screen.getByRole('tabpanel', { name: 'View' })).getByRole('group', { name: 'Theme' });
-  expect(within(theme).getAllByRole('button').map((b) => b.textContent)).toEqual(['Light', 'Dark', 'System']);
+  expect(within(theme).getAllByRole('button').map((b) => b.textContent)).toEqual(['Light', 'Dark', 'Match system']);
   fireEvent.click(within(theme).getByRole('button', { name: 'Dark' }));
   expect(document.documentElement.dataset.theme).toBe('dark');
   expect(within(theme).getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true');
