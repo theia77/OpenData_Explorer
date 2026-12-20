@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { MoreVertical, Pencil, Trash2, Type } from 'lucide-react';
+import { MoreVertical, Pencil, Trash2, Type } from '../icons';
 import type { StepResult } from '../../data/dataset';
 import { TYPE_LABELS } from '../../data/steps';
 import type { DataType } from '../../model/types';

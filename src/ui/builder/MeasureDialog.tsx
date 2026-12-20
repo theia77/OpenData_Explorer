@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SquareFunction } from 'lucide-react';
+import { SquareFunction } from '../icons';
 import type { Measure, Model } from '../../model/types';
 import { Button, Dialog } from '../kit';
 

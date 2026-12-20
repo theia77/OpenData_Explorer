@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CirclePlay } from 'lucide-react';
+import { CirclePlay } from '../icons';
 import { Button, Dialog } from '../kit';
 
 /** The header's demo: a short narrated video of the app, fetched only when asked for. */

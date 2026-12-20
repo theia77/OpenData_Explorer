@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type Ref } from 'react';
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp } from '../icons';
 import { IconButton, Menu, Spinner, type MenuItem } from '../kit';
 
 /** One button on the ribbon: an action, a toggle (`pressed`) or a dropdown (`menu`). */

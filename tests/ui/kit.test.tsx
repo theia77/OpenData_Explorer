@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Banner, Button, Dialog, IconButton, Menu, ThemeToggle, applySavedTheme, confirmDialog } from '../../src/ui/kit';
+import { Banner, Button, Dialog, IconButton, Menu, ThemeMenu, applySavedTheme, confirmDialog } from '../../src/ui/kit';
 
 // Node's own experimental localStorage shadows jsdom's in some runtimes, so tests bring their own.
 function fakeStorage() {
@@ -13,7 +13,7 @@ function fakeStorage() {
 }
 let storage = fakeStorage();
 beforeEach(() => { storage = fakeStorage(); vi.stubGlobal('localStorage', storage); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete document.documentElement.dataset.theme; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete document.documentElement.dataset.theme; delete document.documentElement.dataset.accent; });
 
 test('buttonBusyDisablesAndShowsSpinner', () => {
   const onClick = vi.fn();
@@ -160,31 +160,54 @@ test('bannerErrorUsesAlertRole', () => {
   expect(screen.getByRole('status').textContent).toContain('Heads up');
 });
 
-test('themeToggleCyclesAndPersists', () => {
-  render(<ThemeToggle />);
-  const btn = () => screen.getByRole('button');
+const openThemeMenu = () => fireEvent.click(screen.getByRole('button', { name: /^Theme:/ }));
+const pick = (name: string) => fireEvent.click(screen.getByRole('menuitemradio', { name }));
+
+test('themeMenuChoosesAndPersistsTheMode', () => {
+  render(<ThemeMenu />);
   expect(document.documentElement.dataset.theme).toBeUndefined();
-  fireEvent.click(btn());
+  openThemeMenu();
+  expect(screen.getByRole('menuitemradio', { name: 'Match system' }).getAttribute('aria-checked')).toBe('true');
+  pick('Light');
   expect(document.documentElement.dataset.theme).toBe('light');
   expect(storage.getItem('odx-theme')).toBe('light');
-  fireEvent.click(btn());
+  expect(screen.queryByRole('menu')).toBeNull();
+  openThemeMenu();
+  pick('Dark');
   expect(document.documentElement.dataset.theme).toBe('dark');
   expect(storage.getItem('odx-theme')).toBe('dark');
-  fireEvent.click(btn());
+  openThemeMenu();
+  pick('Match system');
   expect(document.documentElement.dataset.theme).toBeUndefined();
   expect(storage.getItem('odx-theme')).toBe('system');
 });
 
-test('themeToggleRestoresSavedChoiceAndSurvivesStorageErrors', () => {
+test('themeMenuChoosesAndPersistsTheAccent', () => {
+  render(<ThemeMenu />);
+  openThemeMenu();
+  expect(screen.getByText('Accent colour')).toBeTruthy();
+  expect(screen.getByRole('menuitemradio', { name: 'Teal' }).getAttribute('aria-checked')).toBe('true');
+  pick('Orange');
+  expect(document.documentElement.dataset.accent).toBe('orange');
+  expect(storage.getItem('odx-accent')).toBe('orange');
+  openThemeMenu();
+  pick('Teal');
+  expect(document.documentElement.dataset.accent).toBeUndefined();
+});
+
+test('themeMenuRestoresSavedChoiceAndSurvivesStorageErrors', () => {
   storage.setItem('odx-theme', 'dark');
-  render(<ThemeToggle />);
+  storage.setItem('odx-accent', 'green');
+  render(<ThemeMenu />);
   expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(document.documentElement.dataset.accent).toBe('green');
   cleanup();
   delete document.documentElement.dataset.theme;
   storage.getItem.mockImplementation(() => { throw new Error('denied'); });
   storage.setItem.mockImplementation(() => { throw new Error('denied'); });
-  render(<ThemeToggle />);
-  act(() => { fireEvent.click(screen.getByRole('button')); });
+  render(<ThemeMenu />);
+  act(() => { openThemeMenu(); });
+  act(() => { pick('Light'); });
   expect(document.documentElement.dataset.theme).toBe('light');
 });
 
@@ -193,8 +216,13 @@ test('applySavedThemeSetsThemeBeforeRender', () => {
   applySavedTheme();
   expect(document.documentElement.dataset.theme).toBe('dark');
   storage.setItem('odx-theme', 'system');
+  storage.setItem('odx-accent', 'amber');
   applySavedTheme();
   expect(document.documentElement.dataset.theme).toBeUndefined();
+  expect(document.documentElement.dataset.accent).toBe('amber');
+  storage.setItem('odx-accent', 'purple');
+  applySavedTheme();
+  expect(document.documentElement.dataset.accent).toBeUndefined();
   storage.getItem.mockImplementation(() => { throw new Error('denied'); });
   expect(() => applySavedTheme()).not.toThrow();
 });

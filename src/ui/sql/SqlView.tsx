@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Play, Save, Table2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Play, Save, Table2 } from '../icons';
 import type { LoadedProject } from '../../app/loadProject';
 import { checkNewTableName } from '../../data/dataset';
 import { addQueryTable, PREVIEW_ROWS, runQuery, type QueryResult } from '../../data/sql';

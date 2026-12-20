@@ -3,7 +3,7 @@ import { designTab, ThemeDialog } from './view/designTab';
 import { CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, Share2, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
-} from 'lucide-react';
+} from './icons';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
   isBuilderType, moveOrder, moveResize, removeField, removeFilter, removeVisual, renamePage, setHidden, suggestRole, titleState, VISUAL_TYPES,

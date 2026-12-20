@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Maximize, Minus, Plus } from '../icons';
 import { IconButton } from '../kit';
 
 export const ZOOM = { min: 25, max: 400, step: 10 };

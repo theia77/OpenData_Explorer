@@ -1,5 +1,5 @@
 /** The Format tab of the Visualizations pane: how the selected visual looks. */
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw } from '../icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   autoTitle, colorOf, dataLabelsOn, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, moveResize, projectionName, setColor,

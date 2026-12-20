@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { X } from '../icons';
 import type { ImportedTable } from '../../data/dataset';
 import { stepLabel } from '../../data/steps';
 import { Banner, IconButton } from '../kit';

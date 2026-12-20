@@ -28,6 +28,13 @@
   --odx-accent-border: #9FCBC0;
   --odx-on-accent: #FFFFFF;
 
+  /* The accent choices, shown as dots in the header's theme menu (see the data-accent blocks at the end) */
+  --odx-accent-teal: #117865;
+  --odx-accent-green: #107C10;
+  --odx-accent-amber: #8A5A00;
+  --odx-accent-orange: #B03A00;
+  --odx-accent-graphite: #3B3A39;
+
   /* Brand mark: a chart glyph on a yellow square */
   --odx-brand-from: #F2C811;
   --odx-brand-to: #F2C811;
@@ -124,6 +131,11 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --odx-accent-teal: #4FBFA8;
+  --odx-accent-green: #6CCB5F;
+  --odx-accent-amber: #F2C811;
+  --odx-accent-orange: #F7894A;
+  --odx-accent-graphite: #D2D0CE;
   --odx-bg: #1B1A19;
   --odx-surface: #252423;
   --odx-surface-2: #2D2C2B;
@@ -162,6 +174,11 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
+    --odx-accent-teal: #4FBFA8;
+    --odx-accent-green: #6CCB5F;
+    --odx-accent-amber: #F2C811;
+    --odx-accent-orange: #F7894A;
+    --odx-accent-graphite: #D2D0CE;
     --odx-bg: #1B1A19;
     --odx-surface: #252423;
     --odx-surface-2: #2D2C2B;
@@ -195,5 +212,120 @@
     --odx-shadow-1: 0 1px 2px rgba(0, 0, 0, .08);
     --odx-shadow-2: 0 6px 20px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .08);
     --odx-shadow-accent: none;
+  }
+}
+
+/*
+ * Accent colours, chosen in the header's theme menu (data-accent on <html>; teal is the default above). Each passes
+ * 4.5:1 as text on the page in its theme. The report canvas keeps its own colours.
+ */
+:root[data-accent="green"] {
+  --odx-accent: #107C10;
+  --odx-accent-hover: color-mix(in srgb, #107C10 86%, #000);
+  --odx-accent-active: color-mix(in srgb, #107C10 72%, #000);
+  --odx-accent-soft: color-mix(in srgb, #107C10 10%, #FFF);
+  --odx-accent-soft-2: color-mix(in srgb, #107C10 20%, #FFF);
+  --odx-accent-border: color-mix(in srgb, #107C10 45%, #FFF);
+  --odx-on-accent: #FFFFFF;
+}
+:root[data-accent="amber"] {
+  --odx-accent: #8A5A00;
+  --odx-accent-hover: color-mix(in srgb, #8A5A00 86%, #000);
+  --odx-accent-active: color-mix(in srgb, #8A5A00 72%, #000);
+  --odx-accent-soft: color-mix(in srgb, #8A5A00 10%, #FFF);
+  --odx-accent-soft-2: color-mix(in srgb, #8A5A00 20%, #FFF);
+  --odx-accent-border: color-mix(in srgb, #8A5A00 45%, #FFF);
+  --odx-on-accent: #FFFFFF;
+}
+:root[data-accent="orange"] {
+  --odx-accent: #B03A00;
+  --odx-accent-hover: color-mix(in srgb, #B03A00 86%, #000);
+  --odx-accent-active: color-mix(in srgb, #B03A00 72%, #000);
+  --odx-accent-soft: color-mix(in srgb, #B03A00 10%, #FFF);
+  --odx-accent-soft-2: color-mix(in srgb, #B03A00 20%, #FFF);
+  --odx-accent-border: color-mix(in srgb, #B03A00 45%, #FFF);
+  --odx-on-accent: #FFFFFF;
+}
+:root[data-accent="graphite"] {
+  --odx-accent: #3B3A39;
+  --odx-accent-hover: color-mix(in srgb, #3B3A39 86%, #000);
+  --odx-accent-active: color-mix(in srgb, #3B3A39 72%, #000);
+  --odx-accent-soft: color-mix(in srgb, #3B3A39 10%, #FFF);
+  --odx-accent-soft-2: color-mix(in srgb, #3B3A39 20%, #FFF);
+  --odx-accent-border: color-mix(in srgb, #3B3A39 45%, #FFF);
+  --odx-on-accent: #FFFFFF;
+}
+:root[data-theme="dark"][data-accent="green"] {
+  --odx-accent: #6CCB5F;
+  --odx-accent-hover: color-mix(in srgb, #6CCB5F 85%, #FFF);
+  --odx-accent-active: color-mix(in srgb, #6CCB5F 70%, #FFF);
+  --odx-accent-soft: color-mix(in srgb, #6CCB5F 16%, #252423);
+  --odx-accent-soft-2: color-mix(in srgb, #6CCB5F 26%, #252423);
+  --odx-accent-border: color-mix(in srgb, #6CCB5F 50%, #252423);
+  --odx-on-accent: #1B1A19;
+}
+:root[data-theme="dark"][data-accent="amber"] {
+  --odx-accent: #F2C811;
+  --odx-accent-hover: color-mix(in srgb, #F2C811 85%, #FFF);
+  --odx-accent-active: color-mix(in srgb, #F2C811 70%, #FFF);
+  --odx-accent-soft: color-mix(in srgb, #F2C811 16%, #252423);
+  --odx-accent-soft-2: color-mix(in srgb, #F2C811 26%, #252423);
+  --odx-accent-border: color-mix(in srgb, #F2C811 50%, #252423);
+  --odx-on-accent: #1B1A19;
+}
+:root[data-theme="dark"][data-accent="orange"] {
+  --odx-accent: #F7894A;
+  --odx-accent-hover: color-mix(in srgb, #F7894A 85%, #FFF);
+  --odx-accent-active: color-mix(in srgb, #F7894A 70%, #FFF);
+  --odx-accent-soft: color-mix(in srgb, #F7894A 16%, #252423);
+  --odx-accent-soft-2: color-mix(in srgb, #F7894A 26%, #252423);
+  --odx-accent-border: color-mix(in srgb, #F7894A 50%, #252423);
+  --odx-on-accent: #1B1A19;
+}
+:root[data-theme="dark"][data-accent="graphite"] {
+  --odx-accent: #D2D0CE;
+  --odx-accent-hover: color-mix(in srgb, #D2D0CE 85%, #FFF);
+  --odx-accent-active: color-mix(in srgb, #D2D0CE 70%, #FFF);
+  --odx-accent-soft: color-mix(in srgb, #D2D0CE 16%, #252423);
+  --odx-accent-soft-2: color-mix(in srgb, #D2D0CE 26%, #252423);
+  --odx-accent-border: color-mix(in srgb, #D2D0CE 50%, #252423);
+  --odx-on-accent: #1B1A19;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme])[data-accent="green"] {
+    --odx-accent: #6CCB5F;
+    --odx-accent-hover: color-mix(in srgb, #6CCB5F 85%, #FFF);
+    --odx-accent-active: color-mix(in srgb, #6CCB5F 70%, #FFF);
+    --odx-accent-soft: color-mix(in srgb, #6CCB5F 16%, #252423);
+    --odx-accent-soft-2: color-mix(in srgb, #6CCB5F 26%, #252423);
+    --odx-accent-border: color-mix(in srgb, #6CCB5F 50%, #252423);
+    --odx-on-accent: #1B1A19;
+  }
+  :root:not([data-theme])[data-accent="amber"] {
+    --odx-accent: #F2C811;
+    --odx-accent-hover: color-mix(in srgb, #F2C811 85%, #FFF);
+    --odx-accent-active: color-mix(in srgb, #F2C811 70%, #FFF);
+    --odx-accent-soft: color-mix(in srgb, #F2C811 16%, #252423);
+    --odx-accent-soft-2: color-mix(in srgb, #F2C811 26%, #252423);
+    --odx-accent-border: color-mix(in srgb, #F2C811 50%, #252423);
+    --odx-on-accent: #1B1A19;
+  }
+  :root:not([data-theme])[data-accent="orange"] {
+    --odx-accent: #F7894A;
+    --odx-accent-hover: color-mix(in srgb, #F7894A 85%, #FFF);
+    --odx-accent-active: color-mix(in srgb, #F7894A 70%, #FFF);
+    --odx-accent-soft: color-mix(in srgb, #F7894A 16%, #252423);
+    --odx-accent-soft-2: color-mix(in srgb, #F7894A 26%, #252423);
+    --odx-accent-border: color-mix(in srgb, #F7894A 50%, #252423);
+    --odx-on-accent: #1B1A19;
+  }
+  :root:not([data-theme])[data-accent="graphite"] {
+    --odx-accent: #D2D0CE;
+    --odx-accent-hover: color-mix(in srgb, #D2D0CE 85%, #FFF);
+    --odx-accent-active: color-mix(in srgb, #D2D0CE 70%, #FFF);
+    --odx-accent-soft: color-mix(in srgb, #D2D0CE 16%, #252423);
+    --odx-accent-soft-2: color-mix(in srgb, #D2D0CE 26%, #252423);
+    --odx-accent-border: color-mix(in srgb, #D2D0CE 50%, #252423);
+    --odx-on-accent: #1B1A19;
   }
 }

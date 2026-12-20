@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { Link2, Plus, Trash2 } from 'lucide-react';
+import { Link2, Plus, Trash2 } from '../icons';
 import type { LoadedProject } from '../../app/loadProject';
 import { relateColumns, relationshipText, removeRelationship, type ColumnRef } from '../../data/relationships';
 import { TYPE_LABELS } from '../../data/steps';

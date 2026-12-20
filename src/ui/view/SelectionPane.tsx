@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Eye, EyeOff } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff } from '../icons';
 import type { Page, Visual } from '../../report/types';
 import { IconButton } from '../kit';
 

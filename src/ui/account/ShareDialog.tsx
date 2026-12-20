@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { X } from '../icons';
 import { messageOf } from '../../app/loadProject';
 import type { Role, Share } from '../../sync/reports';
 import { Banner, Button, Dialog, IconButton } from '../kit';

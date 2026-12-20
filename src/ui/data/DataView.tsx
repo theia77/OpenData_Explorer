@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from '../icons';
 import type { LoadedProject } from '../../app/loadProject';
 import { applyStep, removeStep, type StepResult } from '../../data/dataset';
 import type { Step } from '../../data/steps';

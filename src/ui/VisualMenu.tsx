@@ -1,5 +1,5 @@
 import { useEffect, useState, type Ref, type RefObject } from 'react';
-import { FileCode, Image, MoreHorizontal, Table } from 'lucide-react';
+import { FileCode, Image, MoreHorizontal, Table } from './icons';
 import { downloadBlob, exportNodePng, exportNodeSvg, EXPORT_IGNORE_ATTR, toCsv } from '../export/export';
 import type { Page, Visual } from '../report/types';
 import { strProp } from './theme';

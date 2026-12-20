@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { FormatTab } from './FormatTab';
 import type { VisualProps } from '../visuals/registry';
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, MousePointerClick, Trash2, X, Paintbrush, Rows3 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, MousePointerClick, Trash2, X, Paintbrush, Rows3 } from '../icons';
 import { AGG_LABELS, aggregationsFor, isBuilderType, LEGEND_CHARTS, projectionName, removeField, ROLE_SPEC, setAggregation, setRoleFields, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from '../../builder/report';
 import { findColumn } from '../../model/load';
 import type { Model } from '../../model/types';
