@@ -212,3 +212,25 @@ test('appendNeedsTwoTables', async () => {
   await waitFor(() => expect(dialog.getByText(/two or more tables/)).toBeTruthy());
   expect((dialog.getByRole('button', { name: 'Append' }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+test('theStarterQueryMovesToTheFirstTableWhenDataArrivesLater', async () => {
+  const e = await trackedEngine();
+  engines.push(e);
+  const ds = createDataset(e);
+  let setProject!: (p: LoadedProject) => void;
+  function Outer() {
+    const [project, set] = useState(datasetProject(ds, 'blank'));
+    setProject = set;
+    return <ReportView project={project} grouping="international" onProjectChange={set} />;
+  }
+  render(<Outer />);
+  await openSql();
+  expect(editor().value).toBe('SELECT 42 AS answer');
+  await importCsv(ds, 'sales.csv', enc('region,amount\nNorth,100\n'));
+  act(() => setProject(datasetProject(ds, 'blank')));
+  await waitFor(() => expect(editor().value).toMatch(/FROM sales\nLIMIT 100/));
+  // Something typed is never replaced.
+  typeSql('SELECT 1');
+  act(() => setProject(datasetProject(ds, 'blank')));
+  expect(editor().value).toBe('SELECT 1');
+});

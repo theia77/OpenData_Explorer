@@ -286,3 +286,17 @@ test('readErrorDuringARebuildIsIgnored', async () => {
   await waitFor(() => expect(document.querySelector('.odx-grid__headcell:nth-child(3) .odx-grid__name')?.textContent).toBe('Product'));
   expect(screen.queryByText('Could not read this table')).toBeNull();
 });
+
+test('numberColumnsAreRightAligned', async () => {
+  const ds = await newDataset();
+  await importCsv(ds, 'mixed.csv', enc('name,amount\nTea,12.5\nCoffee,3\n'));
+  mockHeight(280);
+  render(<ReportView project={datasetProject(ds, 'mixed')} grouping="indian" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+  const region = await screen.findByRole('region', { name: 'mixed data' });
+  await waitFor(() => expect(within(region).getByText('12.5')).toBeTruthy());
+  expect(within(region).getByText('12.5').classList.contains('odx-grid__cell--num')).toBe(true);
+  expect(within(region).getByText('Tea').classList.contains('odx-grid__cell--num')).toBe(false);
+  const heads = within(region).getAllByRole('columnheader');
+  expect(heads.find((h) => h.textContent?.startsWith('amount'))!.classList.contains('odx-grid__cell--num')).toBe(true);
+});

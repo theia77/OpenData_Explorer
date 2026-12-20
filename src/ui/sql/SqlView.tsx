@@ -12,10 +12,14 @@ export interface SqlState {
   run?: { sql: string; result: QueryResult };
 }
 
-export const initialSql = (project: LoadedProject): SqlState => {
+/** The query shown before anything is typed: the first table's rows, or a constant while there are no tables. */
+const NO_TABLE_SQL = 'SELECT 42 AS answer';
+const starterSql = (project: LoadedProject): string => {
   const first = project.model.tables[0]?.name;
-  return { text: first ? `SELECT *\nFROM ${sqlName(first)}\nLIMIT 100` : 'SELECT 42 AS answer' };
+  return first ? `SELECT *\nFROM ${sqlName(first)}\nLIMIT 100` : NO_TABLE_SQL;
 };
+
+export const initialSql = (project: LoadedProject): SqlState => ({ text: starterSql(project) });
 
 const RESERVED = new Set([
   'all', 'and', 'any', 'as', 'asc', 'between', 'by', 'case', 'cast', 'check', 'column', 'create', 'cross', 'default', 'desc', 'distinct',
@@ -52,6 +56,11 @@ export function SqlView({ project, state, onState, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string>();
   const runSeq = useRef(0);
+  // Data added after the view was first set up: swap the no-table placeholder for the first table, if it is untouched.
+  const starter = starterSql(project);
+  useEffect(() => {
+    if (state.text === NO_TABLE_SQL && starter !== NO_TABLE_SQL) onState((s) => (s.text === NO_TABLE_SQL ? { ...s, text: starter } : s));
+  }, [starter, state.text, onState]);
 
   const lines = Math.max(1, state.text.split('\n').length);
   const result = state.run?.result;
