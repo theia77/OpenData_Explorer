@@ -10,6 +10,7 @@ import { IconButton, Menu, type MenuItem } from '../kit';
 import type { EditOptions } from './useReportEditor';
 import { draggedField, endFieldDrag, startFieldDrag, type FieldDrag } from './fieldDrag';
 import { fieldIcon, VISUAL_ICONS } from './icons';
+import type { DateGrain } from '../../data/dateParts';
 
 interface Props {
   model: Model;
@@ -22,7 +23,16 @@ interface Props {
   edit: (op: (r: Report) => Report, opts?: EditOptions) => boolean;
   /** A field dropped on a well (moved, when it came from another well of this visual). */
   onDropOnWell: (drag: FieldDrag, role: string) => void;
+  /** Dates: what a date column in a well is shown by, and showing it by another period (absent: no choice offered). */
+  dates?: DateChoices;
 }
+
+/** Shows a date column by its dates, month or year (src/data/dateParts.ts). */
+export interface DateChoices {
+  grainOf: (table: string, column: string) => DateGrain | undefined;
+  showBy: (visual: string, role: string, index: number, grain: DateGrain) => void;
+}
+const GRAINS: { grain: DateGrain; label: string }[] = [{ grain: 'day', label: 'Date' }, { grain: 'month', label: 'Month' }, { grain: 'year', label: 'Year' }];
 
 const typeLabel = (t: string) => VISUAL_TYPES.find((x) => x.type === t)?.label ?? t;
 
@@ -57,15 +67,25 @@ function TypeGrid({ current, onPick }: { current?: string; onPick: (t: BuilderVi
   );
 }
 
-function Chip({ visual, spec, p, index, count, model, edit }: {
+function Chip({ visual, spec, p, index, count, model, edit, dates }: {
   visual: Visual; spec: RoleSpec; p: Projection; index: number; count: number; model: Model;
-  edit: Props['edit'];
+  edit: Props['edit']; dates?: DateChoices;
 }) {
   const name = projectionName(p);
   const f = p.field;
   const col = f.kind !== 'measure' ? findColumn(model, f.table, f.name) : undefined;
   const Icon = fieldIcon(f.kind === 'measure' ? 'measure' : 'column', col?.dataType);
   const items: MenuItem[] = [];
+  const grain = f.kind === 'column' && dates ? dates.grainOf(f.table, f.name) : undefined;
+  if (grain) {
+    for (const g of GRAINS) {
+      items.push({
+        label: g.label, checked: g.grain === grain, section: g.grain === 'day' ? 'Show by' : undefined,
+        onSelect: () => { if (g.grain !== grain) dates!.showBy(visual.name, spec.role, index, g.grain); },
+      });
+    }
+  }
+  const aggStart = items.length;
   if (col && spec.accepts !== 'column') {
     if (spec.accepts === 'any') {
       items.push({ label: "Don't summarize", checked: f.kind === 'column', onSelect: () => edit((r) => setAggregation(r, visual.name, spec.role, index, 'none', model)) });
@@ -77,6 +97,7 @@ function Chip({ visual, spec, p, index, count, model, edit }: {
       });
     }
   }
+  if (aggStart > 0 && items[aggStart]) items[aggStart] = { ...items[aggStart], divider: true };
   const move = (to: number) => edit((r) => {
     const fields = (visual.roles[spec.role] ?? []).map((x) => x.field);
     const [it] = fields.splice(index, 1);
@@ -110,8 +131,8 @@ function Chip({ visual, spec, p, index, count, model, edit }: {
   );
 }
 
-function Well({ visual, spec, model, edit, onDrop }: {
-  visual: Visual; spec: RoleSpec; model: Model; edit: Props['edit']; onDrop: (drag: FieldDrag) => void;
+function Well({ visual, spec, model, edit, onDrop, dates }: {
+  visual: Visual; spec: RoleSpec; model: Model; edit: Props['edit']; onDrop: (drag: FieldDrag) => void; dates?: DateChoices;
 }) {
   const [over, setOver] = useState(false);
   const ps = visual.roles[spec.role] ?? [];
@@ -144,7 +165,7 @@ function Well({ visual, spec, model, edit, onDrop }: {
       {ps.length > 0 && (
         <ul className="odx-well__chips">
           {ps.map((p, i) => (
-            <Chip key={`${p.queryRef}-${i}`} visual={visual} spec={spec} p={p} index={i} count={ps.length} model={model} edit={edit} />
+            <Chip key={`${p.queryRef}-${i}`} visual={visual} spec={spec} p={p} index={i} count={ps.length} model={model} edit={edit} dates={dates} />
           ))}
         </ul>
       )}
@@ -159,7 +180,7 @@ function Well({ visual, spec, model, edit, onDrop }: {
  * The Visualizations pane: the visual types, then for the selected visual its field wells (Build) or its format
  * options (Format).
  */
-export function VisualizationsPane({ model, visual, view, onPickType, edit, onDropOnWell }: Props) {
+export function VisualizationsPane({ model, visual, view, onPickType, edit, onDropOnWell, dates }: Props) {
   const [tab, setTab] = useState<'build' | 'format'>('build');
   const base = useId();
   const tabs = [{ id: 'build' as const, label: 'Build', Icon: Rows3 }, { id: 'format' as const, label: 'Format', Icon: Paintbrush }];
@@ -202,7 +223,7 @@ export function VisualizationsPane({ model, visual, view, onPickType, edit, onDr
               <p className="odx-pane-hint">A text box has no fields. Write its text under Format.</p>
             )}
             {ROLE_SPEC[builderType!].map((spec) => (
-              <Well key={spec.role} visual={builder} spec={spec} model={model} edit={edit} onDrop={(d) => onDropOnWell(d, spec.role)} />
+              <Well key={spec.role} visual={builder} spec={spec} model={model} edit={edit} onDrop={(d) => onDropOnWell(d, spec.role)} dates={dates} />
             ))}
             {LEGEND_CHARTS.has(builder.type) && (
               <p className="odx-pane-hint">A Legend splits one Y axis value into a series per value.</p>

@@ -231,10 +231,50 @@ export function tidyDecimal(v: number): number {
   return Number(Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(4));
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ISO_DATE_VALUE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?$/;
+/** Date tokens, quoted text and separators; a format with anything else (times, named formats) is not handled here. */
+const DATE_TOKEN = /yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|"[^"]*"|\\.|[\s\-/.,]/gy;
+
+/**
+ * A date value (ISO text, as the engine returns it) in a Power BI date format such as `mmm yyyy` or `dd/mm/yyyy`, in
+ * English; undefined when the value is not a date or the format has parts other than days, months and years.
+ */
+export function formatDateText(v: string, formatString: string): string | undefined {
+  const d = ISO_DATE_VALUE.exec(v);
+  if (!d || formatString === '') return undefined;
+  const [y, mo, day] = [Number(d[1]), Number(d[2]), Number(d[3])];
+  const weekday = new Date(Date.UTC(y, mo - 1, day)).getUTCDay();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  let out = '';
+  DATE_TOKEN.lastIndex = 0;
+  while (DATE_TOKEN.lastIndex < formatString.length) {
+    const at = DATE_TOKEN.lastIndex;
+    const m = DATE_TOKEN.exec(formatString);
+    if (!m || m.index !== at) return undefined;
+    const t = m[0];
+    switch (t) {
+      case 'yyyy': out += String(y).padStart(4, '0'); break;
+      case 'yy': out += pad(y % 100); break;
+      case 'mmmm': out += MONTHS[mo - 1]; break;
+      case 'mmm': out += MONTHS[mo - 1].slice(0, 3); break;
+      case 'mm': out += pad(mo); break;
+      case 'm': out += String(mo); break;
+      case 'dddd': out += DAYS[weekday]; break;
+      case 'ddd': out += DAYS[weekday].slice(0, 3); break;
+      case 'dd': out += pad(day); break;
+      case 'd': out += String(day); break;
+      default: out += t.startsWith('"') ? t.slice(1, -1) : t.startsWith('\\') ? t.slice(1) : t;
+    }
+  }
+  return out;
+}
+
 export function formatValue(v: Literal, formatString: string | undefined, grouping: Grouping): string {
   if (v === null) return '';
   if (typeof v === 'boolean') return v ? 'True' : 'False';
-  if (typeof v === 'string') return v;
+  if (typeof v === 'string') return (formatString !== undefined && formatDateText(v, formatString)) || v;
   return formatNumber(v, formatString, grouping);
 }
 

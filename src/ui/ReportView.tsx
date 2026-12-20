@@ -6,7 +6,7 @@ import { CircleHelp,
 } from './icons';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
-  isBuilderType, moveOrder, moveResize, removeField, removeFilter, removeVisual, renamePage, setHidden, suggestRole, titleState, VISUAL_TYPES,
+  isBuilderType, moveOrder, moveResize, removeField, removeFilter, replaceField, removeVisual, renamePage, setHidden, suggestRole, titleState, VISUAL_TYPES,
   visualTypeForField, type BuilderVisualType, type Rect,
 } from '../builder/report';
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
@@ -29,7 +29,9 @@ import { VISUAL_ICONS } from './builder/icons';
 import { TemplateDialog } from './builder/TemplateDialog';
 import { MeasureDialog } from './builder/MeasureDialog';
 import { useReportEditor } from './builder/useReportEditor';
-import { VisualizationsPane } from './builder/VisualizationsPane';
+import { VisualizationsPane, type DateChoices } from './builder/VisualizationsPane';
+import { columnForGrain, dateGrainOf } from '../data/dateParts';
+import { datasetModel } from '../data/dataset';
 import type { CanvasEditing } from './Canvas';
 import { messageOf, type LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
@@ -564,6 +566,24 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     },
   } : undefined;
 
+  // Dates in a well, shown by day, month or year: a month or year is a column a date step adds to the table.
+  const dates: DateChoices | undefined = ds && {
+    grainOf: (table, column) => dateGrainOf(ds, table, column)?.grain,
+    showBy: async (visualName, role, index, grain) => {
+      const field = ds.report.pages.flatMap((p) => p.visuals).find((v) => v.name === visualName)?.roles[role]?.[index]?.field;
+      if (!field) return;
+      const r = await columnForGrain(ds, field.table, field.name, grain);
+      if (!r.ok) { say('error', r.reason); return; }
+      try {
+        ds.report = replaceField(ds.report, visualName, role, index, { kind: 'column', table: field.table, name: r.column }, datasetModel(ds));
+      } catch (e) {
+        if (!(e instanceof BuilderError)) throw e;
+        say('error', e.message);
+      }
+      onProjectChange?.(datasetProject(ds, project.project.name));
+    },
+  };
+
   // Measures
   const [measureDialog, setMeasureDialog] = useState<{ measure?: Measure; table?: string }>();
   const submitMeasure = async (m: Measure): Promise<string | undefined> => {
@@ -905,7 +925,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
           <SidePane title="Visualizations" open={vizOpen} onToggle={() => setVizOpen((o) => !o)} className="odx-sidepane--build">
             <VisualizationsPane
               model={model} visual={visual} view={page && { project, page, state, dispatch, grouping }}
-              onPickType={pickType} edit={edit} onDropOnWell={dropOnWell}
+              onPickType={pickType} edit={edit} onDropOnWell={dropOnWell} dates={dates}
             />
           </SidePane>
         )}

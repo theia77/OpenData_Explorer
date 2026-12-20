@@ -286,6 +286,21 @@ export function setRoleFields(r: Report, visual: string, role: string, fields: F
   });
 }
 
+/**
+ * Puts `field` in place of the field at `index` of a well (e.g. a date shown by month instead of by day); a sort on
+ * the old field moves to the new one.
+ */
+export function replaceField(r: Report, visual: string, role: string, index: number, field: FieldRef, model: Model): Report {
+  return mapVisual(r, visual, (v) => {
+    const spec = roleSpec(v.type, role);
+    const cur = v.roles[role] ?? [];
+    const old = cur[index] ?? fail(`There is no field ${index + 1} in ${spec.label}`);
+    const n = normalizeFor(spec, field, model);
+    const moved = { ...v, sort: v.sort.map((s) => (sameFieldRef(s.field, old.field) ? { ...s, field: n } : s)) };
+    return withRoles(moved, { ...v.roles, [role]: cur.map((p, i) => (i === index ? projectionFor(n) : p)) });
+  });
+}
+
 export function removeField(r: Report, visual: string, role: string, index: number): Report {
   return mapVisual(r, visual, (v) => {
     const cur = v.roles[role] ?? [];
