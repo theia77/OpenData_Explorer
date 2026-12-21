@@ -7,7 +7,7 @@ Spec: docs/superpowers/specs/2026-12-09-release-2-design.md, plus the owner's fe
 2. The app looks plain and amateur. It must look and work like a serious Power BI-class tool: ribbon, view rail, panes, canvas.
 3. After importing a CSV the user must see its variables (fields) and visualisation options, pick a chart, and choose X axis, Y axis and legend.
 4. New measure, SQL queries, merging tables and many visualisations must exist. No "arrives in the next update" text anywhere.
-5. Remove the sample report. The owner's flight dashboard was only a reference for what people need to build: header text, slicers, KPI cards, line, bar and column charts, tables.
+5. Remove the sample report. The owner's reference dashboard was only a reference for what people need to build: header text, slicers, KPI cards, line, bar and column charts, tables.
 
 ## Global constraints
 - Never show a silently wrong number. Anything that can't be computed faithfully shows a placeholder or a clear error.

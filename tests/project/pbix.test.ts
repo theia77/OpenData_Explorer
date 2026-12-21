@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import JSZip from 'jszip';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 import { openPbix } from '../../src/project/pbix';
@@ -69,12 +69,11 @@ describe('loadPbixProject', () => {
   });
 });
 
-const REAL_DIR = 'C:/reports/pbix';
-// Matched by the id part of the name: the user's file, only ever read.
-const REAL = existsSync(REAL_DIR) ? readdirSync(REAL_DIR).find((n) => n.includes('00000000-0000-0000-0000-000000000000')) : undefined;
+// A real .pbix to try, read-only: set ODX_REAL_PBIX to its full path. Skipped when unset.
+const REAL = process.env.ODX_REAL_PBIX && existsSync(process.env.ODX_REAL_PBIX) ? process.env.ODX_REAL_PBIX : undefined;
 describe.skipIf(REAL === undefined)('real .pbix (read-only)', () => {
   it('opensWithoutWriting', async () => {
-    const opened = await openPbix(new Uint8Array(readFileSync(`${REAL_DIR}/${REAL}`)));
+    const opened = await openPbix(new Uint8Array(readFileSync(REAL!)));
     if ('legacy' in opened) {
       console.info('real .pbix format: legacy (Report/Layout)');
       expect(opened).toEqual({ legacy: true });

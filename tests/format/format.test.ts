@@ -63,7 +63,7 @@ describe('general format', () => {
   test('no formatString', () => {
     expect(formatValue(371904, undefined, 'indian')).toBe('371904');
     expect(formatValue(0.1 + 0.2, undefined, 'indian')).toBe('0.3');
-    expect(formatValue(62.61, undefined, 'indian')).toBe('47.18');
+    expect(formatValue(47.18, undefined, 'indian')).toBe('47.18');
     expect(formatValue(true, undefined, 'indian')).toBe('True');
     expect(formatValue(false, undefined, 'indian')).toBe('False');
     expect(formatValue('abc', '0', 'indian')).toBe('abc');
@@ -140,7 +140,7 @@ describe('trailing-comma scaling and General', () => {
     expect(formatValue(1500, '0.0,"K"', 'international')).toBe('1.5K');
   });
   test('General section', () => {
-    expect(formatValue(62.61, 'General', 'indian')).toBe('47.18');
+    expect(formatValue(47.18, 'General', 'indian')).toBe('47.18');
     expect(formatValue(371904, 'general', 'indian')).toBe('371904');
     expect(formatValue(-5, 'General', 'indian')).toBe('-5');
     expect(formatValue(-5, '0;General', 'indian')).toBe('5');

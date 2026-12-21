@@ -37,7 +37,7 @@ test('a series takes its own colour without disturbing the single colour', () =>
   let r = setSeriesColor(report, v, key, '#112233');
   r = setColor(r, v, '#445566');
   expect(seriesColorOf(visual(r, v).objects, key)).toBe('#112233');
-  expect(seriesColorOf(visual(r, v).objects, { ...key, value: 'JFK' })).toBeUndefined();
+  expect(seriesColorOf(visual(r, v).objects, { ...key, value: 'DUN' })).toBeUndefined();
   expect(colorOf(visual(r, v))).toBe('#445566');
   expect(seriesColorOf(visual(setSeriesColor(r, v, key, null), v).objects, key)).toBeUndefined();
 });

@@ -89,7 +89,7 @@ describe('visuals', () => {
       const [parcels, rate, avg, cancel] = shownKeys(q);
       return {
         rows: [
-          { g0: 'Harbor Parcel', [parcels]: 5120, [rate]: 0.0694, [avg]: 38.4, [cancel]: 0.0012 },
+          { g0: 'Harbor Parcel', [parcels]: 5120, [rate]: 0.0581, [avg]: 38.4, [cancel]: 0.0012 },
           { g0: 'Beacon Couriers', [parcels]: 64310, [rate]: 0.1427, [avg]: 57.6, [cancel]: 0.0031 },
         ],
         totals: { [parcels]: 371904, [rate]: 0.1695, [avg]: 47.2, [cancel]: 0.0188 },
