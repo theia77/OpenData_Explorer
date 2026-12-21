@@ -308,7 +308,7 @@
     - text "Your data is loaded. Building reports from it arrives in the next update; for now, explore it in the Data view.";
     - a primary Button "Go to Data view".
 
-- [ ] **Step 1: Write the failing tests** in `tests/ui/dataView.test.tsx`. Use node-engine datasets, and `memoryProjectFiles` plus the flight fixture for the .pbip cases, as `tests/app/loadProject.test.ts` does.
+- [ ] **Step 1: Write the failing tests** in `tests/ui/dataView.test.tsx`. Use node-engine datasets, and `memoryProjectFiles` plus the parcel fixture for the .pbip cases, as `tests/app/loadProject.test.ts` does.
   - `cellTextRules`: covers each rule of `cellText`.
   - `pbipDataViewReadOnly`: the sample fixture opens in Report. Clicking the Data rail button shows the Tables list, with the first table selected. Its grid header shows the column names and type labels, the first rows render, and no "Rename" control exists.
   - `statusCounts`: the status bar shows "shop: 2 rows, 3 columns" for the CSV from Task 2.

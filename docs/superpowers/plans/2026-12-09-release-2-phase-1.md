@@ -199,7 +199,7 @@
 ### Task 6: Landing page and the one-click sample report
 
 **Files:**
-- Create: `public/sample/` (copy `tests/fixtures/flight/**` and `tests/fixtures/flight_sample.csv` there), `src/app/sample.ts`
+- Create: `public/sample/` (copy `tests/fixtures/parcel/**` and `tests/fixtures/parcel_sample.csv` there), `src/app/sample.ts`
 - Modify: `src/ui/OpenScreen.tsx` (rebuilt on the kit), `src/ui/LocateFileDialog.tsx` (rebuilt on Dialog)
 - Test: `tests/app/sample.test.ts`, `tests/ui/openScreen.test.tsx` (extend)
 
@@ -207,7 +207,7 @@
 - Produces: `loadSampleProject(createEngine: () => Promise<Engine>, onStatus: (s: string) => void, fetchFn?: typeof fetch): Promise<LoadedProject>`.
   - It fetches `./sample/manifest.json`, a list of the files under `public/sample/` that a small Node script `scripts/sample-manifest.mjs` generates. The script runs from the `prebuild` npm script, and the generated manifest is also committed.
   - It builds `memoryProjectFiles`.
-  - It resolves every partition data path to `sample/flight_sample.csv`.
+  - It resolves every partition data path to `sample/parcel_sample.csv`.
   - It calls `loadProject`. A failed fetch rejects with `Error('Could not load the sample report. Check your connection and try again.')`.
 
 **Landing layout:**
@@ -215,7 +215,7 @@
 - Centred column, max width 960px:
   - Hero: the brand mark at 40px; an h1 reading "Explore Power BI reports in your browser"; a lead paragraph in `--odx-text-2` reading "Open a Power BI project and see its pages, charts and numbers. Your files stay on this computer; nothing is uploaded."
   - Three action cards in a responsive grid (one column under 640px). Each is a `button` containing an icon, a title and a one-line description:
-    1. **Try the sample report** (primary; accent border): "A flight delay report with sample data. Opens in seconds."
+    1. **Try the sample report** (primary; accent border): "A parcel delay report with sample data. Opens in seconds."
     2. **Open a project folder**: "A folder containing a .pbip project."
     3. **Open a .pbix file**: "Shows the layout; data needs the .pbip format."
   - Under the cards:
@@ -227,7 +227,7 @@
 - `window.confirm` for large data is replaced by `confirmDialog`.
 
 - [ ] **Step 1: Write failing tests.**
-  - `sampleLoadsWithMemoryFiles`: in Node, `fetchFn` reads from `public/sample`, and `[Total Flights]` or another known card measure evaluates to the value for `flight_sample.csv`. Compute the expected value with DuckDB in the test.
+  - `sampleLoadsWithMemoryFiles`: in Node, `fetchFn` reads from `public/sample`, and `[Total Parcels]` or another known card measure evaluates to the value for `parcel_sample.csv`. Compute the expected value with DuckDB in the test.
   - `sampleFetchFailureShowsError`: OpenScreen shows the exact error copy in `role="alert"`, and the buttons stay enabled.
   - `largeDataAsksWithDialog`: a large-file load shows `role="dialog"` with the GB text, and Cancel aborts the load.
 - [ ] **Step 2: Run them.** Run `npx vitest run tests/app/sample.test.ts tests/ui/openScreen.test.tsx`. Expected: FAIL.
