@@ -62,6 +62,11 @@
   .card h3 { margin: 0 0 8px; font-size: 19px; }
   .card p { margin: 0 0 12px; color: var(--ink-2); }
   .card ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  /* Small decorative charts at the top of each template card. */
+  .mini { display: block; width: 100%; height: auto; margin: 0 0 16px; overflow: visible; }
+  .mini .bar { transform-box: fill-box; transform-origin: 50% 100%; }
+  .mini .hbar { transform-box: fill-box; transform-origin: 0 50%; }
+  .mini .seg { fill: none; stroke-width: 12; stroke-dasharray: var(--seg) 100; stroke-dashoffset: calc(var(--at) * -1); }
   .split { display: grid; grid-template-columns: 1fr 260px; gap: 64px; align-items: center; }
   .phone { padding: 8px; border-radius: 28px; background: var(--night); box-shadow: 0 30px 60px -28px rgba(27, 26, 25, .6); }
   .phone img { border-radius: 20px; }
@@ -93,6 +98,17 @@
   .moving .card.rv.in:hover { transform: translateY(-4px); }
   .moving .card li { opacity: 0; transform: translateX(-8px); transition: opacity .5s var(--ease), transform .5s var(--ease); transition-delay: calc(var(--d, 0) * 90ms + 300ms + var(--j) * 70ms); }
   .moving .card.in li { opacity: 1; transform: none; }
+  /* The card charts play once the card is in view: bars grow, the line draws, the ring fills segment by segment. */
+  .moving .card .bar { transform: scaleY(0); transition: transform .9s var(--ease); transition-delay: calc(var(--d, 0) * 90ms + 250ms + var(--k) * 60ms); }
+  .moving .card .hbar { transform: scaleX(0); transition: transform .9s var(--ease); transition-delay: calc(var(--d, 0) * 90ms + 250ms + var(--k) * 90ms); }
+  .moving .card .draw { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.2s var(--ease) calc(var(--d, 0) * 90ms + 650ms); }
+  .moving .card .dot { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(0); transition: opacity .3s var(--ease), transform .4s var(--ease); transition-delay: calc(var(--d, 0) * 90ms + 700ms + var(--k) * 120ms); }
+  .moving .card .seg { stroke-dasharray: 0 100; transition: stroke-dasharray .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms + 250ms + var(--k) * 180ms); }
+  .moving .card .rule { transform-box: fill-box; transform-origin: 50% 0; transform: scaleY(0); transition: transform .6s var(--ease) calc(var(--d, 0) * 90ms + 800ms); }
+  .moving .card.in .bar, .moving .card.in .hbar, .moving .card.in .rule { transform: none; }
+  .moving .card.in .draw { stroke-dashoffset: 0; }
+  .moving .card.in .dot { opacity: 1; transform: none; }
+  .moving .card.in .seg { stroke-dasharray: var(--seg) 100; }
   /* The phone drifts against the scroll (--y is set by the script). */
   .moving .phone-float { transform: translateY(var(--y, 0px)); }
   /* A slow glow behind the closing call to action. */
@@ -137,9 +153,9 @@
       <h2 class="rv">Start from the question your team asks</h2>
       <p class="lead rv" style="--d: 1">Each template works on your own file. A column it cannot recognise is left for you to choose, never guessed.</p>
       <div class="three">
-        <article class="card rv" style="--d: 2"><h3>Sales</h3><p>What is selling, where and when.</p><ul><li>Revenue and units sold</li><li>Revenue by product and region</li><li>Revenue over time</li></ul></article>
-        <article class="card rv" style="--d: 3"><h3>HR</h3><p>Who works where, and what they earn.</p><ul><li>Headcount by department</li><li>Average salary</li><li>Hires over time</li></ul></article>
-        <article class="card rv" style="--d: 4"><h3>Inventory</h3><p>What is on the shelves.</p><ul><li>Stock by product and category</li><li>Stock by warehouse</li><li>Reorder levels beside stock</li></ul></article>
+        <article class="card rv" style="--d: 2"><svg class="mini" viewBox="0 0 288 72" aria-hidden="true" focusable="false"><rect class="bar" style="--k:0" x="8" y="46" width="26" height="24" rx="2" fill="#117865" opacity="0.55"/><rect class="bar" style="--k:1" x="48" y="38" width="26" height="32" rx="2" fill="#117865" opacity="0.61"/><rect class="bar" style="--k:2" x="88" y="42" width="26" height="28" rx="2" fill="#117865" opacity="0.67"/><rect class="bar" style="--k:3" x="128" y="28" width="26" height="42" rx="2" fill="#117865" opacity="0.73"/><rect class="bar" style="--k:4" x="168" y="32" width="26" height="38" rx="2" fill="#117865" opacity="0.79"/><rect class="bar" style="--k:5" x="208" y="18" width="26" height="52" rx="2" fill="#117865" opacity="0.85"/><rect class="bar" style="--k:6" x="248" y="10" width="26" height="60" rx="2" fill="#117865" opacity="0.91"/><path class="draw" pathLength="1" d="M21,38 L61,30 L101,34 L141,20 L181,24 L221,10 L261,2" fill="none" stroke="#F2C811" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle class="dot" style="--k:0" cx="21" cy="38" r="3" fill="#F2C811"/><circle class="dot" style="--k:3" cx="141" cy="20" r="3" fill="#F2C811"/><circle class="dot" style="--k:6" cx="261" cy="2" r="3" fill="#F2C811"/></svg><h3>Sales</h3><p>What is selling, where and when.</p><ul><li>Revenue and units sold</li><li>Revenue by product and region</li><li>Revenue over time</li></ul></article>
+        <article class="card rv" style="--d: 3"><svg class="mini" viewBox="0 0 288 72" aria-hidden="true" focusable="false"><circle class="seg" style="--seg:36.5;--at:0;--k:0" cx="36" cy="36" r="27" pathLength="100" stroke="#117865" transform="rotate(-90 36 36)"/><circle class="seg" style="--seg:24.5;--at:38;--k:1" cx="36" cy="36" r="27" pathLength="100" stroke="#4FBFA8" transform="rotate(-90 36 36)"/><circle class="seg" style="--seg:18.5;--at:64;--k:2" cx="36" cy="36" r="27" pathLength="100" stroke="#F2C811" transform="rotate(-90 36 36)"/><circle class="seg" style="--seg:14.5;--at:84;--k:3" cx="36" cy="36" r="27" pathLength="100" stroke="#C8C6C4" transform="rotate(-90 36 36)"/><circle cx="96" cy="12" r="4" fill="#117865"/><rect x="108" y="9" width="120" height="6" rx="3" fill="#E1DFDD"/><circle cx="96" cy="28" r="4" fill="#4FBFA8"/><rect x="108" y="25" width="92" height="6" rx="3" fill="#E1DFDD"/><circle cx="96" cy="44" r="4" fill="#F2C811"/><rect x="108" y="41" width="104" height="6" rx="3" fill="#E1DFDD"/><circle cx="96" cy="60" r="4" fill="#C8C6C4"/><rect x="108" y="57" width="70" height="6" rx="3" fill="#E1DFDD"/></svg><h3>HR</h3><p>Who works where, and what they earn.</p><ul><li>Headcount by department</li><li>Average salary</li><li>Hires over time</li></ul></article>
+        <article class="card rv" style="--d: 4"><svg class="mini" viewBox="0 0 288 72" aria-hidden="true" focusable="false"><rect class="hbar" style="--k:0" x="0" y="4" width="232" height="11" rx="2" fill="#117865"/><rect class="hbar" style="--k:1" x="0" y="21" width="168" height="11" rx="2" fill="#117865"/><rect class="hbar" style="--k:2" x="0" y="38" width="96" height="11" rx="2" fill="#F2C811"/><rect class="hbar" style="--k:3" x="0" y="55" width="200" height="11" rx="2" fill="#117865"/><line class="rule" x1="130" y1="0" x2="130" y2="72" stroke="#605E5C" stroke-width="1.5" stroke-dasharray="4 4"/></svg><h3>Inventory</h3><p>What is on the shelves.</p><ul><li>Stock by product and category</li><li>Stock by warehouse</li><li>Reorder levels beside stock</li></ul></article>
       </div>
     </div>
   </section>
