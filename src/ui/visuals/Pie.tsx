@@ -71,7 +71,6 @@ export function Pie(props: VisualProps) {
   const legend = legendOption(props, m.slices.map((s) => s.name));
   const donut = props.visual.type === 'donutChart';
   const option = {
-    animation: false,
     // Our own text: ECharts' default pie tooltip adds a rounded percentage of its own.
     tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => `${escapeHtml(m.slices[p.dataIndex].name)}: ${escapeHtml(m.slices[p.dataIndex].label)}` },
     ...(legend ? { legend } : {}),

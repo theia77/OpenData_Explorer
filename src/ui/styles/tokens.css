@@ -98,6 +98,10 @@
   --odx-h-md: 36px;
 
   --odx-ease: cubic-bezier(.2, 0, 0, 1);
+  /* Durations: fast for hover and colour changes, base for things that open, slow for a dialog arriving. */
+  --odx-dur-fast: .12s;
+  --odx-dur-base: .2s;
+  --odx-dur-slow: .3s;
 
   /*
    * Editing chrome drawn on a report canvas. The canvas keeps the report's own (light) theme in both app themes, so

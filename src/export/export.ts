@@ -1,6 +1,7 @@
 import { toPng, toSvg } from 'html-to-image';
 import type { Row } from '../engine/engine';
 import type { Page } from '../report/types';
+import { withoutChartMotion } from '../ui/visuals/chartDefaults';
 
 export interface CsvColumn { key: string; header: string }
 
@@ -60,11 +61,11 @@ function dataUrlToBlob(url: string): Blob {
 }
 
 export async function exportNodePng(el: HTMLElement, fileName: string): Promise<void> {
-  downloadBlob(dataUrlToBlob(await toPng(el, imageOptions)), fileName);
+  downloadBlob(dataUrlToBlob(await withoutChartMotion(() => toPng(el, imageOptions))), fileName);
 }
 
 export async function exportNodeSvg(el: HTMLElement, fileName: string): Promise<void> {
-  downloadBlob(dataUrlToBlob(await toSvg(el, imageOptions)), fileName);
+  downloadBlob(dataUrlToBlob(await withoutChartMotion(() => toSvg(el, imageOptions))), fileName);
 }
 
 /**
@@ -72,7 +73,13 @@ export async function exportNodeSvg(el: HTMLElement, fileName: string): Promise<
  * the page picture filling it.
  * `renderPage` returns the page's canvas element once every visual on it has finished loading.
  */
-export async function exportReportPdf(
+export function exportReportPdf(
+  renderPage: (name: string) => Promise<HTMLElement>, pages: Page[], fileName: string, signal?: AbortSignal,
+): Promise<void> {
+  return withoutChartMotion(() => pdfPages(renderPage, pages, fileName, signal));
+}
+
+async function pdfPages(
   renderPage: (name: string) => Promise<HTMLElement>, pages: Page[], fileName: string, signal?: AbortSignal,
 ): Promise<void> {
   if (pages.length === 0) return;
