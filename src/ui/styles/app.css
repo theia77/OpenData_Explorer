@@ -223,6 +223,21 @@ body {
 }
 .odx-avatarbtn:hover .odx-avatar, .odx-avatarbtn[aria-expanded="true"] .odx-avatar { box-shadow: 0 0 0 3px var(--odx-accent-soft-2); }
 
+/* Who else has the report open: overlapping initials, or only their number on a phone */
+.odx-here { gap: 0; }
+.odx-here__face {
+  background: var(--odx-surface-3); color: var(--odx-text); box-shadow: 0 0 0 2px var(--odx-surface);
+}
+.odx-here .odx-here__face + .odx-here__face { margin-left: -6px; }
+.odx-here__count { display: none; }
+
+/* With others in it, a middling header keeps the report's name by dropping the words beside its icons. */
+@media (max-width: 899px) {
+  .odx-appheader__actions:has(.odx-here) .odx-hide-narrow { display: none; }
+  .odx-here .odx-here__face { display: none; }
+  .odx-here .odx-here__count { display: inline-flex; }
+}
+
 /* Icons (Fluent): two-tone draws the filled shape, tinted in the icon's own colour, under the outline */
 .odx-icon { flex: none; display: inline-block; vertical-align: middle; }
 .odx-icon__fill { fill: currentColor; opacity: .22; }
@@ -822,7 +837,8 @@ body {
 .odx-profile__subtitle { margin: var(--odx-s-5) 0 var(--odx-s-2); font-size: var(--odx-fs-lg); }
 .odx-profile__devices, .odx-share__list { display: grid; gap: var(--odx-s-1); margin: 0 0 var(--odx-s-2); padding: 0; list-style: none; }
 .odx-profile__devices li, .odx-share__list li { display: flex; align-items: center; justify-content: space-between; gap: var(--odx-s-3); }
-.odx-share__list li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.odx-share__list li > span:first-child, .odx-share__list .odx-here__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.odx-share__list li > .odx-here__face:first-child { flex: none; }
 .odx-profile__when { color: var(--odx-text-2); font-size: var(--odx-fs-xs); }
 .odx-share__note { margin: 0; color: var(--odx-text-2); }
 .odx-share__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--odx-s-2); }

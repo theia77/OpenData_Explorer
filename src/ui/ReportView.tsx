@@ -13,6 +13,7 @@ import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
 import { saveOdx, savedSignature, type SavedView } from '../data/odx';
 import { pickSaveTarget } from '../app/saveFile';
 import type { Engine } from '../engine/engine';
+import { OthersHere } from './account/OthersHere';
 import { ShareDialog } from './account/ShareDialog';
 import { useCloudReport } from './account/useCloudReport';
 import type { Measure } from '../model/types';
@@ -161,7 +162,7 @@ const hiddenNow = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHid
  * the Filters pane, and the status bar.
  */
 export function ReportView({ project, grouping, onHome, onProjectChange, onReload, createEngine }: Props) {
-  const [view, setView] = useState<ViewId>('report');
+  const [view, setView] = useState<ViewId>(project.resume?.view ?? 'report');
   const [sql, setSql] = useState<SqlState>(() => initialSql(project));
   const [queryDialog, setQueryDialog] = useState<'merge' | 'append'>();
   const [themeOpen, setThemeOpen] = useState(false);
@@ -169,7 +170,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const [relationshipRequest, setRelationshipRequest] = useState(0);
   const [dataStatus, setDataStatus] = useState<string>();
   const [handoff, setHandoff] = useState(false);
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useState(() => Math.max(0, project.report.pages.findIndex((p) => p.name === project.resume?.page)));
   const [selected, setSelected] = useState<string>();
   const [state, dispatch] = useReducer(reduceInteraction, project, startState);
   const pages = project.report.pages;
@@ -182,16 +183,16 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const [stageState, setStageState] = useState<InteractionState>();
   const abort = useRef<AbortController>();
   const [exportError, setExportError] = useState<string>();
-  const [filtersOpen, setFiltersOpen] = useState(() => !isNarrow() && (!project.dataset || roomForFilters()));
+  const [filtersOpen, setFiltersOpen] = useState(() => project.resume?.filtersOpen ?? (!isNarrow() && (!project.dataset || roomForFilters())));
   /** On a phone the ribbon starts folded, whatever was chosen on a larger screen; undefined follows that choice. */
   const [phoneRibbon, setPhoneRibbon] = useState(() => (isPhone() ? true : undefined));
-  const [vizOpen, setVizOpen] = useState(() => !isNarrow());
-  const [dataOpen, setDataOpen] = useState(() => !isNarrow());
+  const [vizOpen, setVizOpen] = useState(() => project.resume?.vizOpen ?? !isNarrow());
+  const [dataOpen, setDataOpen] = useState(() => project.resume?.dataOpen ?? !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
   const [themeMode, setThemeMode] = useThemeMode();
   const [viewPrefs, setViewPrefs] = useViewPrefs();
   /** A size chosen with the zoom control; undefined while the page view decides. */
-  const [zoom, setZoom] = useState<number>();
+  const [zoom, setZoom] = useState(project.resume?.zoom);
   const [scale, setScale] = useState(1);
   const [selectionPane, setSelectionPane] = useState<'off' | 'open' | 'collapsed'>('off');
   const setPageView = (pageView: PageView) => { setZoom(undefined); setViewPrefs({ pageView }); };
@@ -210,7 +211,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     setReveal((r) => ({ table: result.added[0].name, seq: (r?.seq ?? 0) + 1 }));
   };
   // Saving: the report is "Saved" while saving again would write the same thing.
-  const [savedAs, setSavedAs] = useState(() => (ds && project.saved ? savedSignature(ds, project.saved) : undefined));
+  const [savedAs, setSavedAs] = useState(() => (ds && project.saved ? savedSignature(ds, viewOf(startState(project))) : undefined));
   const unsaved = ds !== undefined && savedSignature(ds, viewOf(state)) !== savedAs;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>();
@@ -230,7 +231,16 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const cloud = useCloudReport({
     project, ds, viewNow: () => viewOf(stateNow.current), signature, unsaved, saving, savingNow, setSaving, setSaveError,
     setSavedAs, createEngine, onReload,
+    // Not over a query being written, an import or an export.
+    resume: () => (view === 'sql' || exporting || imp.status !== '' ? undefined : { page: pages[current]?.name, view, filtersOpen, vizOpen, dataOpen, zoom }),
   });
+  /** Said for a moment after a newer version came in by itself. */
+  const [updated, setUpdated] = useState(project.resume !== undefined);
+  useEffect(() => {
+    if (!updated) return undefined;
+    const timer = setTimeout(() => setUpdated(false), 6000);
+    return () => clearTimeout(timer);
+  }, [updated]);
   const { account, link, writable: linked } = cloud;
   const saveFile = async () => {
     if (!ds || savingNow.current) return;
@@ -794,6 +804,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       <AppHeader
         title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : viewOnly ? 'View only' : linked ? 'Saved to account' : 'Saved') : folder ? (folderUnsaved ? 'Not saved' : 'Layout editing') : 'Read-only'}
         onHome={onHome ? () => void goHome() : undefined}
+        actions={cloud.others.length > 0 ? <OthersHere others={cloud.others} /> : undefined}
       />
       <Ribbon
         tabs={ribbon} file={fileMenu}
@@ -814,12 +825,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
         <ViewRail views={ds ? DATASET_VIEWS : VIEWS} current={view} onSelect={selectView} />
         {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
         <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
-          {cloud.elsewhere === 'gone' && (
+          {cloud.gone && (
             <div className="odx-shell__banner">
               <Banner tone="warning">This report is no longer in your account, or is no longer shared with you. What you see is still open here.</Banner>
             </div>
           )}
-          {cloud.elsewhere && cloud.elsewhere !== 'gone' && (
+          {cloud.offer && (
             <div className="odx-shell__banner">
               <Banner tone="info" title="A newer version was saved elsewhere">
                 <span className="odx-newer">
@@ -943,7 +954,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
         zoom={page && !offReport ? (
           <ZoomControl percent={scale * 100} onZoom={(p) => setZoom(p / 100)} onFit={() => setPageView('page')} />
         ) : undefined}
-        left={exporting ? 'Exporting\u2026' : imp.status ? `${imp.status}\u2026` : onData ? (dataStatus ?? '') : onModel ? modelStatus : onSql ? `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}` : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
+        left={exporting ? 'Exporting\u2026' : imp.status ? `${imp.status}\u2026` : updated ? 'Updated to the newest version' : onData ? (dataStatus ?? '') : onModel ? modelStatus : onSql ? `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}` : page ? `Page ${pageIndex + 1} of ${pages.length}` : 'No pages'}
         right={offReport ? undefined : ds ? (visual ? `${describe(visual)} \u00b7 ${visual.width} \u00d7 ${visual.height} at ${visual.x}, ${visual.y}` : undefined) : visualTitle}
       />
       {imp.dialog}

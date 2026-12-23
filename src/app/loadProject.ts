@@ -41,8 +41,19 @@ export interface LoadedProject {
   saved?: SavedView;
   /** Set when opened from the signed-in account. */
   cloud?: CloudRef;
+  /** Set when a newer version replaced the open one by itself: where the person was, so the screen does not jump. */
+  resume?: Resume;
   /** Set for a .pbip project whose layout can be edited and written back into its folder. */
   folder?: ProjectFolder;
+}
+
+export interface Resume {
+  page?: string;
+  view: 'report' | 'data' | 'model';
+  filtersOpen: boolean;
+  vizOpen: boolean;
+  dataOpen: boolean;
+  zoom?: number;
 }
 
 export interface ProjectFolder {

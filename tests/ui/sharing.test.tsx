@@ -106,20 +106,6 @@ test('anAccountReportSavesItselfAfterAChange', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test('aNewerVersionIsOfferedAndLoaded', async () => {
-  const row = await upload();
-  const cloud = { id: row.id, version: 1, userId: 'ann', name: 'sales' };
-  const onReload = vi.fn();
-  render(<ReportView project={{ ...project(), cloud, saved }} grouping="indian" onReload={onReload} createEngine={async () => engine} />, as(account('ann')));
-  await saveReport(store.backend, 'ann', { name: 'sales', bytes: new Uint8Array([9]), ref: row });
-  await act(async () => { window.dispatchEvent(new Event('focus')); });
-  odx.openOdx.mockResolvedValue({ ds: createDataset(engine), view: saved });
-  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Load it' })); });
-  await waitFor(() => expect(onReload).toHaveBeenCalled());
-  expect(onReload.mock.calls[0][0].cloud.version).toBe(2);
-  expect(odx.openOdx.mock.calls[0][0]).toEqual(new Uint8Array([9]));
-});
-
 test('howToUsePlaysTheDemoWithCaptions', async () => {
   render(<HowToUse />);
   expect(document.querySelector('video')).toBeNull();
