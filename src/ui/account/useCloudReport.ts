@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { messageOf, type LoadedProject } from '../../app/loadProject';
+import { messageOf, type LoadedProject, type Resume } from '../../app/loadProject';
 import type { Dataset } from '../../data/dataset';
 import { openOdx, saveOdx, savedSignature, type SavedView } from '../../data/odx';
 import { datasetProject } from '../../data/workspace';
 import type { Engine } from '../../engine/engine';
+import { autoGapMs, autoLoads, type Person, type Room } from '../../sync/live';
 import { ConflictError, openReport, saveReport, type ReportRow } from '../../sync/reports';
 import { confirmDialog } from '../kit';
 import { useAccount } from './context';
@@ -12,6 +13,20 @@ import { useAccount } from './context';
 export const AUTOSAVE_MS = 4000;
 /** How often an open account report looks for a newer version. */
 const CHECK_MS = 30000;
+/** How long a newer version may wait for a quiet moment before it is offered with a button instead. */
+export const OFFER_MS = 20000;
+/** The last automatic load, kept here because a load starts this screen afresh. */
+let lastAuto = { id: '', at: 0 };
+
+let pressed = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { pressed = true; }, true);
+  for (const type of ['pointerup', 'pointercancel', 'dragend', 'drop']) window.addEventListener(type, () => { pressed = false; }, true);
+  window.addEventListener('blur', (e) => { if (e.target === window) pressed = false; });
+}
+/** False while something would be lost by the screen starting afresh: a drag, an open dialog or menu, typing. */
+const quiet = () => !pressed && !document.querySelector('[role="dialog"], [role="menu"]')
+  && !document.activeElement?.matches('input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"]');
 
 interface Options {
   project: LoadedProject;
@@ -27,6 +42,8 @@ interface Options {
   setSavedAs: (signature: string) => void;
   createEngine?: () => Promise<Engine>;
   onReload?: (next: LoadedProject) => void;
+  /** Where the person is, to come back to after an automatic load; undefined while they must not be interrupted. */
+  resume: () => Resume | undefined;
 }
 
 /** An open report's tie to its account copy: saving into it, and noticing when it changes elsewhere. */
@@ -38,8 +55,18 @@ export function useCloudReport(o: Options) {
   // Another person signing in on this tab does not inherit the report.
   const watched = link !== undefined && account?.user?.id === link.userId;
   const writable = watched && link.role !== 'viewer';
-  const latest = useRef({ link, account });
-  latest.current = { link, account };
+  const latest = useRef({ link, account, o });
+  latest.current = { link, account, o };
+  const [others, setOthers] = useState<Person[]>([]);
+  const room = useRef<Room>();
+  /** A newer version found no quiet moment, or could not be loaded: it is offered instead. */
+  const [offered, setOffered] = useState(false);
+  const loading = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   /** `ask` is the person's own Save, `quiet` the automatic one, `copy` a second report beside the newer one. */
   const save = async (mode: 'ask' | 'quiet' | 'copy') => {
@@ -87,6 +114,7 @@ export function useCloudReport(o: Options) {
       setLink({ id: row.id, version: row.version, userId, name: row.name, ...(role ? { role } : {}) });
       setElsewhere(undefined);
       o.setSavedAs(signature);
+      if (ref) room.current?.saved();
     } catch (e) {
       o.setSaveError(messageOf(e));
     } finally {
@@ -109,6 +137,7 @@ export function useCloudReport(o: Options) {
     return () => clearTimeout(timer);
   }, [writable, o.unsaved, o.signature, o.saving, elsewhere, o.savingNow]);
 
+  const checkRef = useRef(() => {});
   useEffect(() => {
     if (!watched) return undefined;
     const check = async () => {
@@ -123,6 +152,7 @@ export function useCloudReport(o: Options) {
         // Offline: the next look tries again.
       }
     };
+    checkRef.current = () => void check();
     const timer = setInterval(() => void check(), CHECK_MS);
     const onFocus = () => void check();
     window.addEventListener('focus', onFocus);
@@ -132,20 +162,91 @@ export function useCloudReport(o: Options) {
     };
   }, [watched, o.savingNow]);
 
+  // The live room: who else is here, and word of a save. Without it the regular look above still finds newer versions.
+  const me = account?.user;
+  const myName = me && (me.name?.trim() || me.email);
+  const role = link?.role ?? 'owner';
+  const roomId = watched && elsewhere !== 'gone' ? link.id : undefined;
+  useEffect(() => {
+    const join = latest.current.account?.joinRoom;
+    if (!roomId || !me || !myName || !join) return undefined;
+    let left = false;
+    join().then((joinRoom) => {
+      if (left) return;
+      room.current = joinRoom(roomId, { id: me.id, name: myName, role }, { people: setOthers, changed: () => checkRef.current() });
+    }).catch(() => {});
+    return () => {
+      left = true;
+      room.current?.leave();
+      room.current = undefined;
+      setOthers([]);
+    };
+  }, [roomId, me?.id, myName, role]);
+
+  const newer = elsewhere === 'gone' ? undefined : elsewhere;
+  /** Opens the newer version in place of this one. An automatic load (`resume` given) gives way to anything done meanwhile. */
+  const load = async (row: ReportRow, resume?: Resume) => {
+    if (!account || !link || !o.createEngine || !o.onReload || loading.current) return;
+    loading.current = true;
+    const before = o.signature;
+    try {
+      const bytes = await openReport(await account.backend(), row);
+      if (!alive.current) return;
+      const { ds, view } = await openOdx(bytes, o.createEngine);
+      const now = latest.current.o;
+      if (!alive.current || (resume && (now.signature !== before || now.savingNow.current || !now.resume() || !quiet()))) {
+        void ds.engine.close().catch(() => {});
+        return;
+      }
+      lastAuto = { id: row.id, at: Date.now() };
+      const cloud = { ...link, version: row.version, name: row.name };
+      // Read again: the person may have turned a page while it loaded.
+      now.onReload!({ ...datasetProject(ds, row.name), saved: view, cloud, ...(resume ? { resume: now.resume() } : {}) });
+    } catch (e) {
+      if (!resume) o.setSaveError(messageOf(e));
+      else {
+        // Its file goes when a still newer one is saved: look again. Otherwise the button shows what is wrong.
+        const latestRow = await account.backend().then((b) => b.get(row.id)).catch(() => undefined);
+        if (latestRow && latestRow.version > row.version) setElsewhere(latestRow);
+        else setOffered(true);
+      }
+    } finally {
+      loading.current = false;
+    }
+  };
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  // With nothing of one's own to lose, a newer version comes in by itself at a quiet moment.
+  const waiting = newer !== undefined && !o.unsaved && !offered && autoLoads(newer.size);
+  useEffect(() => {
+    if (!waiting || !newer) return undefined;
+    let due: number | undefined;
+    const look = () => {
+      if (loading.current || (lastAuto.id === newer.id && Date.now() - lastAuto.at < autoGapMs(newer.size))) return;
+      due ??= Date.now();
+      const { o: now } = latest.current;
+      const resume = now.savingNow.current ? undefined : now.resume();
+      if (resume && quiet()) void loadRef.current(newer, resume);
+      else if (Date.now() - due >= OFFER_MS) setOffered(true);
+    };
+    look();
+    const timer = setInterval(look, 1000);
+    return () => clearInterval(timer);
+  }, [waiting, newer]);
+  useEffect(() => { if (!newer) setOffered(false); }, [newer]);
+
   const loadNewer = async () => {
-    if (!account || !link || !elsewhere || elsewhere === 'gone' || !o.createEngine || !o.onReload) return;
+    if (!newer) return;
     if (o.unsaved && !(await confirmDialog('The changes you made here and have not saved are replaced by the newer version.', {
       title: 'Load the newer version?', confirmLabel: 'Load', danger: true,
     }))) return;
-    try {
-      const bytes = await openReport(await account.backend(), elsewhere);
-      const { ds, view } = await openOdx(bytes, o.createEngine);
-      const cloud = { ...link, version: elsewhere.version, name: elsewhere.name };
-      o.onReload({ ...datasetProject(ds, elsewhere.name), saved: view, cloud });
-    } catch (e) {
-      o.setSaveError(messageOf(e));
-    }
+    await load(newer);
   };
 
-  return { account, link, watched, writable, elsewhere, save, loadNewer };
+  return {
+    account, link, watched, writable, others, save, loadNewer, gone: elsewhere === 'gone',
+    /** A newer version that needs a decision. */
+    offer: newer !== undefined && !waiting,
+  };
 }

@@ -105,15 +105,16 @@ Signing in is optional. It is used to open the same reports on more than one dev
 - **Sign in** (with Google) opens a separate window, so work in the tab is kept.
 - **Save to account** uploads one report and all its rows. It asks first. After that the account copy saves itself a few seconds after each change; **Save a copy to this computer** still makes a file.
 - **In your account** on the start page lists those reports, to open or delete.
-- An open report notices when a newer version was saved elsewhere and offers **Load it**. A newer version is never overwritten; you can keep yours as a copy.
-- **Share** adds another Google account as viewer or editor. The report appears for them under **Shared with me**. No email is sent. Changes show after they are saved; two people do not edit the same screen live.
+- While you have an account report open, the header shows who else has it open now (their names; people it is shared with can see yours). This works for small teams of up to about 10 people on one report.
+- When someone saves a newer version, it comes in by itself if you have no unsaved changes and are not in the middle of something. Otherwise, and for reports over 10 MB, the app offers **Load it**. Updates are spaced out (at least 30 seconds, longer for bigger reports). A newer version is never overwritten; you can keep yours as a copy.
+- **Share** adds another Google account as viewer or editor. The report appears for them under **Shared with me**. No email is sent. Changes show after they are saved. Two people cannot change a report at the same time: take turns, or one of you is asked to keep a copy.
 - **Profile** shows your details and the devices you are signed in on, with **Sign out all other devices** (they lose access within an hour).
 - A report can be at most 50 MB. Reports are private to you and the people you share them with, but not end-to-end encrypted: whoever runs the site's database can read them.
 - **Sign out** ends the session on that device.
 
 **How to use**, in the header, plays a short demo of the app.
 
-Running your own copy: create a Supabase project, run `supabase/schema.sql` in its SQL editor, turn on Google sign-in, and put the project's URL and publishable key in `src/sync/config.ts`.
+Running your own copy: create a Supabase project, run `supabase/schema.sql` in its SQL editor, turn on Google sign-in, switch off "Allow public access" under Realtime > Settings, and put the project's URL and publishable key in `src/sync/config.ts`.
 
 ## Supported browsers
 

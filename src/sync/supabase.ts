@@ -1,5 +1,6 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { SESSION_KEY, SUPABASE_KEY, SUPABASE_URL } from './config';
+import { supabaseRooms, type JoinRoom } from './live';
 import type { Backend, Device, ReportRow, Share } from './reports';
 
 export interface User {
@@ -17,6 +18,7 @@ export interface Connection {
   signInUrl(redirectTo: string): Promise<string>;
   signOut(): Promise<void>;
   signOutOthers(): Promise<void>;
+  joinRoom: JoinRoom;
   backend: Backend;
 }
 
@@ -83,6 +85,7 @@ export function connect(): Promise<Connection> {
       },
       signOut: async () => { check({ data: null, ...(await client.auth.signOut({ scope: 'local' })) }); },
       signOutOthers: async () => { check({ data: null, ...(await client.auth.signOut({ scope: 'others' })) }); },
+      joinRoom: supabaseRooms(client),
       backend: backendOf(client),
     } satisfies Connection;
   });

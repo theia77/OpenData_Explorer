@@ -105,6 +105,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
     },
     signOutOthers: async () => (await refresh()).signOutOthers(),
+    joinRoom: async () => (await connect()).joinRoom,
   }), [user, signIn, refresh]);
 
   if (inSignInWindow) return <SignInDone />;

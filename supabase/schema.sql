@@ -151,3 +151,30 @@ create policy "shared report files: add" on storage.objects for insert to authen
 drop policy if exists "shared report files: tidy" on storage.objects;
 create policy "shared report files: tidy" on storage.objects for delete to authenticated
   using (bucket_id = 'reports' and exists (select 1 from private.file_role(name) f where f.role = 'editor' and not f.current));
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Live: who else has a report open, and word that it was saved. The live channel of a report is `report:<its id>`.
+-- Also switch off "Allow public access" under Realtime > Settings in the dashboard, so these rules are always asked.
+create or replace function private.topic_role(topic text) returns text language sql stable security definer set search_path = '' as $$
+  select case
+    when r.user_id = auth.uid() then 'owner'
+    else (select s.role from public.report_shares s where s.report_id = r.id and s.email = private.my_email())
+  end
+  from public.reports r
+  where r.id = case
+    when topic ~ '^report:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then substring(topic from 8)::uuid
+  end
+$$;
+revoke all on function private.topic_role(text) from public;
+grant execute on function private.topic_role(text) to authenticated;
+
+drop policy if exists "report live: hear" on realtime.messages;
+create policy "report live: hear" on realtime.messages for select to authenticated
+  using (extension in ('presence', 'broadcast') and private.topic_role((select realtime.topic())) is not null);
+drop policy if exists "report live: be seen" on realtime.messages;
+create policy "report live: be seen" on realtime.messages for insert to authenticated
+  with check (extension = 'presence' and private.topic_role((select realtime.topic())) is not null);
+-- Only someone who can save says that they saved.
+drop policy if exists "report live: say saved" on realtime.messages;
+create policy "report live: say saved" on realtime.messages for insert to authenticated
+  with check (extension = 'broadcast' and private.topic_role((select realtime.topic())) in ('owner', 'editor'));
