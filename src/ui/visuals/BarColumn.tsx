@@ -268,7 +268,6 @@ export function BarColumn(props: VisualProps) {
   const legend = m.legend && legendOption(props, m.series.map((s) => s.name));
   const top = horizontal ? 4 : 20;
   const option = {
-    animation: false,
     grid: legendGrid(props, legend, { left: 4, right: horizontal ? 48 : 8, top, bottom: 4 }),
     tooltip: { trigger: 'item' },
     ...(legend ? { legend } : {}),

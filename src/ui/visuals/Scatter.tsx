@@ -96,7 +96,6 @@ export function Scatter(props: VisualProps) {
     `${escapeHtml(m.yName)}: ${escapeHtml(p.yLabel)}`,
   ].join('<br/>');
   const option = {
-    animation: false,
     grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => tip(m.points[p.dataIndex]) },
     xAxis: valueAxis(m.xAxisLabel, st.categoryLabel),

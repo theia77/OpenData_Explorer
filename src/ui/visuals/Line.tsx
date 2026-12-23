@@ -60,7 +60,6 @@ export function Line(props: VisualProps) {
   });
   const legend = m.legend && legendOption(props, m.series.map((s) => s.name));
   const option = {
-    animation: false,
     grid: legendGrid(props, legend, { left: 4, right: 12, top: 12, bottom: 4 }),
     tooltip: { trigger: 'axis' },
     ...(legend ? { legend } : {}),
