@@ -3,7 +3,7 @@ import { TYPE_LABELS } from '../data/steps';
 import { findColumn, findMeasure } from '../model/load';
 import type { DataType, Model } from '../model/types';
 import { objectProp } from '../report/load';
-import type { AggFn, FieldRef, FilterDef, Page, Projection, Report, Theme, Visual } from '../report/types';
+import type { AggFn, Condition, FieldRef, FilterDef, Page, Projection, Report, Theme, Visual } from '../report/types';
 import { friendlyName } from './names';
 import { lit, propsOf, solid, withProp } from './pbir';
 import { FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, ROLE_SPEC, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from './roles';
@@ -624,18 +624,22 @@ const allFilters = (r: Report): FilterDef[] =>
   [...r.filters, ...r.pages.flatMap((p) => [...p.filters, ...p.visuals.flatMap((v) => v.filters)])];
 
 /**
- * Adds a basic filter (no condition yet: all values) on a column at the scope; an aggregation filters on its column.
- * A measure, an unknown column or a second filter on the same column at the same scope is refused.
+ * Adds a filter on a column at the scope (without a condition: all values); an aggregation filters on its column.
+ * A measure, an unknown column or a second filter on the same column at the same scope is refused, but a top N filter
+ * can stand beside another one.
  */
-export function addFilter(r: Report, scope: FilterScope, field: FieldRef, model: Model): { report: Report; name: string } {
+export function addFilter(
+  r: Report, scope: FilterScope, field: FieldRef, model: Model, condition: Condition | null = null,
+): { report: Report; name: string } {
   if (field.kind === 'measure') fail(`A filter here takes a column: ${field.name} is a measure`);
   const c = resolveField(model, { kind: 'column', table: field.table, name: field.name });
   // Never the name of a filter removed earlier: a condition picked for that one must not apply to this one.
   const n = Math.max(nextNumber(allFilters(r).map((f) => f.name), /^f(\d+)$/), (r.lastFilterNumber ?? 0) + 1);
   const name = `f${n}`;
   const add = (fs: FilterDef[]) => {
-    if (fs.some((f) => sameFieldRef(f.field, c))) fail(`This ${scope === 'report' ? 'report' : 'page' in scope ? 'page' : 'visual'} already filters on ${c.name}`);
-    return [...fs, { name, field: c, condition: null }];
+    const ranks = (x: Condition | null) => x?.op === 'topn';
+    if (fs.some((f) => sameFieldRef(f.field, c) && ranks(f.condition) === ranks(condition))) fail(`This ${scope === 'report' ? 'report' : 'page' in scope ? 'page' : 'visual'} already filters on ${c.name}`);
+    return [...fs, { name, field: c, condition }];
   };
   const counted = { ...r, lastFilterNumber: n };
   if (scope === 'report') return { report: { ...counted, filters: add(r.filters) }, name };
@@ -667,7 +671,12 @@ export function removeFilter(r: Report, name: string): Report {
 export function mapFieldRefs(r: Report, fn: (f: FieldRef) => FieldRef | null): Report {
   const filters = (fs: FilterDef[]) => fs.flatMap((f) => {
     const next = fn(f.field);
-    return next === null ? [] : [next === f.field ? f : { ...f, field: next }];
+    if (next === null) return [];
+    const moved = next === f.field ? f : { ...f, field: next };
+    // A top N filter also names the value it ranks by; without that value there is nothing to rank.
+    if (f.condition?.op !== 'topn') return [moved];
+    const by = fn(f.condition.by);
+    return by === null ? [] : [by === f.condition.by ? moved : { ...moved, condition: { ...f.condition, by } }];
   });
   const visual = (v: Visual): Visual => {
     let changed = false;

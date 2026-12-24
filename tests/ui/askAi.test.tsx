@@ -59,7 +59,7 @@ test('aQuestionBecomesVisualsAndOneUndoRemovesThem', async () => {
   await ask('total sales');
   expect(a.ask).toHaveBeenCalledWith({
     question: 'total sales',
-    tables: [{ name: 'sales', columns: [{ name: 'region', type: 'string' }, { name: 'amount', type: 'int64' }], measures: [] }],
+    tables: [{ name: 'sales', columns: [{ name: 'region', type: 'string' }, { name: 'amount', type: 'int64' }], measures: [] }], today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
   });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(visuals()).toBe(1);

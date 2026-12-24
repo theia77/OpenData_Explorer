@@ -20,7 +20,9 @@ import { useCloudReport } from './account/useCloudReport';
 import type { Measure } from '../model/types';
 import type { FieldRef, Report, Visual } from '../report/types';
 import { suggestPage } from '../builder/suggest';
+import { flushSync } from 'react-dom';
 import { applyPlan } from '../ai/plan';
+import { preparePlan } from '../ai/prepare';
 import { AskDialog } from './ai/AskDialog';
 import { TEMPLATES, type TemplateId } from '../builder/templates';
 import { columnStats } from '../data/stats';
@@ -447,17 +449,20 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     }
   };
   /** Puts the AI's visuals on the report (one undo removes them all) and shows the page they are on. */
-  const addPlan = (plan: unknown) => {
+  const addPlan = async (asked: unknown) => {
+    const { plan, skipped, added } = await preparePlan(ds!, asked);
+    // The new month and year columns are drawn first, so that the edit below starts from the model that has them.
+    if (added) flushSync(() => onProjectChange?.(datasetProject(ds!, project.project.name)));
     const made = run((r) => {
-      const out = applyPlan(r, page!.name, model, plan);
+      const out = applyPlan(r, page!.name, datasetModel(ds!), plan);
       return { report: out.report, value: out };
     });
-    if (!made) return { added: 0, skipped: [] };
+    if (!made) return { added: 0, skipped };
     setView('report');
     const list = ds!.report.pages;
     const i = list.findIndex((p) => p.name === made.page);
     if (made.visuals.length > 0 && i >= 0) selectPage(i, list);
-    return { added: made.visuals.length, skipped: made.skipped, notDone: made.notDone };
+    return { added: made.visuals.length, skipped: [...skipped, ...made.skipped], notDone: made.notDone };
   };
   const [templateId, setTemplateId] = useState<TemplateId>();
   const builderVisual = visual && isBuilderType(visual.type) ? visual : undefined;

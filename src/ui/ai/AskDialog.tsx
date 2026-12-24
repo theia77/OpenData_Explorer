@@ -11,8 +11,14 @@ interface Props {
   account: Account;
   model: Model;
   /** Puts the AI's plan on the page, as one undo step. */
-  onPlan: (plan: unknown) => Outcome;
+  onPlan: (plan: unknown) => Promise<Outcome>;
   onClose: () => void;
+}
+
+/** Today where the person is, for "this year" and "last month". */
+function today(): string {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
 /** Ask for visuals in words. Closes on a clean result; stays open to say anything that was left out. */
@@ -38,8 +44,8 @@ export function AskDialog({ account, model, onPlan, onClose }: Props) {
     setDone(undefined);
     setBusy(true);
     try {
-      const { plan, left } = await account.ask!({ question: question.trim(), tables: describeModel(model) });
-      const outcome = onPlan(plan);
+      const { plan, left } = await account.ask!({ question: question.trim(), tables: describeModel(model), today: today() });
+      const outcome = await onPlan(plan);
       if (outcome.added > 0 && outcome.skipped.length === 0 && !outcome.notDone) onClose();
       else setDone({ ...outcome, left });
     } catch (e) {
@@ -61,7 +67,7 @@ export function AskDialog({ account, model, onPlan, onClose }: Props) {
     >
       <label className="odx-ask">
         <span>What do you want to see?</span>
-        <textarea rows={3} maxLength={500} value={question} placeholder="Total sales by region, and the average price" onChange={(e) => setQuestion(e.target.value)} />
+        <textarea rows={3} maxLength={500} value={question} placeholder="Top 5 products by sales this year, and sales by month" onChange={(e) => setQuestion(e.target.value)} />
       </label>
       <p className="odx-ask__privacy">Your question and the names of your tables and columns go to Groq, an AI service in the US. Groq does not train AI on them, but may keep them for up to 30 days to look into problems. Your rows are not sent.</p>
       {error && <Banner tone="error">{error}</Banner>}
