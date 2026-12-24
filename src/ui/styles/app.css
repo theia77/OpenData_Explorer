@@ -588,7 +588,6 @@ a.odx-btn { text-decoration: none; }
   .odx-appheader__actions .odx-iconbtn { width: 40px; }
   .odx-appheader__divider { display: none; }
   .odx-dialog { padding: var(--odx-s-5) var(--odx-s-4); }
-  .odx-demo { width: 100%; }
   .odx-shell__stage { padding: var(--odx-s-2); }
   .odx-shell__banner { padding: var(--odx-s-2) var(--odx-s-2) 0; }
   .odx-ribbon__tabs { padding: 0 var(--odx-s-1); }
@@ -872,8 +871,17 @@ a.odx-btn { text-decoration: none; }
 .odx-share__form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--odx-fs-xs); color: var(--odx-text-2); }
 .odx-share__email { flex: 1; min-width: 200px; }
 .odx-share__form input, .odx-share__form select { height: var(--odx-h-md); padding: 0 var(--odx-s-2); font: inherit; color: var(--odx-text); background: var(--odx-surface); border: 1px solid var(--odx-border-strong); border-radius: var(--odx-r-md); }
-.odx-demo { display: block; width: min(880px, 80vw); max-height: 70vh; }
-.odx-dialog:has(.odx-demo) { width: auto; max-width: 92vw; }
+/* The demo video with the list of what is in it: beside it where there is room, else under it. */
+.odx-dialog:has(.odx-demo) { max-width: min(1160px, 94vw); }
+.odx-demo { display: flex; align-items: flex-start; gap: var(--odx-s-4); }
+.odx-demo__video { flex: 1; min-width: 0; max-height: 72vh; aspect-ratio: 16 / 9; }
+.odx-demo__chapters { flex: none; width: 236px; margin: 0; padding: 0; list-style: none; }
+.odx-demo__time { flex: none; margin-left: auto; color: var(--odx-text-2); font-size: var(--odx-fs-xs); font-weight: 400; font-variant-numeric: tabular-nums; }
+@media (max-width: 899px) {
+  .odx-demo { flex-direction: column; align-items: stretch; }
+  .odx-demo__video { flex: none; width: 100%; }
+  .odx-demo__chapters { width: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 var(--odx-s-2); }
+}
 .odx-newer { display: flex; flex-wrap: wrap; gap: var(--odx-s-2); margin-top: var(--odx-s-1); }
 
 /* Data pane */

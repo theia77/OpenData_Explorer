@@ -1,4 +1,4 @@
-"""Lays out the timeline from the narration lengths, then writes the sound mix and captions."""
+"""Lays out the timeline from the narration and the recording, then writes the sound mix, captions and chapters."""
 import json
 import os
 from pathlib import Path
@@ -14,18 +14,30 @@ dur = json.loads((root / 'vo' / 'dur.json').read_text(encoding='utf-8'))
 (root / 'out').mkdir(exist_ok=True)
 
 LEAD = 0.35
+AFTER = 1.5  # how long the last action of a scene stays in view
+GAP = 0.45  # the least time between two actions
+recorded = json.loads((root / 'cap' / 'capture.json').read_text(encoding='utf-8'))['events']
 timeline, events, t = [], [], 0.0
 for scene in scenes:
-    spoken = dur[scene['id']] + LEAD
-    last = max([offset for _, offset in scene['actions']], default=0)
-    length = max(spoken + 0.75, last + (2.7 if scene['id'] == 'build' else 1.9) if scene['actions'] else 0)
-    if scene['id'] == 'outro':
-        length = spoken + 2.0
-    timeline.append({'id': scene['id'], 'title': scene['title'], 'text': scene['text'], 'start': round(t, 3), 'end': round(t + length, 3)})
-    events += [{'id': name, 't': round(t + offset, 3)} for name, offset in scene['actions']]
-    t += length
+    spoken = dur[scene['id']]
+    free = t
+    for action in scene['actions']:
+        # `at` counts from the start of a spoken line; an action never starts before the one ahead of it is over.
+        at = max(t + LEAD + spoken['lines'][action['line']][0] + action['at'], free)
+        shot = recorded[action['id']]
+        length = shot['end'] - shot['at'] if 'end' in shot else 0
+        events.append({**{k: action[k] for k in ('id', 'do', 'zoom', 'then', 'quiet') if k in action}, 't': round(at, 3), 'length': round(length, 3)})
+        free = at + length + GAP
+    end = t + LEAD + spoken['length'] + (2.2 if scene['id'] == 'outro' else 0.55)
+    if scene['actions']:
+        end = max(end, free - GAP + AFTER)
+    cues = [{'text': line[0], 'start': round(t + LEAD + a, 3), 'end': round(t + LEAD + b, 3)} for line, (a, b) in zip(scene['lines'], spoken['lines'])]
+    timeline.append({'id': scene['id'], 'title': scene['title'], 'lines': cues, 'start': round(t, 3), 'end': round(end, 3)})
+    t = end
 total = round(t, 2)
 (root / 'out' / 'timeline.json').write_text(json.dumps({'total': total, 'scenes': timeline, 'events': events}), encoding='utf-8')
+chapters = [{'title': s['title'], 'at': round(s['start'] + 0.25, 2)} for s in timeline if s['title']]
+(root / 'out' / 'chapters.json').write_text('[\n' + ',\n'.join('  ' + json.dumps(c) for c in chapters) + '\n]\n', encoding='utf-8')
 
 SR = 48000
 N = int(total * SR)
@@ -87,16 +99,16 @@ while bar * 4 * BEAT < total:
 # The music steps back while the voice speaks and comes up in the gaps.
 window = int(0.25 * SR)
 speaking = average((np.abs(voice) > 0.01).astype(float), window)
-duck = 1 - 0.55 * np.clip(speaking * 3, 0, 1)
+duck = 1 - 0.62 * np.clip(speaking * 3, 0, 1)
 smooth = int(0.3 * SR)
 duck = average(duck - 1, smooth) + 1
-music *= 0.24 / max(np.abs(music).max(), 1e-9) * duck
+music *= 0.17 / max(np.abs(music).max(), 1e-9) * duck
 time = np.arange(N) / SR
 music *= np.clip(time / 0.8, 0, 1) * np.clip((total - time) / 2.0, 0, 1)
 
 clicks = np.zeros(N)
 for event in events:
-    if event['id'] in ('save', 'signin'):
+    if event['do'] not in ('click', 'import') or event.get('quiet'):
         continue
     time = np.arange(int(0.05 * SR)) / SR
     tick = np.sin(2 * np.pi * 1900 * time) * np.exp(-time / 0.006) + 0.5 * rng.standard_normal(len(time)) * np.exp(-time / 0.002)
@@ -111,7 +123,12 @@ def stamp(seconds):
     return f"{int(seconds // 60):02d}:{seconds % 60:06.3f}"
 
 
-cues = '\n'.join(f"{stamp(s['start'] + LEAD)} --> {stamp(s['end'])}\n{s['text']}\n" for s in timeline)
+# A line stays up until the next one, but not over a long silence nor into the next chapter.
+for s in timeline:
+    for line, following in zip(s['lines'], s['lines'][1:] + [None]):
+        line['end'] = min(line['end'] + 0.9, following['start'] - 0.02 if following else s['end'])
+spans = [line for s in timeline for line in s['lines']]
+cues = '\n'.join(f"{stamp(s['start'])} --> {stamp(s['end'])}\n{s['text']}\n" for s in spans)
 (root / 'out' / 'demo.vtt').write_text('WEBVTT\n\n' + cues, encoding='utf-8')
 print(total, 's')
 for s in timeline:
