@@ -81,7 +81,9 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
   }, [revealSeq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const want = pendingFocus.current;
-    if (!want || rebuilding) return; // wait until the work that owns this focus has finished
+    // Wait until the work that owns this focus has finished. The ref too: an effect left from the last redraw can run after
+    // the next action has begun, and would use up its focus.
+    if (!want || rebuilding || stepBusy.current) return;
     if ('table' in want && table?.name !== want.table) return; // not drawn yet
     pendingFocus.current = null;
     if ('table' in want) {
