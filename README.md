@@ -131,7 +131,15 @@ Running your own copy: create a Supabase project, run `supabase/schema.sql` in i
 
 On a dataset you imported, **Ask AI** on the Home tab turns a request such as “Total sales by region” into visuals. You need to be signed in, and each person gets 20 questions a day.
 
-The AI receives your question and the names of your tables and columns, never your rows. The AI runs at Groq, in the US, which does not train AI on them but may keep them for up to 30 days to look into problems. It only chooses which visuals to draw and from which columns; the app calculates every number itself. If part of a request can’t be done with those visuals (a filter, a top 10, grouping by month), the app says so.
+The AI receives your question and the names of your tables and columns, never your rows. The AI runs at Groq, in the US, which does not train AI on them but may keep them for up to 30 days to look into problems. It only chooses which visuals to draw and from which columns; the app calculates every number itself. If part of a request can’t be done, the app says so.
+
+You can also ask for:
+
+- The highest or lowest: “top 5 products by sales”.
+- Only some rows: “sales in the North region”, “orders over 1000”, “sales this year”. The filter is on the visual, in the Filters pane. “This year” becomes fixed dates, so it does not move on when the year ends. A value that isn’t in your data is reported, not drawn as an empty chart.
+- Dates by month or year: “sales by month”. This adds a column such as “Order date (Month)” to the table; **Undo** removes the visuals but keeps the column.
+
+It can’t group by week or quarter, filter on totals, or work out growth or shares.
 
 To set it up in your own Supabase project:
 

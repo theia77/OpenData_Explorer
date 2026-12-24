@@ -4,7 +4,8 @@ import type { TableInfo } from '../../ai/plan';
 import type { Backend } from '../../sync/reports';
 import type { User } from '../../sync/supabase';
 
-export interface AskRequest { question: string; tables: TableInfo[] }
+/** `today` (YYYY-MM-DD) also tells the server that this version can draw filters, a top N and dates by month or year. */
+export interface AskRequest { question: string; tables: TableInfo[]; today: string }
 /** The visuals the AI chose, and how many questions this person has left today. */
 export interface AskReply { plan: unknown; left: number }
 
