@@ -14,6 +14,7 @@ import type { InteractionState } from '../query/visualQuery';
 import type { Page, Visual } from '../report/types';
 import type { InteractionAction } from './interaction';
 import { createExportTracker, ExportTrackerContext, type ExportTracker } from './exportState';
+import { activeFilters, FilterMark, type ActiveFilters } from './FilterMark';
 import { VisualMenu } from './VisualMenu';
 import { boolProp, DEFAULT_VISUAL_BORDER, numProp, pageBackground, pt, strProp } from './theme';
 import { Placeholder } from './visuals/Placeholder';
@@ -90,9 +91,11 @@ function withTransparency(color: string, transparency: number | undefined): stri
 }
 
 /** The visual container: position, background, border, padding, title and subtitle (`visualContainerObjects`). */
-function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale, lock, grid }: {
+function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale, lock, grid, filtered, built }: {
   page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string | undefined) => void; menu: boolean; children: ReactNode;
   editing?: CanvasEditing; scale: number; lock: boolean; grid: number;
+  /** The filters in force on the visual, and whether the report was built here (its filter icons then always show). */
+  filtered: ActiveFilters[]; built: boolean;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -126,6 +129,8 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
           color: strProp(vc, obj, 'fontColor'), fontSize: pt(numProp(vc, obj, 'fontSize')),
           fontFamily: strProp(vc, obj, 'fontFamily'), fontWeight: boolProp(vc, obj, 'bold') ? 'bold' : undefined,
           whiteSpace: boolProp(vc, obj, 'titleWrap') ? 'normal' : 'nowrap', flex: 'none',
+          // Clear of the filter icon.
+          paddingRight: obj === 'title' && built && filtered.length > 0 ? 32 : undefined,
         }}
       >
         {text}
@@ -205,7 +210,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   };
 
   const acceptsDrop = (e: DragEvent) => editing && draggedField(e) !== undefined;
-  const cls = ['visual', selected && 'visual--selected', editing && 'visual--editable', live && 'visual--dragging', dropping && 'visual--drop']
+  const cls = ['visual', selected && 'visual--selected', editing && 'visual--editable', live && 'visual--dragging', filtered.length > 0 && 'visual--filtered', dropping && 'visual--drop']
     .filter(Boolean).join(' ');
   return (
     <div
@@ -242,6 +247,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
       {heading('title')}
       {heading('subTitle')}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{children}</div>
+      {filtered.length > 0 && <FilterMark active={filtered} always={built} />}
       {menu && (
         <VisualMenu
           frame={frame} page={page} visual={visual} onOpenChange={setMenuOpen}
@@ -351,6 +357,8 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
             <VisualFrame
               key={v.name} page={page} visual={v} menu={menus} selected={v.name === selected} onSelect={onSelect}
               editing={editing} scale={scale} lock={view.lock === true} grid={view.snap ? GRID : 1}
+              built={project.dataset !== undefined}
+              filtered={empty || v.type === 'textbox' || Object.keys(v.roles).length === 0 ? [] : activeFilters(project.report, page, v, state)}
             >
               {empty ?? (!Visual ? <Placeholder reason={`visual type ${v.type || '(none)'}`} />
                 : v.unsupported ? <Placeholder reason={v.unsupported} />

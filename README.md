@@ -79,7 +79,7 @@ An empty page offers **Build your first visual** with a few quick starts. The Re
 
 - **Visualizations**: the 11 visual types (column, bar, line, area, pie, donut and scatter charts, card, table, slicer and text box) and the selected visual's wells, such as **X axis**, **Y axis** and **Legend** for a chart. A number in a well can be summarised as Sum, Average, Min, Max, Count or Count (Distinct). The pane also sets the title, data labels, colour and sort.
 - **Data**: every table's columns and measures. Tick a field to add it to the selected visual (or to a new one), drag it onto a well, the canvas or the Filters pane, or use its menu: **Add to visual filters**, **Add to page filters**, **Add to report filters**, and **Edit measure** or **Delete measure** for a measure.
-- **Filters**: filters on this visual, on this page and on all pages, each with its values to tick.
+- **Filters**: filters on this visual, on this page and on all pages, each with its values to tick. A visual with any of them in force has a small filter icon at its top right; point at it to see the filters. In a report you build here the icon always shows, also in pictures and PDFs (the filters themselves are not written there). Slicer selections are not listed.
 
 On the canvas you move and resize visuals; a visual's menu has **Duplicate** and **Delete**. Pages can be added with **New page** and renamed or deleted from the page options (**Rename page**, **Delete page**). Report edits can be undone with **Undo** (Ctrl+Z) and redone with **Redo** (Ctrl+Y). Clicking a bar or column in a chart highlights it in the page's other visuals (Ctrl-click adds to the highlight), and slicers filter the page.
 

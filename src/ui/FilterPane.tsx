@@ -33,7 +33,7 @@ const CMP_TEXT: Record<Cmp, string> = {
 };
 
 const lit = (v: Literal) => (v === null ? '(Blank)' : typeof v === 'string' ? `"${v}"` : String(v));
-const fieldName = (f: FieldRef) => (f.kind === 'aggregation' ? `${f.fn.toUpperCase()}(${f.name})` : f.name);
+export const fieldName = (f: FieldRef) => (f.kind === 'aggregation' ? `${f.fn.toUpperCase()}(${f.name})` : f.name);
 
 /** A condition as the filter card's summary text. */
 export function describeCondition(c: Condition | null): string {

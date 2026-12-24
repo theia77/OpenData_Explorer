@@ -17,7 +17,7 @@ body {
 }
 .canvas *, .canvas *::before, .canvas *::after { box-sizing: content-box; }
 /* The visual header menu is app chrome drawn over a visual. */
-.canvas .odx-visualmenu, .canvas .odx-visualmenu *, .canvas .odx-visualmenu *::before, .canvas .odx-visualmenu *::after { box-sizing: border-box; }
+.canvas .odx-visualmenu, .canvas .odx-visualmenu *, .canvas .odx-visualmenu *::before, .canvas .odx-visualmenu *::after, .canvas .odx-filtermark button { box-sizing: border-box; }
 @keyframes odx-spin { to { transform: rotate(360deg); } }
 
 /* Scrollbars */
@@ -625,6 +625,27 @@ body {
   position: absolute; right: 0; top: 100%; margin-top: var(--odx-s-1); padding: var(--odx-s-2); white-space: nowrap;
   background: var(--odx-danger-bg); color: var(--odx-text); border: 1px solid var(--odx-danger-border); border-radius: var(--odx-r-md); font-size: var(--odx-fs-xs);
 }
+
+/* A size on the page that stays about 14px on the screen when the page is drawn small. */
+.visual--filtered { --odx-mark: clamp(16px, calc(14px / var(--odx-canvas-scale, 1)), 24px); }
+/* The icon on a filtered visual. It takes the report page's own colours, as it is part of the page; the menu sits left of it. */
+.odx-filtermark { position: absolute; top: var(--odx-s-1); right: var(--odx-s-1); z-index: 999; line-height: 0; opacity: 0; transition: opacity .12s; }
+.odx-filtermark--always, .visual:hover .odx-filtermark, .visual:focus-within .odx-filtermark, .visual--selected .odx-filtermark { opacity: 1; }
+.odx-filtermark button {
+  display: grid; place-items: center; width: calc(var(--odx-mark) + 8px); height: calc(var(--odx-mark) + 8px); padding: 0; border: 0; border-radius: var(--odx-r-sm);
+  background: transparent; color: inherit; cursor: help; opacity: .75;
+}
+.odx-filtermark svg { width: var(--odx-mark); height: var(--odx-mark); }
+.odx-filtermark button:hover, .odx-filtermark button:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+.visual--filtered .odx-visualmenu { right: calc(var(--odx-s-1) + var(--odx-mark) + 12px); }
+.odx-filtertip {
+  position: fixed; z-index: 90; box-sizing: border-box; max-height: 45vh; overflow: hidden; pointer-events: none; padding: var(--odx-s-2) var(--odx-s-3);
+  background: var(--odx-surface); color: var(--odx-text); border: 1px solid var(--odx-border); border-radius: var(--odx-r-md);
+  box-shadow: var(--odx-shadow-2); font-family: var(--odx-font); font-size: var(--odx-fs-sm);
+}
+.odx-filtertip__title { color: var(--odx-text-2); font-weight: 600; }
+.odx-filtertip ul { list-style: none; margin: 0 0 var(--odx-s-1); padding: 0; }
+.odx-filtertip li { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 
 /* Placeholder for a visual that cannot be shown, and the loading state */
 .odx-placeholder {
