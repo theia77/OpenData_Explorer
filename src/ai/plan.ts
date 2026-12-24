@@ -133,8 +133,17 @@ function put(report: Report, page: string, wanted: Wanted, model: Model, at?: Pa
   return { visual, report: out };
 }
 
+/** "By month" without saying of what: the table's date column, when it has just one. */
+export function withDate(spec: Record<string, unknown>, model: Model): Record<string, unknown> {
+  if (text(spec.by) === undefined || text(spec.category) !== undefined) return spec;
+  const table = (text(spec.table) ?? model.tables[0]?.name ?? '').toLowerCase();
+  const dates = model.tables.find((t) => t.name.toLowerCase() === table)?.columns.filter((c) => c.dataType === 'dateTime' && !c.isHidden) ?? [];
+  return dates.length === 1 ? { ...spec, category: dates[0].name } : spec;
+}
+
 /** One visual the AI asked for, checked against the model. Throws a BuilderError that says why it can't be made. */
-export function readVisual(spec: Record<string, unknown>, model: Model): Wanted {
+export function readVisual(asked: Record<string, unknown>, model: Model): Wanted {
+  const spec = withDate(asked, model);
   const type = TYPES[text(spec.type) ?? ''] ?? refuse(`There is no “${String(spec.type)}” visual`);
   const fields = fieldsOf(type, spec, model);
   const table = text(spec.table) ?? model.tables[0]?.name ?? '';

@@ -41,6 +41,7 @@ const answer = (more: boolean) => shape({
       type: { type: 'string', enum: ['bar', 'column', 'line', 'area', 'pie', 'donut', 'scatter', 'card', 'table', 'slicer'] },
       table: NAME,
       category: orNull(NAME),
+      ...(more ? { by: orNull({ type: 'string', enum: ['month', 'year'] }) } : {}), // next to the column it groups
       legend: orNull(NAME),
       values: {
         type: 'array',
@@ -51,7 +52,6 @@ const answer = (more: boolean) => shape({
         }),
       },
       ...(more ? {
-        by: orNull({ type: 'string', enum: ['month', 'year'] }),
         top: orNull(shape({ n: { type: 'integer' }, dir: { type: 'string', enum: ['top', 'bottom'] } })),
         filters: FILTERS,
       } : {}),
@@ -62,7 +62,8 @@ const answer = (more: boolean) => shape({
 
 const OLD_LIMITS = `- The visuals cannot filter, sort, keep a top N, group dates by month or year, or calculate new values. If the request needs any of that, or anything else they cannot do, say what was left out in "notDone" in one short sentence. Never imply it was done.`;
 const limits = (today: string) => `- Every visual also has "by", "top" and "filters": null, null and [] when not needed.
-- by: "month" or "year" groups a dateTime category by that period. Only for dateTime columns.
+- by: "month" or "year" groups the category by that period. The category must then be the dateTime column itself: sales by month is "category":"order date","by":"month", never a null category.
+- To count rows or orders, count a column that every row has, such as an id or the category. "count" always needs a column.
 - top: {"n":5,"dir":"top|bottom"} keeps the categories with the highest or lowest first value. Not for card, scatter or slicer.
 - filters: [{"column":"name","op":"is|is_not|<|<=|>|>=","values":["text"]}] keeps only the rows that pass all of them. "is" may list several values; the others take one. Write dates as YYYY-MM-DD. A year or month of a dateTime column is two filters, >= its first day and < the first day after it. Use only values the request states: you cannot see which values exist. Filters compare single rows, not totals.
 - Today is ${today}.

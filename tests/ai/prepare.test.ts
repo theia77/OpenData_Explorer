@@ -65,6 +65,13 @@ test('datesAreGroupedByMonthOrYearInDateOrder', async () => {
   expect((await draw(bar({ category: 'sold_on', by: 'year', top: { n: 1, dir: 'top' } }))).rows).toEqual([['2026-01-01T00:00:00', 107]]);
 });
 
+test('byMonthWithoutAColumnMeansTheOnlyDateColumn', async () => {
+  const r = await draw(bar({ category: null, by: 'year', filters: [{ column: 'sold_on', op: '>=', values: ['2025-01-01'] }] }));
+  expect(r.rows).toEqual([['2025-01-01T00:00:00', 75], ['2026-01-01T00:00:00', 107]]);
+  // Now there are two date columns (the year one was added), so it is not guessed.
+  expect((await draw(bar({ category: null, by: 'month' }))).skipped).toHaveLength(1);
+});
+
 test('aYearKeepsItsLastEveningAndNotTheNextMidnight', async () => {
   const year = [{ column: 'sold_on', op: '>=', values: ['2025-01-01'] }, { column: 'sold_on', op: '<', values: ['2026-01-01'] }];
   expect((await draw(bar({ type: 'card', category: null, filters: year }))).rows).toEqual([[75]]);
