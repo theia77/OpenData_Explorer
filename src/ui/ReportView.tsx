@@ -11,7 +11,7 @@ import {
 } from '../builder/report';
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
 import { saveOdx, savedSignature, type SavedView } from '../data/odx';
-import { askBeforeClosing, isNative } from '../app/native';
+import { askBeforeClosing, isNative, pickerTypes } from '../app/native';
 import { pickSaveTarget } from '../app/saveFile';
 import type { Engine } from '../engine/engine';
 import { OthersHere } from './account/OthersHere';
@@ -839,7 +839,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       />
       {ds && (
           <input
-            ref={addPicker} type="file" hidden multiple accept={IMPORT_EXTENSIONS.join(',')}
+            ref={addPicker} type="file" hidden multiple accept={pickerTypes(IMPORT_EXTENSIONS.join(','))}
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';

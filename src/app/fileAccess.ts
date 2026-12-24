@@ -1,3 +1,4 @@
+import { pickerTypes } from './native';
 import { get, set } from 'idb-keyval';
 import type { ProjectFiles } from '../project/files';
 import type { FileNeed } from '../m/toSql';
@@ -92,7 +93,7 @@ export async function openPbixWithPicker(): Promise<{ name: string; bytes: Uint8
     file = await new Promise<File>((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = '.pbix';
+      input.accept = pickerTypes('.pbix') ?? '';
       input.onchange = () => (input.files?.[0] ? resolve(input.files[0]) : reject(new DOMException('No file chosen', 'AbortError')));
       input.oncancel = () => reject(new DOMException('No file chosen', 'AbortError'));
       input.click();

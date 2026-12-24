@@ -17,7 +17,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ onCloseRequested: async (fn: typeof h.closing) => { h.closing = fn; return h.stopClosing; } }),
 }));
 
-import { askBeforeClosing, onSignInReturn, SIGN_IN_RETURN } from '../../src/app/native';
+import { askBeforeClosing, onSignInReturn, pickerTypes, SIGN_IN_RETURN } from '../../src/app/native';
 import { isInstalledApp } from '../../src/app/install';
 import { pickSaveTarget } from '../../src/app/saveFile';
 import { downloadBlob } from '../../src/export/export';
@@ -89,6 +89,26 @@ test('closingTheWindowWaitsForTheAnswerAndAsksOnce', async () => {
   expect(h.stopClosing).toHaveBeenCalled();
   // The library closes the window itself once the answer is yes.
   expect(readFileSync('src-tauri/capabilities/default.json', 'utf8')).toContain('core:window:allow-destroy');
+});
+
+test('onlyTheAndroidAppLeavesOutTheFileTypes', () => {
+  const agent = vi.spyOn(navigator, 'userAgent', 'get');
+  agent.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/140');
+  expect(pickerTypes('.odx')).toBe('.odx');
+  agent.mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 7) Chrome/140');
+  expect(pickerTypes('.odx')).toBeUndefined();
+  vi.stubGlobal('__TAURI_INTERNALS__', undefined);
+  Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+  expect(pickerTypes('.odx')).toBe('.odx'); // the website in Chrome
+  agent.mockRestore();
+  // Every file input goes through it.
+  for (const f of ['src/ui/OpenScreen.tsx', 'src/ui/ReportView.tsx', 'src/app/fileAccess.ts']) {
+    const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const all = code.match(/\baccept=\{?["\w]|input\.accept = /g) ?? [];
+    const through = code.match(/\baccept=\{pickerTypes\(|input\.accept = pickerTypes\(/g) ?? [];
+    expect(all.length, f).toBeGreaterThan(0);
+    expect(through.length, f).toBe(all.length);
+  }
 });
 
 test('theAppIsAnInstalledOneSoBackDoesNotCloseIt', () => {
