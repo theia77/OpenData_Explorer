@@ -38,7 +38,7 @@ find() {
 press() {
   local at
   if at=$(find "$1"); then echo "press $1 at $at"; adb shell input tap $at; sleep 3; return 0; fi
-  echo "FAILED: not on the screen: $1"; failed=1; shot "missing"; return 1
+  echo "FAILED: not on the screen: $1"; failed=1; shot "missing"; cp smoke/ui.xml "smoke/$n-missing.xml"; return 1
 }
 # Picks a file in the phone's chooser: from what it shows first, or else from the Downloads folder.
 pick() {
@@ -56,19 +56,20 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 adb shell am start -W -n "$app/.MainActivity"
 sleep 10; skip_tour; shot start
 press "CSV file" && shot chooser
-pick "sample.csv"; sleep 5; skip_tour; shot imported
-press "Suggest charts"; sleep 4; skip_tour; shot charts
+pick "=sample.csv"; sleep 5; skip_tour; shot imported # exactly: the preview icon's label has the name in it too
+press "Suggest charts" || { adb logcat -d > smoke/log.txt; exit 1; }
+sleep 4; skip_tour; shot charts
 if find "175" > /dev/null; then echo "the total is right"; else echo "FAILED: no total of 175"; failed=1; fi
 adb shell input keyevent BACK; sleep 2; shot back # unsaved work: Back asks first
 press "=Stay"
-press "=Save" && shot save
+press "=File"; press "=Save" && shot save # on a phone the ribbon is folded, so Save is under File
 press "=Save"; sleep 3; shot saved
 adb shell "find /sdcard -name '*.odx' -exec ls -l {} +" | tee smoke/saved.txt
 grep -q "odx" smoke/saved.txt || { echo "FAILED: no saved report"; failed=1; }
 # Back to the start page (nothing unsaved now), and open the saved report.
 adb shell input keyevent BACK; sleep 3
 press "Open a saved report" && shot chooser
-pick ".odx"; sleep 6; skip_tour; shot reopened
+pick "=sample.odx"; sleep 6; skip_tour; shot reopened
 if find "175" > /dev/null; then echo "the saved report opens"; else echo "FAILED: the saved report did not open"; failed=1; fi
 adb logcat -d > smoke/log.txt
 grep -E "$(adb shell pidof $app) .*(chromium|Console|AndroidRuntime|panicked)" smoke/log.txt | tail -20

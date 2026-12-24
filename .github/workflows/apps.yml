@@ -21,7 +21,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri }
+        with: { workspaces: src-tauri, cache-on-failure: true }
       - run: npm ci
       - run: npx tauri build
       - uses: actions/upload-artifact@v4
@@ -40,7 +40,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri }
+        with: { workspaces: src-tauri, cache-on-failure: true }
       - run: npm ci
       # The Android project is made afresh each time from tauri.conf.json, so it is not kept in the repository.
       - name: Make the Android project
