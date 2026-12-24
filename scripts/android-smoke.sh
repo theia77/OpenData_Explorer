@@ -62,9 +62,11 @@ sleep 4; skip_tour; shot charts
 if find "175" > /dev/null; then echo "the total is right"; else echo "FAILED: no total of 175"; failed=1; fi
 adb shell input keyevent BACK; sleep 2; shot back # unsaved work: Back asks first
 press "=Stay"
+adb shell input keyevent BACK; sleep 2 # and asks again: the second Back once closed the app
+press "=Stay"
 press "=File"; press "=Save" && shot save # on a phone the ribbon is folded, so Save is under File
 press "=Save"; sleep 3; shot saved
-adb shell "find /sdcard -name '*.odx' -exec ls -l {} +" | tee smoke/saved.txt
+adb shell "find /sdcard/ -name '*.odx' -exec ls -l {} +" | tee smoke/saved.txt
 grep -q "odx" smoke/saved.txt || { echo "FAILED: no saved report"; failed=1; }
 # Back to the start page (nothing unsaved now), and open the saved report.
 adb shell input keyevent BACK; sleep 3

@@ -8,12 +8,27 @@ export const isNative = () => typeof window !== 'undefined' && '__TAURI_INTERNAL
 /** Where Google sends the browser back to after signing in. The system opens the app with it. */
 export const SIGN_IN_RETURN = 'opendata-explorer://signin';
 
+export const isAndroidApp = () => isNative() && /Android/.test(navigator.userAgent);
+
+/** Hands every press of Android's Back to `back`, in place of closing the app. Returns how to stop. */
+export function onAndroidBack(back: () => void): () => void {
+  let stopped = false;
+  let stop = () => { stopped = true; };
+  void import('@tauri-apps/api/app').then(async ({ onBackButtonPress }) => {
+    if (stopped) return;
+    const listener = await onBackButtonPress(() => { if (!stopped) back(); });
+    if (stopped) void listener.unregister();
+    else stop = () => { stopped = true; void listener.unregister(); };
+  }).catch(() => {});
+  return () => stop();
+}
+
 /**
  * The `accept` of a file input. The Android app leaves it out: the phone knows no type for .odx or .pbix, and the
  * app's web view fails on a list without one. What was picked is checked by its name anyway.
  */
 export const pickerTypes = (accept: string): string | undefined =>
-  (isNative() && /Android/.test(navigator.userAgent) ? undefined : accept);
+  (isAndroidApp() ? undefined : accept);
 
 /** Asks where to save. Undefined when cancelled. */
 export async function pickNativeTarget(fileName: string): Promise<((bytes: Uint8Array) => Promise<void>) | undefined> {

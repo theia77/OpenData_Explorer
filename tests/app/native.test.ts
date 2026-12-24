@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
   save: vi.fn(), writeFile: vi.fn(async () => {}), openUrl: vi.fn(async () => {}),
   getCurrent: vi.fn(async (): Promise<string[] | null> => null), listener: undefined as undefined | ((l: string[]) => void), unlisten: vi.fn(),
   closing: undefined as undefined | ((e: { preventDefault: () => void }) => Promise<void>), stopClosing: vi.fn(),
+  back: undefined as undefined | (() => void), unregister: vi.fn(async () => {}),
 }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: h.save }));
 vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: h.writeFile }));
@@ -13,6 +15,7 @@ vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: h.openUrl }));
 vi.mock('@tauri-apps/plugin-deep-link', () => ({
   getCurrent: h.getCurrent, onOpenUrl: async (fn: (l: string[]) => void) => { h.listener = fn; return h.unlisten; },
 }));
+vi.mock('@tauri-apps/api/app', () => ({ onBackButtonPress: async (fn: () => void) => { h.back = fn; return { unregister: h.unregister }; } }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ onCloseRequested: async (fn: typeof h.closing) => { h.closing = fn; return h.stopClosing; } }),
 }));
@@ -20,6 +23,7 @@ vi.mock('@tauri-apps/api/window', () => ({
 import { askBeforeClosing, onSignInReturn, pickerTypes, SIGN_IN_RETURN } from '../../src/app/native';
 import { isInstalledApp } from '../../src/app/install';
 import { pickSaveTarget } from '../../src/app/saveFile';
+import { useBackButton } from '../../src/ui/shell/useBackButton';
 import { downloadBlob } from '../../src/export/export';
 
 beforeEach(() => {
@@ -109,6 +113,25 @@ test('onlyTheAndroidAppLeavesOutTheFileTypes', () => {
     expect(all.length, f).toBeGreaterThan(0);
     expect(through.length, f).toBe(all.length);
   }
+});
+
+test('everyPressOfAndroidsBackAsksNotOnlyTheFirst', async () => {
+  const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 7) Chrome/140');
+  const push = vi.spyOn(window.history, 'pushState');
+  let stay!: () => void;
+  const leave = vi.fn(() => new Promise<void>((ok) => { stay = ok; }));
+  const { unmount } = renderHook(() => useBackButton(leave));
+  await vi.waitFor(() => expect(h.back).toBeDefined());
+  h.back!();
+  h.back!(); // with the question open
+  expect(leave).toHaveBeenCalledTimes(1);
+  stay();
+  await vi.waitFor(() => { h.back!(); expect(leave).toHaveBeenCalledTimes(2); });
+  expect(push).not.toHaveBeenCalled(); // the web view's own history isn't dependable there
+  unmount(); // on the start page Back closes the app again
+  expect(h.unregister).toHaveBeenCalled();
+  push.mockRestore();
+  agent.mockRestore();
 });
 
 test('theAppIsAnInstalledOneSoBackDoesNotCloseIt', () => {

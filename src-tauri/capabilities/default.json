@@ -1,10 +1,12 @@
 {
   "identifier": "default",
-  "description": "Save a file where the person chooses, open the sign-in page in the browser, and hear back from it, and close the window once unsaved work is dealt with. Nothing else.",
+  "description": "Save a file where the person chooses, open the sign-in page in the browser, and hear back from it, and close the window or go Back once unsaved work is dealt with. Nothing else.",
   "windows": ["main"],
   "permissions": [
     "core:event:default",
     "core:window:allow-destroy",
+    "core:app:allow-register-listener",
+    "core:app:allow-remove-listener",
     "deep-link:default",
     "dialog:allow-save",
     "fs:allow-write-file",
