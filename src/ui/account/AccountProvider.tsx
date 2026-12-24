@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { messageOf } from '../../app/loadProject';
+import { isNative, onSignInReturn, openInBrowser, SIGN_IN_RETURN } from '../../app/native';
 import { SESSION_KEY } from '../../sync/config';
 import { deviceId, registerDevice } from '../../sync/device';
 import { connect, type User } from '../../sync/supabase';
@@ -65,6 +66,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, [inSignInWindow, refresh]);
 
+  // In the Windows and Android apps the browser hands the answer back through a link that opens the app.
+  useEffect(() => {
+    if (!isNative()) return undefined;
+    return onSignInReturn((answer) => {
+      setError(undefined);
+      const done = 'error' in answer
+        ? Promise.reject(new Error(answer.error))
+        : connect().then((c) => c.finishSignIn(answer.code)).then(refresh);
+      done.catch((e) => setError(`Sign-in didn\u2019t finish: ${messageOf(e)}`));
+    });
+  }, [refresh]);
+
   // Notes this browser under the person's devices once they are known.
   const userId = user?.id;
   useEffect(() => {
@@ -73,6 +86,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(() => {
     setError(undefined);
+    if (isNative()) {
+      // Google refuses to sign anyone in inside an app's own window.
+      refresh().then((c) => c.signInUrl(SIGN_IN_RETURN)).then(openInBrowser).catch((e) => setError(messageOf(e)));
+      return;
+    }
     // Opened while the click still counts, before anything is awaited.
     const popup = window.open('', 'odx-signin', 'width=480,height=640');
     if (!popup) {

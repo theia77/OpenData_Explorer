@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { isNative } from '../../app/native';
 import { applyTemplate, blankCsv, fits, matchColumns, repeatedRows, type Mapping, type Template } from '../../builder/templates';
 import type { Engine } from '../../engine/engine';
+import { downloadBlob } from '../../export/export';
 import type { Model } from '../../model/types';
 import type { Report } from '../../report/types';
 import { Button, Dialog } from '../kit';
@@ -48,7 +50,13 @@ export function TemplateDialog({ template, model, engine, onCreate, onAddData, o
         <ul className="odx-template__needs">
           {template.roles.map((r) => <li key={r.key}><span>{r.label}</span>{r.required && <em> (needed)</em>}</li>)}
         </ul>
-        <a className="odx-template__blank" download={`${template.id}-template.csv`} href={`data:text/csv;charset=utf-8,${encodeURIComponent(blankCsv(template))}`}>
+        <a className="odx-template__blank" download={`${template.id}-template.csv`} href={`data:text/csv;charset=utf-8,${encodeURIComponent(blankCsv(template))}`}
+          onClick={(e) => {
+            if (!isNative()) return;
+            e.preventDefault(); // a web view has no downloads
+            void downloadBlob(new Blob([blankCsv(template)], { type: 'text/csv;charset=utf-8' }), `${template.id}-template.csv`);
+          }}
+        >
           Download a blank CSV
         </a>
       </Dialog>

@@ -1,0 +1,12 @@
+{
+  "identifier": "default",
+  "description": "Save a file where the person chooses, open the sign-in page in the browser, and hear back from it. Nothing else.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:default",
+    "deep-link:default",
+    "dialog:allow-save",
+    "fs:allow-write-file",
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://eagoqrbsfvjxxgkmiflj.supabase.co/auth/v1/authorize*" }] }
+  ]
+}

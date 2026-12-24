@@ -27,6 +27,16 @@ The installed app has its own icon and window and updates itself from the site. 
 - **On a laptop:** `.csv`, `.xlsx` and `.odx` files can be opened with it from the file's "Open with" menu. Each file opens in its own window.
 - **On Android:** share a `.csv` or `.xlsx` file from another app to OpenData Explorer to import it. The Back button asks before leaving unsaved work.
 
+### Windows and Android programs
+
+The folder `src-tauri` wraps the same app in a small Rust program ([Tauri](https://tauri.app)): an installer for Windows and an APK for Android. Everything is inside, so they work without a connection from the first start. Unlike the app installed from the site, they do not update themselves: install the newer version over the old one.
+
+`.github/workflows/apps.yml` builds both on GitHub on every push to `main`; download them from the run's page under Artifacts. To build on your own computer, install [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/), then run `npx tauri build`, or `npx tauri android init` and `npx tauri android build --apk`.
+
+- Signing in opens your browser and returns to the app. In your own Supabase project, add `opendata-explorer://signin` under Authentication > URL Configuration > Redirect URLs, and replace the project address in `src-tauri/tauri.conf.json` and `src-tauri/capabilities/default.json`.
+- An APK is signed with your key when the repository has the secrets `ANDROID_KEY_BASE64` (the keystore file) and `ANDROID_KEY_PASSWORD`. Without them each build gets a throwaway key, and Android then refuses to install a newer build over an older one.
+- The Windows installer is not signed, so Windows warns about an unknown publisher.
+
 ## Your own data
 
 A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is not uploaded unless you save its report to your account. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.

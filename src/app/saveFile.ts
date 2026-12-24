@@ -1,4 +1,5 @@
 import { downloadBlob } from '../export/export';
+import { isNative, pickNativeTarget } from './native';
 
 /** Where a report will be written. */
 export interface SaveTarget { write(bytes: Uint8Array): Promise<void> }
@@ -16,6 +17,11 @@ const asBlob = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type: 'app
  * click, before any slow work, or the browser refuses to show the dialog. Rejects with an AbortError when cancelled.
  */
 export async function pickSaveTarget(suggestedName: string): Promise<SaveTarget> {
+  if (isNative()) {
+    const write = await pickNativeTarget(suggestedName);
+    if (!write) throw new DOMException('Save cancelled', 'AbortError');
+    return { write };
+  }
   const w = window as SaveWindow;
   if (typeof w.showSaveFilePicker !== 'function') {
     return { write: async (bytes) => downloadBlob(asBlob(bytes), suggestedName) };
