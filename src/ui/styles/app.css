@@ -1227,6 +1227,15 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-template__blank { color: var(--odx-accent); }
 .odx-template__warn { margin: var(--odx-s-3) 0 0; padding: var(--odx-s-2) var(--odx-s-3); background: var(--odx-warn-bg); border: 1px solid var(--odx-warn-border); border-radius: var(--odx-r-sm); color: var(--odx-warn); }
 
+/* Ask AI */
+.odx-ask { display: grid; gap: var(--odx-s-2); }
+.odx-ask textarea {
+  font: inherit; width: 100%; box-sizing: border-box; resize: vertical; padding: var(--odx-s-2) var(--odx-s-3);
+  border: 1px solid var(--odx-border-strong); border-radius: var(--odx-r-md); background: var(--odx-surface); color: var(--odx-text);
+}
+.odx-ask__privacy { margin: var(--odx-s-2) 0 0; color: var(--odx-text-2); line-height: 1.55; }
+.odx-ask__result p { margin: var(--odx-s-2) 0 0; }
+
 /* A phone held upright: the page gets the whole width; the panes and views are buttons along the bottom. */
 @media (max-width: 599px) {
   .odx-shell__body { flex-wrap: wrap; align-content: flex-start; }

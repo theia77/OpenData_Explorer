@@ -19,6 +19,8 @@ export interface Connection {
   signOut(): Promise<void>;
   signOutOthers(): Promise<void>;
   joinRoom: JoinRoom;
+  /** Calls the `ask` function (supabase/functions/ask) as the signed-in person. */
+  ask(request: unknown): Promise<unknown>;
   backend: Backend;
 }
 
@@ -84,6 +86,13 @@ export function connect(): Promise<Connection> {
         return data.url;
       },
       signOut: async () => { check({ data: null, ...(await client.auth.signOut({ scope: 'local' })) }); },
+      ask: async (request) => {
+        const { data, error } = await client.functions.invoke('ask', { body: request as Record<string, unknown> });
+        if (!error) return data;
+        // The function's own words; without them it did not answer at all (not deployed, or no connection).
+        const said = await (error as { context?: Response }).context?.json?.().catch(() => undefined) as { error?: string } | undefined;
+        throw new Error(said?.error ?? 'Ask AI could not be reached. Check your connection and try again.');
+      },
       signOutOthers: async () => { check({ data: null, ...(await client.auth.signOut({ scope: 'others' })) }); },
       joinRoom: supabaseRooms(client),
       backend: backendOf(client),

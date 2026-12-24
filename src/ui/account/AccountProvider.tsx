@@ -4,7 +4,7 @@ import { SESSION_KEY } from '../../sync/config';
 import { deviceId, registerDevice } from '../../sync/device';
 import { connect, type User } from '../../sync/supabase';
 import { Banner } from '../kit';
-import { AccountContext, type Account } from './context';
+import { AccountContext, type Account, type AskReply } from './context';
 
 const params = () => new URLSearchParams(window.location.search);
 
@@ -106,6 +106,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     },
     signOutOthers: async () => (await refresh()).signOutOthers(),
     joinRoom: async () => (await connect()).joinRoom,
+    ask: async (request) => (await (await refresh()).ask(request)) as AskReply,
   }), [user, signIn, refresh]);
 
   if (inSignInWindow) return <SignInDone />;

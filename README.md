@@ -94,7 +94,7 @@ The Model view shows each table with its columns, and its relationships as lines
 
 ## Privacy
 
-Everything runs on your device. Your project files and data are not uploaded unless you choose **Save to account** (below), and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
+Everything runs on your device. Your project files and data are not uploaded unless you choose **Save to account** (below), **Ask AI** sends only your question and column names, and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
 
 The one thing the app stores is, in your browser's IndexedDB on your computer, a handle to a data file you located by hand (for example a CSV that lives outside the project folder), so you are not asked again. It never leaves your machine, and you can clear it by clearing the site's data in your browser.
 
@@ -115,6 +115,19 @@ Signing in is optional. It is used to open the same reports on more than one dev
 **How to use**, in the header, plays a short demo of the app.
 
 Running your own copy: create a Supabase project, run `supabase/schema.sql` in its SQL editor, turn on Google sign-in, switch off "Allow public access" under Realtime > Settings, and put the project's URL and publishable key in `src/sync/config.ts`.
+
+## Ask AI
+
+On a dataset you imported, **Ask AI** on the Home tab turns a request such as “Total sales by region” into visuals. You need to be signed in, and each person gets 20 questions a day.
+
+The AI receives your question and the names of your tables and columns, never your rows. The AI runs at Groq, in the US, which does not train AI on them but may keep them for up to 30 days to look into problems. It only chooses which visuals to draw and from which columns; the app calculates every number itself. If part of a request can’t be done with those visuals (a filter, a top 10, grouping by month), the app says so.
+
+To set it up in your own Supabase project:
+
+1. Run `supabase/schema.sql` in the SQL editor (running it again is harmless).
+2. Create a free API key at [console.groq.com/keys](https://console.groq.com/keys). Groq’s free plan has a daily limit that everyone using your copy shares.
+3. In the Supabase dashboard, under Edge Functions → Secrets, add `GROQ_API_KEY` with that key. The key stays on the server: never put it in the app or the repository.
+4. Deploy `supabase/functions/ask/index.ts` as a function named `ask` (Edge Functions → Deploy a new function → Via Editor).
 
 ## Supported browsers
 
