@@ -1,39 +1,59 @@
 #!/usr/bin/env bash
-# Installs the emulator build of the Android app, starts it, and opens a sample CSV through the phone's file chooser.
-# Pictures and the log go to smoke/. Fails if the app is not running at the end. Run by .github/workflows/apps.yml.
+# Tries the emulator build of the Android app as a person would: opens a CSV through the phone's file chooser, makes
+# charts and saves the report. Pictures and the log go to smoke/. Fails if any step can't be done.
+# Run by .github/workflows/apps.yml.
 set -u
 app=io.github.theia77.opendataexplorer
 mkdir -p smoke
-shot() { adb exec-out screencap -p > "smoke/$1.png"; }
-# Presses the first thing on the screen whose text or description contains $1.
-press() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb pull /sdcard/ui.xml "smoke/ui.xml" > /dev/null 2>&1
-  local at
-  at=$(python3 - "$1" <<'P'
+failed=0
+n=0
+shot() { n=$((n + 1)); adb exec-out screencap -p > "smoke/$n-$1.png"; }
+cat > find.py <<'P'
+# Prints the middle of the first thing on the screen with the wanted text ("=text": exactly that text).
 import re, sys, xml.etree.ElementTree as E
-for n in E.parse('smoke/ui.xml').iter('node'):
-    if sys.argv[1].lower() in (n.get('text', '') + ' ' + n.get('content-desc', '')).lower():
-        a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
-        if c > a and d > b:
-            print((a + c) // 2, (b + d) // 2)
-            break
+want = sys.argv[1].lower()
+for node in E.parse('smoke/ui.xml').iter('node'):
+    for text in (node.get('text', '').strip().lower(), node.get('content-desc', '').strip().lower()):
+        if text == want[1:] if want.startswith('=') else want in text:
+            a, b, c, d = map(int, re.findall(r'\d+', node.get('bounds')))
+            if c > a and d > b:
+                print((a + c) // 2, (b + d) // 2)
+                sys.exit()
 P
-)
-  if [ -z "$at" ]; then echo "not on the screen: $1"; return 1; fi
-  echo "press $1 at $at"
-  adb shell input tap $at
+# find <text> [tries]: Android fills in what is on a web page only after the first look, so it looks again.
+find() {
+  local i at
+  for i in $(seq 1 "${2:-8}"); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml smoke/ui.xml > /dev/null 2>&1
+    at=$(python3 find.py "$1")
+    if [ -n "$at" ]; then echo "$at"; return 0; fi
+    sleep 2
+  done
+  return 1
 }
+press() {
+  local at
+  if at=$(find "$1"); then echo "press $1 at $at"; adb shell input tap $at; sleep 3; return 0; fi
+  echo "FAILED: not on the screen: $1"; failed=1; shot "missing"; return 1
+}
+skip_tour() { local at; if at=$(find "=Skip" 2); then adb shell input tap $at; sleep 1; fi; }
+
 adb logcat -c
 adb install out/*x86_64.apk || exit 1
 printf 'region,sales\nNorth,100\nSouth,50\nNorth,25\n' > sample.csv
 adb push sample.csv /sdcard/Download/sample.csv
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.csv > /dev/null
 adb shell am start -W -n "$app/.MainActivity"
-sleep 15; shot 1-start
-press "CSV file"; sleep 6; shot 2-chooser
-press "sample.csv"; sleep 20; shot 3-imported
-press "Suggest charts"; sleep 8; shot 4-charts
-adb shell dumpsys package "$app" | grep -A3 "opendata-explorer" > smoke/link.txt
+sleep 10; skip_tour; shot start
+press "CSV file" && shot chooser
+press "sample.csv"; sleep 5; skip_tour; shot imported
+press "Suggest charts"; sleep 4; skip_tour; shot charts
+if find "175" > /dev/null; then echo "the total is right"; else echo "FAILED: no total of 175"; failed=1; fi
+press "=Save" && shot save
+press "=Save"; sleep 3; shot saved
+adb shell "find /sdcard -name '*.odx' -exec ls -l {} +" | tee smoke/saved.txt
+grep -q "odx" smoke/saved.txt || { echo "FAILED: no saved report"; failed=1; }
 adb logcat -d > smoke/log.txt
-grep -iE "chromium|RustStdoutStderr|FATAL|tauri" smoke/log.txt | tail -60
-adb shell pidof "$app" || { echo "the app is not running"; exit 1; }
+grep -E "$(adb shell pidof $app) .*(chromium|Console|AndroidRuntime|panicked)" smoke/log.txt | tail -20
+adb shell pidof "$app" > /dev/null || { echo "FAILED: the app is not running"; failed=1; }
+exit $failed

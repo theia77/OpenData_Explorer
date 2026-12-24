@@ -31,10 +31,11 @@ The installed app has its own icon and window and updates itself from the site. 
 
 The folder `src-tauri` wraps the same app in a small Rust program ([Tauri](https://tauri.app)): an installer for Windows and an APK for Android. Everything is inside, so they work without a connection from the first start. Unlike the app installed from the site, they do not update themselves: install the newer version over the old one.
 
-`.github/workflows/apps.yml` builds both on GitHub on every push to `main`; download them from the run's page under Artifacts. To build on your own computer, install [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/), then run `npx tauri build`, or `npx tauri android init` and `npx tauri android build --apk`.
+`.github/workflows/apps.yml` builds both on GitHub on every push to `main`; download them from the run's page under Artifacts. To build on your own computer, install [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/), then run `npx tauri build`, or for Android the steps in that file.
 
 - Signing in opens your browser and returns to the app. In your own Supabase project, add `opendata-explorer://signin` under Authentication > URL Configuration > Redirect URLs, and replace the project address in `src-tauri/tauri.conf.json` and `src-tauri/capabilities/default.json`.
 - An APK is signed with your key when the repository has the secrets `ANDROID_KEY_BASE64` (the keystore file) and `ANDROID_KEY_PASSWORD`. Without them each build gets a throwaway key, and Android then refuses to install a newer build over an older one.
+- On Windows it is called OpenData Explorer Desktop, so that it doesn’t take over the shortcut of the app installed from the site.
 - The Windows installer is not signed, so Windows warns about an unknown publisher.
 
 ## Your own data

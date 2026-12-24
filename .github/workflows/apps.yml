@@ -48,6 +48,7 @@ jobs:
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           echo "NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
           npx tauri android init --ci
+          cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/io/github/theia77/opendataexplorer/MainActivity.kt
           npx tauri icon public/icons/icon-512.png
           git checkout -- src-tauri/icons
       # arm64 is every current phone; x86_64 is only for the emulator below.
