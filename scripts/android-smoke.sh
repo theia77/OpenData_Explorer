@@ -29,6 +29,10 @@ find() {
     if grep -q "isn't responding\|isn&apos;t responding" smoke/ui.xml && ! grep -q "OpenData Explorer isn" smoke/ui.xml; then
       at=$(python3 find.py "=Wait"); [ -n "$at" ] && adb shell input tap $at; sleep 2; continue
     fi
+    # The welcome tour covers the page, and comes up whenever the phone gets to it.
+    if [ "$1" != "=Skip" ]; then
+      at=$(python3 find.py "=Skip"); if [ -n "$at" ]; then adb shell input tap $at; sleep 1; continue; fi
+    fi
     at=$(python3 find.py "$1")
     if [ -n "$at" ]; then echo "$at"; return 0; fi
     sleep 2
@@ -54,7 +58,7 @@ printf 'region,sales\nNorth,100\nSouth,50\nNorth,25\n' > sample.csv
 adb push sample.csv /sdcard/Download/sample.csv
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.csv > /dev/null
 adb shell am start -W -n "$app/.MainActivity"
-sleep 10; skip_tour; shot start
+find "=Skip" 12 > /dev/null; skip_tour; shot start
 press "CSV file" && shot chooser
 pick "=sample.csv"; sleep 5; skip_tour; shot imported # exactly: the preview icon's label has the name in it too
 press "Suggest charts" || { adb logcat -d > smoke/log.txt; exit 1; }
