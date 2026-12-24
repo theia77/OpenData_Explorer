@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { House } from '../icons';
 import { ThemeMenu } from '../kit';
 import { AccountButton } from '../account/AccountButton';
+import { DownloadApps } from './DownloadApps';
 import { InstallApp } from './InstallApp';
 import { HowToUse } from './HowToUse';
 
@@ -65,6 +66,7 @@ export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
       <div className="odx-appheader__actions">
         {actions}
         {!onHome && <InstallApp />}
+        {!onHome && <DownloadApps />}
         <HowToUse />
         <span className="odx-appheader__divider" aria-hidden="true" />
         <ThemeMenu />

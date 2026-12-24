@@ -31,7 +31,7 @@ The installed app has its own icon and window and updates itself from the site. 
 
 The folder `src-tauri` wraps the same app in a small Rust program ([Tauri](https://tauri.app)): an installer for Windows and an APK for Android. Everything is inside, so they work without a connection from the first start. Unlike the app installed from the site, they do not update themselves: install the newer version over the old one.
 
-Download them from the [releases page](https://github.com/theia77/OpenData_Explorer/releases).
+Press **Download the apps** at the top of the website's start page, or go to the [releases page](https://github.com/theia77/OpenData_Explorer/releases).
 
 `.github/workflows/apps.yml` builds both on GitHub on every push to `main`. For a new release, raise the version (`npm version 0.3.0 --no-git-tag-version`), update `docs/release-notes.md` and push: the build leaves a draft release with both files, which you check and publish on GitHub. To build on your own computer, install [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/), then run `npx tauri build`, or for Android the steps in that file.
 
