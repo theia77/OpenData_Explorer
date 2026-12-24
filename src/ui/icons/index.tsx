@@ -99,6 +99,7 @@ export const LockKeyhole = make('LockKeyhole');
 export const LogOut = make('LogOut');
 export const Maximize = make('Maximize');
 export const Merge = make('Merge');
+export const MessageSquare = make('MessageSquare');
 export const Minus = make('Minus');
 export const Monitor = make('Monitor');
 export const MonitorSmartphone = make('MonitorSmartphone');

@@ -431,7 +431,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
         <LockKeyhole size={14} aria-hidden="true" />
         <span>
           {account
-            ? 'Runs on your device. Nothing is uploaded unless you sign in and choose Save to account.'
+            ? 'Runs on your device. Nothing is uploaded unless you sign in and choose Save to account. Ask AI sends your question and column names.'
             : 'Runs entirely on your device. Your files are never uploaded.'}
         </span>
         <a href="./welcome.html">What this app does</a>

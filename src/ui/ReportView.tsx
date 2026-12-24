@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { designTab, ThemeDialog } from './view/designTab';
 import { CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, CloudUpload, Share2, Merge, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, CloudUpload, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -19,6 +19,8 @@ import { useCloudReport } from './account/useCloudReport';
 import type { Measure } from '../model/types';
 import type { FieldRef, Report, Visual } from '../report/types';
 import { suggestPage } from '../builder/suggest';
+import { applyPlan } from '../ai/plan';
+import { AskDialog } from './ai/AskDialog';
 import { TEMPLATES, type TemplateId } from '../builder/templates';
 import { columnStats } from '../data/stats';
 import { writeChanges } from '../app/pbipWrite';
@@ -227,6 +229,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   stateNow.current = state;
   const savingNow = useRef(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
   const signature = ds && savedSignature(ds, viewOf(state));
   const cloud = useCloudReport({
     project, ds, viewNow: () => viewOf(stateNow.current), signature, unsaved, saving, savingNow, setSaving, setSaveError,
@@ -438,6 +441,19 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     } catch (e) {
       say('error', `Couldn't suggest charts: ${e instanceof Error ? e.message : String(e)}`);
     }
+  };
+  /** Puts the AI's visuals on the report (one undo removes them all) and shows the page they are on. */
+  const addPlan = (plan: unknown) => {
+    const made = run((r) => {
+      const out = applyPlan(r, page!.name, model, plan);
+      return { report: out.report, value: out };
+    });
+    if (!made) return { added: 0, skipped: [] };
+    setView('report');
+    const list = ds!.report.pages;
+    const i = list.findIndex((p) => p.name === made.page);
+    if (made.visuals.length > 0 && i >= 0) selectPage(i, list);
+    return { added: made.visuals.length, skipped: made.skipped, notDone: made.notDone };
   };
   const [templateId, setTemplateId] = useState<TemplateId>();
   const builderVisual = visual && isBuilderType(visual.type) ? visual : undefined;
@@ -729,6 +745,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
           ],
         },
         { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
+        ...(account?.ask ? [{
+          id: 'ai', label: 'AI', commands: [{
+            id: 'ask-ai', label: 'Ask AI', icon: <MessageSquare size={20} aria-hidden="true" />,
+            title: 'Describe the charts you want in your own words', disabled: !page, onSelect: () => setAskOpen(true),
+          }],
+        }] : []),
         { id: 'edit', label: 'Edit', commands: editCommands },
         { id: 'export', label: 'Export', commands: [exportCommand] },
         {
@@ -840,6 +862,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               </Banner>
             </div>
           )}
+          {askOpen && account && ds && <AskDialog account={account} model={model} onPlan={addPlan} onClose={() => setAskOpen(false)} />}
           {shareOpen && link && <ShareDialog reportId={link.id} name={link.name} onClose={() => setShareOpen(false)} />}
           {saveError && (
             <div className="odx-shell__banner">

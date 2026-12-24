@@ -178,3 +178,28 @@ create policy "report live: be seen" on realtime.messages for insert to authenti
 drop policy if exists "report live: say saved" on realtime.messages;
 create policy "report live: say saved" on realtime.messages for insert to authenticated
   with check (extension = 'broadcast' and private.topic_role((select realtime.topic())) in ('owner', 'editor'));
+
+-- Ask AI: how many questions each person has asked today. Nobody reads or writes this table directly; only the
+-- function below does, so the count cannot be reset from the app.
+create table if not exists public.ai_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  questions integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.ai_usage enable row level security;
+revoke all on public.ai_usage from anon, authenticated;
+
+-- Counts one question for the signed-in person and returns how many are left today, or -1 when all 20 are used.
+create or replace function public.take_ai_question() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare used integer;
+begin
+  if (select auth.uid()) is null then raise exception 'Sign in first'; end if;
+  insert into public.ai_usage as u (user_id, day, questions) values ((select auth.uid()), current_date, 1)
+  on conflict (user_id, day) do update set questions = u.questions + 1 where u.questions < 20
+  returning u.questions into used;
+  return coalesce(20 - used, -1);
+end $$;
+revoke execute on function public.take_ai_question() from public, anon;
+grant execute on function public.take_ai_question() to authenticated;
