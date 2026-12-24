@@ -25,6 +25,10 @@ find() {
   local i at
   for i in $(seq 1 "${2:-8}"); do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml smoke/ui.xml > /dev/null 2>&1
+    # A slow emulator says its own home screen "isn't responding", on top of the app. Never waved away for the app itself.
+    if grep -q "isn't responding\|isn&apos;t responding" smoke/ui.xml && ! grep -q "OpenData Explorer isn" smoke/ui.xml; then
+      at=$(python3 find.py "=Wait"); [ -n "$at" ] && adb shell input tap $at; sleep 2; continue
+    fi
     at=$(python3 find.py "$1")
     if [ -n "$at" ]; then echo "$at"; return 0; fi
     sleep 2
@@ -39,6 +43,7 @@ press() {
 skip_tour() { local at; if at=$(find "=Skip" 2); then adb shell input tap $at; sleep 1; fi; }
 
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1
 adb install out/*x86_64.apk || exit 1
 printf 'region,sales\nNorth,100\nSouth,50\nNorth,25\n' > sample.csv
 adb push sample.csv /sdcard/Download/sample.csv
