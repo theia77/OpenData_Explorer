@@ -30,6 +30,27 @@ test('insideAReportTheHeaderKeepsItsRoom', () => {
 });
 
 const display = (standalone: boolean) => vi.stubGlobal('matchMedia', () => ({ matches: standalone, addEventListener() {}, removeEventListener() {} }));
+const downloads = () => screen.queryByRole('link', { name: 'Download the apps' });
+
+test('theWebsiteLeadsToTheAppsOnItsStartPageOnly', () => {
+  const { rerender } = render(<AppHeader title="OpenData Explorer" />);
+  expect(downloads()!.getAttribute('href')).toBe('https://github.com/theia77/OpenData_Explorer/releases/latest');
+  expect(downloads()!.getAttribute('target')).toBe('_blank'); // the start page stays open
+  rerender(<AppHeader title="OpenData Explorer" onHome={() => {}} />);
+  expect(downloads()).toBeNull();
+});
+
+test('installedAppsDoNotOfferTheDownload', () => {
+  display(true);
+  render(<AppHeader title="OpenData Explorer" />);
+  expect(downloads()).toBeNull();
+  cleanup();
+  display(false);
+  vi.stubGlobal('__TAURI_INTERNALS__', {});
+  render(<AppHeader title="OpenData Explorer" />);
+  expect(downloads()).toBeNull();
+});
+
 function Report({ leave }: { leave: () => Promise<void> }) { useBackButton(leave); return null; }
 
 test('backInTheInstalledAppAsksToLeaveInsteadOfClosing', async () => {

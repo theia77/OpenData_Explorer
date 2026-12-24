@@ -61,6 +61,7 @@ body {
 .odx-btn:hover:not(:disabled) { background: var(--odx-surface-2); }
 .odx-btn:active:not(:disabled) { background: var(--odx-surface-3); }
 .odx-btn:disabled { opacity: .5; }
+a.odx-btn { text-decoration: none; }
 .odx-btn--sm { height: var(--odx-h-sm); padding: 0 var(--odx-s-3); font-size: var(--odx-fs-sm); }
 .odx-btn--primary { background: var(--odx-accent); border-color: var(--odx-accent); color: var(--odx-on-accent); box-shadow: var(--odx-shadow-accent); }
 .odx-btn--primary:hover:not(:disabled) { background: var(--odx-accent-hover); border-color: var(--odx-accent-hover); }
@@ -236,6 +237,11 @@ body {
   .odx-appheader__actions:has(.odx-here) .odx-hide-narrow { display: none; }
   .odx-here .odx-here__face { display: none; }
   .odx-here .odx-here__count { display: inline-flex; }
+}
+
+/* The start page's header has the most buttons: on a small tablet they are icons, so the app's name keeps its room */
+@media (max-width: 860px) {
+  .odx-appheader__actions:has(a.odx-btn) .odx-hide-narrow { display: none; }
 }
 
 /* Icons (Fluent): two-tone draws the filled shape, tinted in the icon's own colour, under the outline */
