@@ -10,14 +10,21 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:app": "npm run build && node scripts/trim-app.mjs",
     "build:cli": "vite build -c vite.cli.config.ts",
     "preview": "vite preview",
+    "tauri": "tauri",
     "test": "vitest run"
   },
   "dependencies": {
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/supabase-js": "2.120.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-deep-link": "^2.6.3",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "echarts": "^5.6.0",
     "html-to-image": "^1.11.13",
     "idb-keyval": "^6.3.0",
@@ -30,6 +37,7 @@
   "devDependencies": {
     "@duckdb/node-api": "1.5.4-r.1",
     "@fluentui/svg-icons": "^1.1.348",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",

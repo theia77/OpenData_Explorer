@@ -11,6 +11,7 @@ import {
 } from '../builder/report';
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
 import { saveOdx, savedSignature, type SavedView } from '../data/odx';
+import { askBeforeClosing, isNative, pickerTypes } from '../app/native';
 import { pickSaveTarget } from '../app/saveFile';
 import type { Engine } from '../engine/engine';
 import { OthersHere } from './account/OthersHere';
@@ -157,6 +158,11 @@ const DATASET_VIEWS = [...VIEWS, { id: 'sql', label: 'SQL', icon: <SquareTermina
 type ViewId = 'report' | 'data' | 'model' | 'sql';
 
 const hiddenNow = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
+
+const confirmLeave = () => confirmDialog(
+  'Your data and the changes you made to it are not saved. If you leave, they are gone.',
+  { title: 'Leave this project?', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true },
+);
 
 /**
  * The opened project in the app shell: header (Home, theme; export for a .pbip), the ribbon for an imported dataset,
@@ -318,17 +324,15 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
+    const stopAsking = isNative() ? askBeforeClosing(confirmLeave) : undefined;
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+      stopAsking?.();
+    };
   }, [losable]);
   const goHome = async () => {
     if (!onHome) return;
-    if (losable) {
-      const leave = await confirmDialog(
-        'Your data and the changes you made to it are not saved. If you leave, they are gone.',
-        { title: 'Leave this project?', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true },
-      );
-      if (!leave) return;
-    }
+    if (losable && !(await confirmLeave())) return;
     onHome();
   };
   useBackButton(onHome && goHome);
@@ -835,7 +839,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       />
       {ds && (
           <input
-            ref={addPicker} type="file" hidden multiple accept={IMPORT_EXTENSIONS.join(',')}
+            ref={addPicker} type="file" hidden multiple accept={pickerTypes(IMPORT_EXTENSIONS.join(','))}
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';

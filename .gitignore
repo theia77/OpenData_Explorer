@@ -1,6 +1,10 @@
 node_modules/
 dist/
 dist-cli/
+src-tauri/target/
+src-tauri/gen/
+*.jks
+*.keystore
 .superpowers/
 
 # Real reference report and its golden test: kept on this machine, never published.

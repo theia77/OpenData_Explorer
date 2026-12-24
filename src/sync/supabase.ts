@@ -16,6 +16,8 @@ export interface Connection {
   user(): Promise<User | undefined>;
   onChange(listener: (user: User | undefined) => void): () => void;
   signInUrl(redirectTo: string): Promise<string>;
+  /** Finishes a sign-in made in another program (the browser, for the Windows and Android apps). */
+  finishSignIn(code: string): Promise<void>;
   signOut(): Promise<void>;
   signOutOthers(): Promise<void>;
   joinRoom: JoinRoom;
@@ -84,6 +86,10 @@ export function connect(): Promise<Connection> {
         const { data, error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
         if (error || !data.url) throw new Error(error?.message ?? 'Sign-in could not be started.');
         return data.url;
+      },
+      finishSignIn: async (code) => {
+        const { error } = await client.auth.exchangeCodeForSession(code);
+        if (error) throw new Error(error.message);
       },
       signOut: async () => { check({ data: null, ...(await client.auth.signOut({ scope: 'local' })) }); },
       ask: async (request) => {

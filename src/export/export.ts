@@ -1,4 +1,5 @@
 import { toPng, toSvg } from 'html-to-image';
+import { isNative, pickNativeTarget } from '../app/native';
 import type { Row } from '../engine/engine';
 import type { Page } from '../report/types';
 import { withoutChartMotion } from '../ui/visuals/chartDefaults';
@@ -18,8 +19,16 @@ export function toCsv(columns: CsvColumn[], rows: Row[]): string {
   return `﻿${lines.join('\r\n')}\r\n`;
 }
 
-/** Saves a blob through the browser's download (the only way anything leaves the app; nothing is written to the project). */
-export function downloadBlob(blob: Blob, fileName: string): void {
+/**
+ * Saves a blob through the browser's download, or in the Windows and Android apps where the person chooses (the only way
+ * anything leaves the app; nothing is written to the project).
+ */
+export async function downloadBlob(blob: Blob, fileName: string): Promise<void> {
+  if (isNative()) {
+    const write = await pickNativeTarget(fileName);
+    await write?.(new Uint8Array(await blob.arrayBuffer()));
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -61,11 +70,11 @@ function dataUrlToBlob(url: string): Blob {
 }
 
 export async function exportNodePng(el: HTMLElement, fileName: string): Promise<void> {
-  downloadBlob(dataUrlToBlob(await withoutChartMotion(() => toPng(el, imageOptions))), fileName);
+  await downloadBlob(dataUrlToBlob(await withoutChartMotion(() => toPng(el, imageOptions))), fileName);
 }
 
 export async function exportNodeSvg(el: HTMLElement, fileName: string): Promise<void> {
-  downloadBlob(dataUrlToBlob(await withoutChartMotion(() => toSvg(el, imageOptions))), fileName);
+  await downloadBlob(dataUrlToBlob(await withoutChartMotion(() => toSvg(el, imageOptions))), fileName);
 }
 
 /**
@@ -103,5 +112,5 @@ async function pdfPages(
     doc.addImage(image, 'PNG', 0, 0, p.width, p.height);
   }
   if (signal?.aborted) throw aborted();
-  downloadBlob(doc!.output('blob'), fileName);
+  await downloadBlob(doc!.output('blob'), fileName);
 }

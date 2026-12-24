@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { isInstalledApp } from '../../app/install';
+import { isAndroidApp, onAndroidBack } from '../../app/native';
 
 const REPORT = { odx: 'report' };
 
@@ -13,14 +14,19 @@ export function useBackButton(leave: (() => Promise<void>) | undefined): void {
   const on = leave !== undefined;
   useEffect(() => {
     if (!on || !isInstalledApp()) return undefined;
-    // An entry for Back to use up. One may be left from the report opened before.
-    const arm = () => { if (window.history.state?.odx !== REPORT.odx) window.history.pushState(REPORT, ''); };
     let asking = false;
-    const back = () => {
-      arm();
+    const ask = () => {
       if (asking) return;
       asking = true;
       void latest.current?.().finally(() => { asking = false; });
+    };
+    // The Android app hears the button itself: its web view stops reporting history after the first Back.
+    if (isAndroidApp()) return onAndroidBack(ask);
+    // An entry for Back to use up. One may be left from the report opened before.
+    const arm = () => { if (window.history.state?.odx !== REPORT.odx) window.history.pushState(REPORT, ''); };
+    const back = () => {
+      arm();
+      ask();
     };
     arm();
     window.addEventListener('popstate', back);

@@ -68,8 +68,8 @@ export function VisualMenu({ frame, page, visual, onOpenChange, extraItems = [] 
           { label: 'Export SVG', icon: <FileCode size={16} aria-hidden="true" />, onSelect: run(() => exportNodeSvg(frame.current!, `${base}.svg`)) },
           {
             label: 'Export data (CSV)', icon: <Table size={16} aria-hidden="true" />, disabled: csv === undefined,
-            onSelect: run(() => {
-              if (csv) downloadBlob(new Blob([toCsv(csv.columns, csv.rows)], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+            onSelect: run(async () => {
+              if (csv) await downloadBlob(new Blob([toCsv(csv.columns, csv.rows)], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
             }),
           },
           ...extraItems,

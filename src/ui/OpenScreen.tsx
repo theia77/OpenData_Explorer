@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 import {
   ChevronRight, FileArchive, FileChartColumn, FileInput, FilePlus2, FileSpreadsheet, FileText, FolderOpen, House, LockKeyhole, Upload,
 } from './icons';
+import { pickerTypes } from '../app/native';
 import { openFolderWithPicker, openPbixWithPicker, rememberedResolver } from '../app/fileAccess';
 import { formatGb, loadPbixProject, loadProject, type LoadedProject } from '../app/loadProject';
 import { findPbipProjectsDetailed, type PbipProject, type SkippedProject } from '../project/pbip';
@@ -344,7 +345,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             type="file"
             hidden
             multiple
-            accept=".csv,.xlsx"
+            accept={pickerTypes('.csv,.xlsx')}
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';
@@ -354,7 +355,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
 
           {([[csvPicker, '.csv'], [excelPicker, '.xlsx']] as const).map(([ref, accept]) => (
             <input
-              key={accept} ref={ref} type="file" hidden multiple accept={accept}
+              key={accept} ref={ref} type="file" hidden multiple accept={pickerTypes(accept)}
               onChange={(e) => {
                 const picked = Array.from(e.target.files ?? []);
                 e.target.value = '';
@@ -367,7 +368,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             ref={reportPicker}
             type="file"
             hidden
-            accept=".odx"
+            accept={pickerTypes('.odx')}
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';

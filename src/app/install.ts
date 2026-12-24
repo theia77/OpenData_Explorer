@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isNative } from './native';
 
 interface InstallPrompt extends Event { prompt(): Promise<unknown> }
 
@@ -13,8 +14,8 @@ export function watchInstall(onInstalled: () => void = () => {}): void {
 }
 
 /** Whether this window is the installed app, not a browser tab. */
-export const isInstalledApp = () => typeof window.matchMedia === 'function'
-  && window.matchMedia('(display-mode: standalone)').matches;
+export const isInstalledApp = () => isNative()
+  || (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
 
 /** Shows the browser's install dialog; undefined where there is nothing to install (already done, or not supported). */
 export function useInstall(): (() => void) | undefined {
