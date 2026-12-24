@@ -21,6 +21,29 @@ export async function openInBrowser(url: string): Promise<void> {
   await openUrl(url);
 }
 
+/** The window's X closes the program without the browser's own question, so this asks. Returns how to stop asking. */
+export function askBeforeClosing(mayClose: () => Promise<boolean>): () => void {
+  let stopped = false;
+  let asking = false;
+  let stop = () => { stopped = true; };
+  void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+    if (stopped) return;
+    const unlisten = await getCurrentWindow().onCloseRequested(async (e) => {
+      if (stopped) return;
+      if (asking) return e.preventDefault(); // X again, with the question already open
+      asking = true;
+      try {
+        if (!(await mayClose())) e.preventDefault();
+      } finally {
+        asking = false;
+      }
+    });
+    if (stopped) unlisten();
+    else stop = () => { stopped = true; unlisten(); };
+  }).catch(() => {});
+  return () => stop();
+}
+
 const USED = 'odx-signin-used';
 
 /** The answer in a sign-in link: a one-time code, or why there is none. Undefined for any other link, or one already used. */

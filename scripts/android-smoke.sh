@@ -49,6 +49,8 @@ press "CSV file" && shot chooser
 press "sample.csv"; sleep 5; skip_tour; shot imported
 press "Suggest charts"; sleep 4; skip_tour; shot charts
 if find "175" > /dev/null; then echo "the total is right"; else echo "FAILED: no total of 175"; failed=1; fi
+adb shell input keyevent BACK; sleep 2; shot back # unsaved work: Back asks first
+press "=Stay"
 press "=Save" && shot save
 press "=Save"; sleep 3; shot saved
 adb shell "find /sdcard -name '*.odx' -exec ls -l {} +" | tee smoke/saved.txt

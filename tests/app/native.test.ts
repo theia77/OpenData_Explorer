@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   save: vi.fn(), writeFile: vi.fn(async () => {}), openUrl: vi.fn(async () => {}),
   getCurrent: vi.fn(async (): Promise<string[] | null> => null), listener: undefined as undefined | ((l: string[]) => void), unlisten: vi.fn(),
+  closing: undefined as undefined | ((e: { preventDefault: () => void }) => Promise<void>), stopClosing: vi.fn(),
 }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: h.save }));
 vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: h.writeFile }));
@@ -12,8 +13,11 @@ vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: h.openUrl }));
 vi.mock('@tauri-apps/plugin-deep-link', () => ({
   getCurrent: h.getCurrent, onOpenUrl: async (fn: (l: string[]) => void) => { h.listener = fn; return h.unlisten; },
 }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ onCloseRequested: async (fn: typeof h.closing) => { h.closing = fn; return h.stopClosing; } }),
+}));
 
-import { onSignInReturn, SIGN_IN_RETURN } from '../../src/app/native';
+import { askBeforeClosing, onSignInReturn, SIGN_IN_RETURN } from '../../src/app/native';
 import { isInstalledApp } from '../../src/app/install';
 import { pickSaveTarget } from '../../src/app/saveFile';
 import { downloadBlob } from '../../src/export/export';
@@ -61,6 +65,30 @@ test('theSignInCodeIsHandedOverOnce', async () => {
   expect(answer).toHaveBeenLastCalledWith({ error: 'Not allowed' });
   stop();
   expect(h.unlisten).toHaveBeenCalled();
+});
+
+test('closingTheWindowWaitsForTheAnswerAndAsksOnce', async () => {
+  let answer!: (leave: boolean) => void;
+  const ask = vi.fn(() => new Promise<boolean>((ok) => { answer = ok; }));
+  const stop = askBeforeClosing(ask);
+  await vi.waitFor(() => expect(h.closing).toBeDefined());
+  const press = () => { const e = { preventDefault: vi.fn() }; return { e, done: h.closing!(e) }; };
+  const first = press();
+  const again = press(); // X once more, with the question already open
+  await again.done;
+  expect(again.e.preventDefault).toHaveBeenCalled();
+  expect(ask).toHaveBeenCalledTimes(1);
+  answer(false);
+  await first.done;
+  expect(first.e.preventDefault).toHaveBeenCalled();
+  const second = press();
+  answer(true);
+  await second.done;
+  expect(second.e.preventDefault).not.toHaveBeenCalled();
+  stop();
+  expect(h.stopClosing).toHaveBeenCalled();
+  // The library closes the window itself once the answer is yes.
+  expect(readFileSync('src-tauri/capabilities/default.json', 'utf8')).toContain('core:window:allow-destroy');
 });
 
 test('theAppIsAnInstalledOneSoBackDoesNotCloseIt', () => {

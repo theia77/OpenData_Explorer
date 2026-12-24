@@ -32,6 +32,12 @@ vi.mock('../../src/export/export', async (orig) => ({
   ...(await orig<typeof import('../../src/export/export')>()),
   exportNodePng: () => exportMock.png(),
 }));
+const native = vi.hoisted(() => ({ on: false, ask: undefined as undefined | (() => Promise<boolean>) }));
+vi.mock('../../src/app/native', async (orig) => ({
+  ...(await orig<typeof import('../../src/app/native')>()),
+  isNative: () => native.on,
+  askBeforeClosing: (ask: () => Promise<boolean>) => { native.ask = ask; return () => { native.ask = undefined; }; },
+}));
 vi.mock('../../src/engine/browser', () => ({ createBrowserEngine: vi.fn() }));
 
 import { App } from '../../src/ui/App';
@@ -157,6 +163,27 @@ const makeDatasetProject = () => {
   const ds = createDataset(project.engine);
   return { project: datasetProject(ds, 'shop'), close: project.engine.close as ReturnType<typeof vi.fn> };
 };
+
+test('closingTheProgramsWindowAsksWhileImportedDataIsOpen', async () => {
+  native.on = true;
+  try {
+    render(<ReportView project={makeProject().project} grouping="indian" />);
+    expect(native.ask).toBeUndefined();
+    cleanup();
+    render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
+    let answer!: Promise<boolean>;
+    act(() => { answer = native.ask!(); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay' }));
+    expect(await answer).toBe(false);
+    act(() => { answer = native.ask!(); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    expect(await answer).toBe(true);
+    cleanup();
+    expect(native.ask).toBeUndefined();
+  } finally {
+    native.on = false;
+  }
+});
 
 test('refreshingOrClosingTheTabAsksWhileImportedDataIsOpen', () => {
   const leave = () => {
