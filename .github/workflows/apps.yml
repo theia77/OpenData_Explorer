@@ -103,3 +103,20 @@ jobs:
         with:
           name: android-screens
           path: smoke/
+
+  # A draft that only the owners see, until someone presses Publish on GitHub.
+  release:
+    needs: [windows, android]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-installer, path: got/windows }
+      - uses: actions/download-artifact@v4
+        with: { name: android-apk, path: got/android }
+      - run: bash scripts/draft-release.sh got/windows got/android
+        env:
+          GH_TOKEN: ${{ github.token }}
