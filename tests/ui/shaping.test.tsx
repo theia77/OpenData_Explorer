@@ -1,5 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+/** Runs `then` after every React redraw, before that redraw's effects. React looks for this hook as it is loaded. */
+const drawn = vi.hoisted(() => {
+  const d: { then?: () => void } = {};
+  (globalThis as { __REACT_DEVTOOLS_GLOBAL_HOOK__?: unknown }).__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    supportsFiber: true, inject: () => 1, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
+    onCommitFiberRoot: () => d.then?.(),
+  };
+  return d;
+});
 import { promises as fs } from 'node:fs';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -131,6 +141,27 @@ test('deleteStepFocus', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete step Removed price' }));
   await waitFor(() => expect(headerNames()).toEqual(['id', 'name', 'price']));
   // focus moves in the effect after the redraw, which a slow machine has not run yet
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Applied steps' })));
+});
+
+test('deletingTheNextStepTheInstantTheLastOneIsDoneKeepsFocus', async () => {
+  await shop();
+  pick('price', 'Remove');
+  await waitFor(() => expect(headerNames()).toEqual(['id', 'name']));
+  pick('name', 'Remove');
+  await waitFor(() => expect(headerNames()).toEqual(['id']));
+  // The click comes between a redraw and that redraw's effects, as it can on a slow machine: the first redraw shows the
+  // column again, the second that the work is done.
+  let redraws = 0;
+  drawn.then = () => {
+    if (headerNames().length === 2 && ++redraws === 2) screen.getByRole('button', { name: 'Delete step Removed price' }).click();
+  };
+  screen.getByRole('button', { name: 'Delete step Removed name' }).click();
+  try {
+    await waitFor(() => expect(headerNames()).toEqual(['id', 'name', 'price']));
+  } finally {
+    drawn.then = undefined;
+  }
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Applied steps' })));
 });
 
