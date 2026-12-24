@@ -1,25 +1,115 @@
 WEBVTT
 
-00:00.350 --> 00:05.704
-This is OpenData Explorer. Turn a spreadsheet into an interactive report.
+00:00.350 --> 00:02.706
+This is OpenData Explorer.
 
-00:06.054 --> 00:10.921
-Open a CSV or Excel file. It is read on your own device.
+00:02.726 --> 00:07.181
+It turns a spreadsheet into a report you can click, filter and share.
 
-00:11.271 --> 00:14.231
-One click, and you have a page of charts.
+00:07.201 --> 00:10.520
+Here is what it can do, in under three minutes.
 
-00:14.581 --> 00:19.431
-Click any bar and the whole page follows. Click it again to clear.
+00:10.870 --> 00:13.968
+Start with a CSV or Excel file.
 
-00:19.781 --> 00:26.331
-Want your own view? Add a page, tick two fields, and pick a chart.
+00:13.988 --> 00:17.100
+It is read right here, on your own device.
 
-00:26.681 --> 00:31.731
-Then give the report your own look with a theme.
+00:17.450 --> 00:21.639
+Press Suggest charts, and you have a whole page to start from.
 
-00:32.081 --> 00:37.387
-Save it as a file. Or sign in to open it on your other devices, and share it.
+00:21.989 --> 00:24.373
+Everything on the page is connected.
 
-00:37.737 --> 00:43.492
-OpenData Explorer. Open it, and try it with your own data.
+00:24.393 --> 00:27.092
+Click a bar, and the other charts follow.
+
+00:27.112 --> 00:28.853
+Click it again to clear.
+
+00:28.873 --> 00:33.239
+For finer control, open the Filters pane, or add a slicer.
+
+00:33.589 --> 00:35.497
+Want something of your own?
+
+00:35.517 --> 00:39.264
+Add a page, tick the fields you need, then pick a chart.
+
+00:39.284 --> 00:42.940
+Move it, resize it, and undo anything you like.
+
+00:43.290 --> 00:45.364
+Or sign in, and just ask.
+
+00:45.384 --> 00:48.708
+Press Ask AI, and type what you want to see.
+
+00:48.728 --> 00:53.126
+The AI gets your question and your column names, never your rows.
+
+00:53.146 --> 00:57.509
+Then the app draws the charts, and works out every number itself.
+
+00:57.529 --> 01:01.068
+This small icon shows what a chart is filtered to.
+
+01:01.418 --> 01:03.401
+Does your data need tidying?
+
+01:03.421 --> 01:07.072
+In the Data view, rename a column, or change its type.
+
+01:07.092 --> 01:10.403
+Every step is listed, so you can take it back.
+
+01:10.753 --> 01:13.212
+Add more files whenever you like.
+
+01:13.232 --> 01:18.797
+Merge joins two tables on a matching column, and Append stacks one under another.
+
+01:18.817 --> 01:22.815
+And if you know SQL, you can query them directly.
+
+01:23.165 --> 01:25.441
+The Model view links your tables,
+
+01:25.461 --> 01:28.560
+so one chart can use columns from both.
+
+01:28.910 --> 01:31.868
+For your own calculations, write a measure.
+
+01:31.888 --> 01:36.325
+It uses the same formula language as Power BI.
+
+01:38.011 --> 01:41.474
+Give the whole report a new look with a theme.
+
+01:42.261 --> 01:46.998
+Export a page as a picture, or the whole report as a PDF.
+
+01:47.018 --> 01:50.863
+Or save everything in one file, and carry on later.
+
+01:51.213 --> 01:55.386
+Sign in, and your reports can follow you to other devices.
+
+01:55.406 --> 01:58.433
+Share one with a teammate, to view or to edit.
+
+01:58.453 --> 02:01.281
+You can even see who else has it open.
+
+02:01.631 --> 02:07.788
+You can also open Power BI projects, and see the layout of a PBIX file.
+
+02:07.808 --> 02:10.826
+And there are free apps for Windows and Android.
+
+02:11.176 --> 02:13.396
+That is OpenData Explorer.
+
+02:13.416 --> 02:17.050
+Open a file, and try it with your own data.

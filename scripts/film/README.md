@@ -1,11 +1,14 @@
 # The "How to use" video
 
-`make.mjs` records the real app with made-up data, speaks the steps with an offline voice, adds music and draws the film. It replaces the three files in `public/demo`.
+`node scripts/film/make.mjs` records the real app with made-up data, speaks the steps with an offline voice, adds music and draws the film. It takes about 20 minutes and replaces the three files in `public/demo` and the chapter list, `src/ui/shell/demoChapters.json`. `--to some/folder` writes the video somewhere else, to look first.
 
-1. `npm run build`, then `npx vite preview --port 5199` in another window. Build the version people will see: the video shows whatever is built.
-2. `node scripts/film/make.mjs` (several minutes). `--to some/folder` writes somewhere else, to look first.
+It builds the app from the source as it is now, with one change: `account.ts` stands in for the account service, so signing in, sharing and Ask AI are filmed with made-up people and one prepared answer. The app draws and calculates everything itself, and the browser that records it can't reach the internet.
 
-To change the words or their timing, edit `scenes.json` and run with `--from voice`. To change the picture, edit `film.html` and run with `--from render`.
+`scenes.json` is the storyboard. Each scene has a title (a chapter in the app), its `lines` (what the captions say and, if that reads badly aloud, a second version for the voice) and its `actions`. An action starts `at` seconds from the start of a `line`; `zoom` and `then` are where the camera goes for it and after it, as a zoom or `[x, y, zoom]`.
+
+- After changing actions or the app: run it all. If something is not on the page, a picture of the page is kept.
+- After changing words: `--from voice`. Only timing or zoom: `--from compose`. The drawing in `film.html`: `--from render`.
+- `node scripts/film/render.mjs 12 30.5` draws single stills at those seconds.
 
 ## Tools
 

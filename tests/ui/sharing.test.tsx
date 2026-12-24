@@ -24,6 +24,7 @@ import { ReportView } from '../../src/ui/ReportView';
 import { OpenScreen } from '../../src/ui/OpenScreen';
 import { AccountButton } from '../../src/ui/account/AccountButton';
 import { HowToUse } from '../../src/ui/shell/HowToUse';
+import chapters from '../../src/ui/shell/demoChapters.json';
 import { AccountContext, type Account } from '../../src/ui/account/context';
 
 const engine: Engine = { exec: () => new Promise(() => {}), query: () => new Promise(() => {}), registerFile: async () => {}, close: async () => {} };
@@ -115,6 +116,30 @@ test('howToUsePlaysTheDemoWithCaptions', async () => {
   expect(video.hasAttribute('controls')).toBe(true);
   expect(video.muted).toBe(false); // the steps are spoken
   expect(video.querySelector('track')!.getAttribute('src')).toBe('./demo/demo.vtt');
+});
+
+test('aChapterOfTheDemoPlaysFromItsTime', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  render(<HowToUse />);
+  await click('How to use');
+  const video = document.querySelector('video')!;
+  const list = within(screen.getByRole('list', { name: 'In this video' })).getAllByRole('button');
+  const current = () => list.filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.textContent);
+  expect(list.length).toBe(chapters.length);
+  expect(chapters.map((c) => c.at)).toEqual([...chapters.map((c) => c.at)].sort((a, b) => a - b));
+  expect(chapters.some((c) => c.title === 'Ask AI')).toBe(true);
+  expect(current()).toEqual([]); // the opening is no chapter
+
+  const i = chapters.findIndex((c) => c.title === 'Ask AI');
+  await act(async () => { fireEvent.click(list[i]); });
+  expect(video.currentTime).toBe(chapters[i].at);
+  expect(play).toHaveBeenCalled();
+  expect(current()).toEqual([list[i].textContent]);
+  // The list follows the video as it plays on.
+  video.currentTime = chapters[i + 1].at + 1;
+  fireEvent.timeUpdate(video);
+  expect(current()).toEqual([list[i + 1].textContent]);
+  play.mockRestore();
 });
 
 test('aVideoThatCannotBeLoadedSaysSoAndCanBeTriedAgain', async () => {
