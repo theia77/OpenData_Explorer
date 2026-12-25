@@ -20,6 +20,8 @@ import { createDataset } from '../data/dataset';
 import { datasetProject } from '../data/workspace';
 import { openOdx } from '../data/odx';
 import { receiveFiles } from '../app/incoming';
+import { isInstalledApp } from '../app/install';
+import { Story, StoryCue } from './story/Story';
 import type { DirHandle } from '../app/pbipWrite';
 import { duplicateNames, snapshotPages } from '../project/pbipSave';
 
@@ -107,6 +109,8 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const dropZone = useRef<HTMLButtonElement>(null);
   const [refocus, setRefocus] = useState(false);
   const busy = status !== '' || imp.status !== '';
+  /** The tour is for visitors of the website, not for someone who has the app. */
+  const [tour] = useState(() => !isInstalledApp());
   // After an import that added nothing, the busy drop zone was disabled and focus fell to <body>: put it back once enabled.
   useEffect(() => {
     if (refocus && !busy) {
@@ -291,7 +295,10 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
         <div className="odx-landing__column">
           {section === 'home' ? (
             <>
-              <h1 className="odx-start__title">Select a data source or start with a blank report</h1>
+              <div className="odx-start__top">
+                <h1 className="odx-start__title">Select a data source or start with a blank report</h1>
+                {tour && <StoryCue />}
+              </div>
               <div className="odx-tiles">
                 <Tile icon={<FilePlus2 size={32} />} tone="report" title="Blank report" note="Start empty" disabled={busy} onClick={startBlank} />
                 <Tile icon={<FileSpreadsheet size={32} />} tone="data" title="Excel workbook" note=".xlsx" disabled={busy} onClick={() => excelPicker.current?.click()} />
@@ -310,6 +317,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
                 <span id="odx-drop-hint" className="odx-drop__hint">Or choose several at once. Each file or sheet becomes a table.</span>
               </button>
               <AccountReports busy={busy} onOpen={(row, role) => void openFromAccount(row, role)} />
+              {tour && <Story ask={account?.ask !== undefined} busy={busy} onOpen={() => picker.current?.click()} />}
             </>
           ) : (
             <>

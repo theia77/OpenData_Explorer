@@ -72,12 +72,12 @@ test('landingHasNoSampleReport', () => {
   expect(pkg.scripts.prebuild).toBeUndefined();
 });
 
-const names = () => within(screen.getByRole('main')).getAllByRole('button').map((b) => b.querySelector('.odx-tile__title, .odx-option__title, .odx-drop__title')?.textContent);
+const names = () => within(screen.getByRole('main')).getAllByRole('button').map((b) => b.querySelector('.odx-tile__title, .odx-option__title, .odx-drop__title')?.textContent ?? b.textContent);
 
 test('homeOffersABlankReportAndEveryWayIn', () => {
   render(<OpenScreen createEngine={vi.fn()} onLoaded={vi.fn()} />);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Select a data source or start with a blank report');
-  expect(names()).toEqual(['Blank report', 'Excel workbook', 'CSV file', 'Open a saved report', 'Open a .pbix file', 'Open a project folder', 'Drop a CSV or Excel file here']);
+  expect(names()).toEqual(['See how it works', 'Blank report', 'Excel workbook', 'CSV file', 'Open a saved report', 'Open a .pbix file', 'Open a project folder', 'Drop a CSV or Excel file here', 'Open your own file']);
   expect(screen.queryByText(/onelake|sample/i)).toBeNull();
   // The landing page has nowhere to go home to.
   expect(screen.queryByRole('button', { name: 'Back to the start page' })).toBeNull();
