@@ -53,7 +53,7 @@ try {
 const first = running();
 const press = (label) => page.run(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b?.click(); return !!b; })()`);
 try {
-  await until('the update to be offered', 40, () => press('Update'));
+  await until('the update to be offered', 60, () => press('Update'));
 } catch (e) {
   console.log(await page.run('document.body.innerText'));
   throw e;

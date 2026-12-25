@@ -5,7 +5,6 @@ import { isAndroidApp, isNative } from './native';
  * is downloaded before someone presses Update. The website, and the app installed from it, update themselves.
  */
 export const RELEASES = 'https://github.com/theia77/OpenData_Explorer/releases/latest';
-export const LATEST = 'https://api.github.com/repos/theia77/OpenData_Explorer/releases/latest';
 
 export type UpdateState = { version?: string } & (
   | { step: 'idle' | 'checking' | 'newest' | 'unknown' }
@@ -14,6 +13,9 @@ export type UpdateState = { version?: string } & (
 
 /** Put on the page by src-tauri/android/MainActivity.kt. */
 interface AndroidUpdate {
+  check(): void;
+  /** Empty while it is asking, then the newest version or 'failed'. */
+  newest(): string;
   download(version: string): void;
   /** How far the download is: a number up to 99, 'ready' or 'failed'. */
   state(): string;
@@ -37,6 +39,26 @@ export function isNewer(a: string, b: string): boolean {
   return i >= 0 && x[i] > y[i];
 }
 
+const pause = (ms: number) => new Promise((ok) => { setTimeout(ok, ms); });
+const phone = () => (window as unknown as { OdxUpdate?: AndroidUpdate }).OdxUpdate;
+
+/**
+ * The newest version, or `own` when there is none newer. The program asks, not the page: a page can only use GitHub's
+ * API, which answers 60 times an hour for everyone behind the same address, as phones on one mobile network often are.
+ */
+async function newestVersion(own: string): Promise<string> {
+  if (!isAndroidApp()) {
+    const { check } = await import('@tauri-apps/plugin-updater');
+    return (await check({ timeout: 15_000 }))?.version ?? own;
+  }
+  const p = phone();
+  if (!p) return own;
+  p.check();
+  while (p.newest() === '') await pause(200);
+  if (p.newest() === 'failed') throw new Error('GitHub did not answer');
+  return p.newest();
+}
+
 /** Asks GitHub for the newest version. At the start (`quiet`) a failure goes unmentioned: the app works offline. */
 export async function checkForUpdate(quiet = false): Promise<void> {
   if (!isNative() || state.step === 'checking' || state.step === 'downloading') return;
@@ -45,9 +67,7 @@ export async function checkForUpdate(quiet = false): Promise<void> {
     const { getVersion } = await import('@tauri-apps/api/app');
     const version = await getVersion();
     set({ step: 'checking', version });
-    const answer = await fetch(LATEST, { signal: AbortSignal.timeout(15_000), cache: 'no-store' });
-    if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
-    const next = String((await answer.json() as { tag_name?: unknown }).tag_name).replace(/^v/, '');
+    const next = await newestVersion(version);
     set(isNewer(next, version) ? { step: 'offered', next } : { step: quiet ? 'idle' : 'newest' });
   } catch {
     set({ step: quiet ? 'idle' : 'unknown' });
@@ -73,15 +93,15 @@ async function downloadWindows(percent: (n: number) => void): Promise<() => Prom
 
 /** Android: the phone itself refuses an app signed with another key than the one installed. */
 async function downloadAndroid(next: string, percent: (n: number) => void): Promise<() => Promise<void>> {
-  const phone = (window as unknown as { OdxUpdate?: AndroidUpdate }).OdxUpdate;
-  if (!phone) throw new Error('This version of the app cannot update itself');
-  phone.download(next);
+  const p = phone();
+  if (!p) throw new Error('This version of the app cannot update itself');
+  p.download(next);
   for (;;) {
-    const at = phone.state();
-    if (at === 'ready') return async () => phone.install(next);
+    const at = p.state();
+    if (at === 'ready') return async () => p.install(next);
     if (at === 'failed') throw new Error('The download failed');
     percent(Number(at));
-    await new Promise((ok) => { setTimeout(ok, 300); });
+    await pause(300);
   }
 }
 

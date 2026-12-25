@@ -64,6 +64,7 @@ class MainActivity : TauriActivity() {
 @Keep
 class Update(private val activity: MainActivity) {
   @Volatile private var state = "failed"
+  @Volatile private var newest = "failed"
 
   init {
     // The one this app was installed from is of no more use.
@@ -74,6 +75,31 @@ class Update(private val activity: MainActivity) {
   private fun file(version: String) = File(activity.cacheDir, "update-$version.apk")
 
   private fun valid(version: String) = Regex("""\d+\.\d+\.\d+""").matches(version)
+
+  @JavascriptInterface
+  fun newest(): String = newest
+
+  /** The page of the newest version is found by a redirect to it: .../releases/tag/v1.2.3 */
+  @JavascriptInterface
+  fun check() {
+    newest = ""
+    thread {
+      newest = try {
+        val connection = URL("https://github.com/theia77/OpenData_Explorer/releases/latest").openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 15_000
+        try {
+          val version = connection.getHeaderField("Location")?.substringAfterLast("/v", "") ?: ""
+          if (valid(version)) version else "failed"
+        } finally {
+          connection.disconnect()
+        }
+      } catch (e: IOException) {
+        "failed"
+      }
+    }
+  }
 
   @JavascriptInterface
   fun state(): String = state
