@@ -38,7 +38,8 @@ find() {
 press() {
   local at
   if at=$(find "$1"); then echo "press $1 at $at"; adb shell input tap $at; sleep 3; return 0; fi
-  echo "FAILED: not on the screen: $1"; failed=1; shot "missing"; cp smoke/ui.xml "smoke/$n-missing.xml"; return 1
+  echo "FAILED: not on the screen: $1"; failed=1; shot "missing"; cp smoke/ui.xml "smoke/$n-missing.xml"
+  echo "on the screen: $(grep -oE '(text|content-desc)="[^"]+"' smoke/ui.xml | cut -d'"' -f2 | head -40 | tr "\n" "|")"; return 1
 }
 # Picks a file in the phone's chooser: from what it shows first, or else from the Downloads folder.
 pick() {

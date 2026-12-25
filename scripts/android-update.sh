@@ -20,7 +20,11 @@ press "=Update"
 # Android's own screens from here on: first it wants to be told that this app may install apps.
 if find "=Settings" 20 > /dev/null; then
   shot not-allowed; press "=Settings"; press "Allow from this source"; shot allowed
-  adb shell input keyevent BACK; sleep 3
+  # Some versions of Android go back to the question by themselves; Back would then close it.
+  if ! find "=Update" 2 > /dev/null; then adb shell input keyevent BACK; sleep 3; fi
+  shot back
+  # The question is gone: the app still has the download, and asks again.
+  if ! find "=Update" 3 > /dev/null; then press "=Install"; fi
 fi
 shot asks
 press "=Update"
