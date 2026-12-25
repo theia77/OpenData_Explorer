@@ -81,6 +81,7 @@ try {
   }
   await tab.send('Page.enable');
   await tab.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false });
+  await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `${find}; ${put};
     localStorage.setItem('odx-theme', 'light'); localStorage.setItem('odx-account', 'film');
     for (const s of ['start', 'build', 'layout']) localStorage.setItem('odx-guide:' + s, '1');` });
@@ -117,7 +118,8 @@ try {
   const files = makeFiles();
 
   /** Changes that are not shown as a click of their own. */
-  async function prepare({ click = [], fill, text, key, relate, arrive }) {
+  async function prepare({ click = [], fill, text, key, relate, arrive, top }) {
+    if (top) await tab.run('scrollTo(0, 0)');
     for (const target of click) { await press(await until(target)); await wait(1200); }
     if (fill) await run('put', fill, text);
     if (key) for (const type of ['keyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: 27 });
@@ -149,6 +151,20 @@ try {
       const { nodeIds } = await tab.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'input[type=file][accept*=csv]' });
       await tab.send('DOM.setFileInputFiles', { nodeId: nodeIds[0], files: [files[action.file]] });
       await until(action.settle);
+    }
+    if (how === 'scroll') {
+      // Filmed slower than it plays, so that there are enough frames for a smooth picture.
+      event.speed = 3;
+      await tab.run(`new Promise((done) => {
+        const length = ${action.seconds * 3000}, begin = performance.now(), end = document.documentElement.scrollHeight - innerHeight;
+        const step = () => {
+          const p = Math.min(1, (performance.now() - begin) / length);
+          scrollTo(0, end * p * p * (3 - 2 * p));
+          if (p < 1) requestAnimationFrame(step); else done(true);
+        };
+        step();
+      })`);
+      event.end = now();
     }
     if (how === 'fill') await run('put', target, text);
     if (how === 'type') {

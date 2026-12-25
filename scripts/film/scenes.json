@@ -2,10 +2,14 @@
   { "id": "intro", "title": "",
     "lines": [["This is OpenData Explorer.","This is Open Data Explorer."],["It turns a spreadsheet into a report you can click, filter and share."],["Here is what it can do, in under three minutes."]],
     "actions": [] },
+  { "id": "start", "title": "The start page",
+    "lines": [["New here? Scroll down the start page, and it shows you how it works."],["A spreadsheet turns into charts, right in front of you."]],
+    "actions": [
+      {"id":"tour","do":"scroll","target":"css:.odx-tile","line":0,"at":0.8,"seconds":7,"zoom":1,"wait":1200}] },
   { "id": "open", "title": "Open your data",
     "lines": [["Start with a CSV or Excel file.","Start with a C S V, or Excel file."],["It is read right here, on your own device.","It's read right here, on your own device."]],
     "actions": [
-      {"id":"open","do":"import","file":"sales","target":"css:.odx-drop","line":0,"at":1,"zoom":1,"settle":"button:Suggest charts from my data"}] },
+      {"id":"open","do":"import","file":"sales","target":"css:.odx-drop","line":0,"at":1,"zoom":1,"settle":"button:Suggest charts from my data","before":{"top":true}}] },
   { "id": "suggest", "title": "A dashboard in one click",
     "lines": [["Press Suggest charts, and you have a whole page to start from."]],
     "actions": [

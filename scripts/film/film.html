@@ -48,7 +48,7 @@ function captured(t) {
   }
   if (i < 0) return { from: settled, to: null, mix: 0 };
   const e = events[i], shot = cap.events[e.id], since = t - e.t;
-  if (since < e.length) return { from: shotAt(shot.at + since), to: null, mix: 0 };
+  if (since < e.length) return { from: shotAt(shot.at + since * (shot.speed ?? 1)), to: null, mix: 0 };
   if (e.length) return { from: shotAt(shot.end), to: settled, mix: clamp((since - e.length) / 0.3) };
   if (e.do === 'import' && since < 0.7) return { from: shotAt(shot.at + Math.min(since, 0.25)), to: null, mix: 0 };
   return { from: shotAt(shot.at - 0.02), to: settled, mix: clamp((since - 0.14) / 0.3) };
@@ -115,7 +115,9 @@ function background() {
   for (let x = 24; x < 1920; x += 48) for (let y = 24; y < 1080; y += 48) pen.fillRect(x, y, 3, 3);
 }
 
-const pressed = (e) => !e.quiet && e.do !== 'hover' && e.do !== 'fill';
+const pressed = (e) => !e.quiet && e.do !== 'hover' && e.do !== 'fill' && e.do !== 'scroll';
+/** The pointer is away while the page scrolls, until it is needed again. */
+const away = (t) => line.events.some((e, i) => e.do === 'scroll' && t > e.t && t < line.events[i + 1].t - 0.9);
 
 async function appWindow(t, lift, alpha) {
   const shown = captured(t);
@@ -156,6 +158,7 @@ async function appWindow(t, lift, alpha) {
     pen.beginPath(); pen.arc(left + at.x * k, top + at.y * k, 12 + out(since / 0.5) * 42, 0, 7); pen.stroke();
   }
 
+  if (away(t)) { pen.restore(); return; }
   const p = pointer(t);
   const press = line.events.some((e) => pressed(e) && Math.abs(t - e.t) < 0.09) ? 0.86 : 1;
   pen.translate(left + p.x * k, top + p.y * k);

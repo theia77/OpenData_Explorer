@@ -25,7 +25,7 @@ for scene in scenes:
         # `at` counts from the start of a spoken line; an action never starts before the one ahead of it is over.
         at = max(t + LEAD + spoken['lines'][action['line']][0] + action['at'], free)
         shot = recorded[action['id']]
-        length = shot['end'] - shot['at'] if 'end' in shot else 0
+        length = (shot['end'] - shot['at']) / shot.get('speed', 1) if 'end' in shot else 0
         events.append({**{k: action[k] for k in ('id', 'do', 'zoom', 'then', 'quiet') if k in action}, 't': round(at, 3), 'length': round(length, 3)})
         free = at + length + GAP
     end = t + LEAD + spoken['length'] + (2.2 if scene['id'] == 'outro' else 0.55)

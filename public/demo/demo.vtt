@@ -9,107 +9,113 @@ It turns a spreadsheet into a report you can click, filter and share.
 00:07.201 --> 00:10.520
 Here is what it can do, in under three minutes.
 
-00:10.870 --> 00:13.968
+00:10.870 --> 00:15.553
+New here? Scroll down the start page, and it shows you how it works.
+
+00:15.573 --> 00:19.737
+A spreadsheet turns into charts, right in front of you.
+
+00:20.525 --> 00:23.623
 Start with a CSV or Excel file.
 
-00:13.988 --> 00:17.100
+00:23.643 --> 00:26.755
 It is read right here, on your own device.
 
-00:17.450 --> 00:21.639
+00:27.105 --> 00:31.294
 Press Suggest charts, and you have a whole page to start from.
 
-00:21.989 --> 00:24.373
+00:31.644 --> 00:34.028
 Everything on the page is connected.
 
-00:24.393 --> 00:27.092
+00:34.048 --> 00:36.747
 Click a bar, and the other charts follow.
 
-00:27.112 --> 00:28.853
+00:36.767 --> 00:38.508
 Click it again to clear.
 
-00:28.873 --> 00:33.239
+00:38.528 --> 00:42.894
 For finer control, open the Filters pane, or add a slicer.
 
-00:33.589 --> 00:35.497
+00:43.244 --> 00:45.152
 Want something of your own?
 
-00:35.517 --> 00:39.264
+00:45.172 --> 00:48.919
 Add a page, tick the fields you need, then pick a chart.
 
-00:39.284 --> 00:42.940
+00:48.939 --> 00:52.595
 Move it, resize it, and undo anything you like.
 
-00:43.290 --> 00:45.364
+00:52.945 --> 00:55.019
 Or sign in, and just ask.
 
-00:45.384 --> 00:48.708
+00:55.039 --> 00:58.363
 Press Ask AI, and type what you want to see.
 
-00:48.728 --> 00:53.126
+00:58.383 --> 01:02.781
 The AI gets your question and your column names, never your rows.
 
-00:53.146 --> 00:57.509
+01:02.801 --> 01:07.164
 Then the app draws the charts, and works out every number itself.
 
-00:57.529 --> 01:01.068
+01:07.184 --> 01:10.723
 This small icon shows what a chart is filtered to.
 
-01:01.418 --> 01:03.401
+01:11.073 --> 01:13.056
 Does your data need tidying?
 
-01:03.421 --> 01:07.072
+01:13.076 --> 01:16.727
 In the Data view, rename a column, or change its type.
 
-01:07.092 --> 01:10.403
+01:16.747 --> 01:20.058
 Every step is listed, so you can take it back.
 
-01:10.753 --> 01:13.212
+01:20.408 --> 01:22.867
 Add more files whenever you like.
 
-01:13.232 --> 01:18.797
+01:22.887 --> 01:28.452
 Merge joins two tables on a matching column, and Append stacks one under another.
 
-01:18.817 --> 01:22.815
+01:28.472 --> 01:32.470
 And if you know SQL, you can query them directly.
 
-01:23.165 --> 01:25.441
+01:32.820 --> 01:35.096
 The Model view links your tables,
 
-01:25.461 --> 01:28.560
+01:35.116 --> 01:38.215
 so one chart can use columns from both.
 
-01:28.910 --> 01:31.868
+01:38.565 --> 01:41.523
 For your own calculations, write a measure.
 
-01:31.888 --> 01:36.325
+01:41.543 --> 01:45.980
 It uses the same formula language as Power BI.
 
-01:38.011 --> 01:41.474
+01:47.095 --> 01:50.558
 Give the whole report a new look with a theme.
 
-01:42.261 --> 01:46.998
+01:51.345 --> 01:56.082
 Export a page as a picture, or the whole report as a PDF.
 
-01:47.018 --> 01:50.863
+01:56.102 --> 01:59.947
 Or save everything in one file, and carry on later.
 
-01:51.213 --> 01:55.386
+02:00.297 --> 02:04.470
 Sign in, and your reports can follow you to other devices.
 
-01:55.406 --> 01:58.433
+02:04.490 --> 02:07.517
 Share one with a teammate, to view or to edit.
 
-01:58.453 --> 02:01.281
+02:07.537 --> 02:10.365
 You can even see who else has it open.
 
-02:01.631 --> 02:07.788
+02:10.715 --> 02:16.872
 You can also open Power BI projects, and see the layout of a PBIX file.
 
-02:07.808 --> 02:10.826
+02:16.892 --> 02:19.910
 And there are free apps for Windows and Android.
 
-02:11.176 --> 02:13.396
+02:20.260 --> 02:22.480
 That is OpenData Explorer.
 
-02:13.416 --> 02:17.050
+02:22.500 --> 02:26.134
 Open a file, and try it with your own data.
