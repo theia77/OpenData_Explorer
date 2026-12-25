@@ -32,7 +32,7 @@
         "img-src": "'self' data: blob: https://*.googleusercontent.com",
         "font-src": "'self' data:",
         "media-src": "'self' blob:",
-        "connect-src": "'self' data: blob: ipc: http://ipc.localhost https://ipc.localhost https://eagoqrbsfvjxxgkmiflj.supabase.co wss://eagoqrbsfvjxxgkmiflj.supabase.co",
+        "connect-src": "'self' data: blob: ipc: http://ipc.localhost https://ipc.localhost https://eagoqrbsfvjxxgkmiflj.supabase.co wss://eagoqrbsfvjxxgkmiflj.supabase.co https://api.github.com",
         "object-src": "'none'",
         "base-uri": "'none'"
       },

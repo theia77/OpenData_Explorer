@@ -29,7 +29,7 @@ The installed app has its own icon and window and updates itself from the site. 
 
 ### Windows and Android programs
 
-The folder `src-tauri` wraps the same app in a small Rust program ([Tauri](https://tauri.app)): an installer for Windows and an APK for Android. Everything is inside, so they work without a connection from the first start. Unlike the app installed from the site, they do not update themselves: install the newer version over the old one.
+The folder `src-tauri` wraps the same app in a small Rust program ([Tauri](https://tauri.app)): an installer for Windows and an APK for Android. Everything is inside, so they work without a connection from the first start. When they start with a connection they ask GitHub which version is the newest, and offer it on the start page. **Update** downloads and installs it; nothing is downloaded before you press it. On Android the phone asks you to confirm. Versions before 0.3.0 can't do this: install the newer version over them once.
 
 Press **Download the apps** at the top of the website's start page, or go to the [releases page](https://github.com/theia77/OpenData_Explorer/releases).
 
@@ -38,7 +38,8 @@ Press **Download the apps** at the top of the website's start page, or go to the
 - Signing in opens your browser and returns to the app. In your own Supabase project, add `opendata-explorer://signin` under Authentication > URL Configuration > Redirect URLs, and replace the project address in `src-tauri/tauri.conf.json` and `src-tauri/capabilities/default.json`.
 - An APK is signed with your key when the repository has the secrets `ANDROID_KEY_BASE64` (the keystore file) and `ANDROID_KEY_PASSWORD`. Without them each build gets a throwaway key, and Android then refuses to install a newer build over an older one.
 - On Windows it is called OpenData Explorer Desktop, so that it doesn’t take over the shortcut of the app installed from the site.
-- The Windows installer is not signed, so Windows warns about an unknown publisher.
+- The Windows app only accepts an update signed with your update key. Make one with `npx tauri signer generate`, put the public part in `pubkey` in `src-tauri/tauri.windows.conf.json`, and add the private part and its password as the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Without them no release is prepared. If the key is lost, installed Windows apps can't update themselves any more. In your own copy, change the addresses in `src/app/update.ts`, `src-tauri/android/MainActivity.kt` and `src-tauri/` too.
+- The Windows installer is not signed by a registered publisher, so Windows warns about an unknown publisher.
 
 ## Your own data
 

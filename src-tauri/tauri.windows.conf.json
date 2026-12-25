@@ -1,3 +1,11 @@
 {
-  "productName": "OpenData Explorer Desktop"
+  "productName": "OpenData Explorer Desktop",
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/theia77/OpenData_Explorer/releases/latest/download/latest.json"],
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  }
 }

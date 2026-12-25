@@ -1,15 +1,16 @@
 {
   "identifier": "default",
-  "description": "Save a file where the person chooses, open the sign-in page in the browser, and hear back from it, and close the window or go Back once unsaved work is dealt with. Nothing else.",
+  "description": "Save a file where the person chooses, open the sign-in page in the browser, and hear back from it, and close the window or go Back once unsaved work is dealt with, and tell its version and open the page with the newest one. Nothing else.",
   "windows": ["main"],
   "permissions": [
     "core:event:default",
     "core:window:allow-destroy",
+    "core:app:allow-version",
     "core:app:allow-register-listener",
     "core:app:allow-remove-listener",
     "deep-link:default",
     "dialog:allow-save",
     "fs:allow-write-file",
-    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://eagoqrbsfvjxxgkmiflj.supabase.co/auth/v1/authorize*" }] }
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://eagoqrbsfvjxxgkmiflj.supabase.co/auth/v1/authorize*" }, { "url": "https://github.com/theia77/OpenData_Explorer/releases/latest" }] }
   ]
 }

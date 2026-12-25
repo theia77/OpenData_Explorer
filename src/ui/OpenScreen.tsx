@@ -22,6 +22,7 @@ import { openOdx } from '../data/odx';
 import { receiveFiles } from '../app/incoming';
 import { isInstalledApp } from '../app/install';
 import { Story, StoryCue } from './story/Story';
+import { AppVersion, UpdateBanner } from './shell/AppUpdate';
 import type { DirHandle } from '../app/pbipWrite';
 import { duplicateNames, snapshotPages } from '../project/pbipSave';
 
@@ -293,6 +294,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
         </nav>
       <main className="odx-landing__main">
         <div className="odx-landing__column">
+          <UpdateBanner />
           {section === 'home' ? (
             <>
               <div className="odx-start__top">
@@ -444,6 +446,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             : 'Runs entirely on your device. Your files are never uploaded.'}
         </span>
         <a href="./welcome.html">What this app does</a>
+        <AppVersion />
       </footer>
       <LocateFileDialog />
       {imp.dialog}
