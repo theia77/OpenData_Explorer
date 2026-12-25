@@ -11,12 +11,12 @@ OpenData Explorer turns CSV and Excel files into interactive reports, on your ow
 
 The apps don't update themselves. Install a newer version over the old one.
 
-## What's new
+## What's new in 0.2.1
 
-- Ask AI can keep only some rows ("sales in the North region"), show the highest or lowest ("top 5 products by sales") and group dates by month or year. It needs a Google sign-in and has a daily limit shared by everyone.
-- A visual with filters shows a small filter icon that lists them.
-- Ask AI says when the shared daily limit is used up and roughly when to try again.
-- First version of the Android app signed with a permanent key, so later versions can be installed over it.
+- A new **How to use** video: two and a half minutes, with a clearer voice, that goes through all the main features, including Ask AI and sharing.
+- A list of chapters beside the video. Press one to go straight to that part.
+
+The video is part of the app, so it also plays without a connection. It was filmed on the website, whose start page has a short tour that the apps don't show.
 
 ## Good to know
 
