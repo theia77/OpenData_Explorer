@@ -37,7 +37,10 @@ jobs:
           npx tauri signer sign -f "$RUNNER_TEMP/test.key" --app-version "$version" new/new.exe > /dev/null
           PUBLIC="$(cat "$RUNNER_TEMP/test.key.pub")" node -e '
             const updater = { endpoints: ["http://localhost:8765/latest.json"], pubkey: process.env.PUBLIC.trim(), dangerousInsecureTransportProtocol: true };
-            require("fs").writeFileSync("old.json", JSON.stringify({ version: "0.1.9", build: { beforeBuildCommand: null }, plugins: { updater } }));'
+            // The port lets the test press buttons in it. The first part is what Tauri gives by itself.
+            const args = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222";
+            const windows = require("./src-tauri/tauri.conf.json").app.windows.map((w) => ({ ...w, additionalBrowserArgs: args }));
+            require("fs").writeFileSync("old.json", JSON.stringify({ version: "0.1.9", build: { beforeBuildCommand: null }, app: { windows }, plugins: { updater } }));'
           npx tauri build --config old.json
           node scripts/windows-update.mjs src-tauri/target/release/bundle/nsis/*_0.1.9_*.exe new/new.exe new/new.exe.sig "$version"
       # The apps already installed accept an update only with the owner's signature.

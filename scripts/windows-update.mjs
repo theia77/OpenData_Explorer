@@ -1,5 +1,6 @@
 // Tries an update as a person would: installs an old build of the Windows app, presses Update in it, and checks that the
-// newer version is installed and running. The old build gets its updates from this script, not from GitHub.
+// newer version is installed and running. The old build gets its updates from this script, not from GitHub, and listens
+// on port 9222 (see apps.yml).
 // Usage: node scripts/windows-update.mjs <old installer> <new installer> <its .sig> <new version>. Run by .github/workflows/apps.yml.
 import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
@@ -37,10 +38,18 @@ execFileSync(old, ['/S']);
 const before = await until('the old version to be installed', 60, installed);
 console.log('installed', before);
 const folder = shell(`(${entry}).InstallLocation`).replaceAll('"', '');
-spawn(join(folder, 'opendata-explorer.exe'), {
-  detached: true, stdio: 'ignore', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' },
-}).unref();
-const page = await until('the app to start', 60, () => connect(9222));
+const app = spawn(join(folder, 'opendata-explorer.exe'), { detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
+app.on('error', (e) => console.log('could not start', e.message));
+app.on('exit', (code) => console.log('the old version closed with', code));
+app.unref();
+let page;
+try {
+  page = await until('the app to start', 60, () => connect(9222));
+} catch (e) {
+  console.log(shell("Get-CimInstance Win32_Process | Where-Object Name -in 'opendata-explorer.exe','msedgewebview2.exe','WerFault.exe' | ForEach-Object { $_.Name + ' ' + $_.CommandLine }"));
+  console.log(shell("Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2} -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object Message"));
+  throw e;
+}
 const first = running();
 const press = (label) => page.run(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b?.click(); return !!b; })()`);
 try {
