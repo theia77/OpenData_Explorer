@@ -31,7 +31,7 @@ function finish() {
   // The poster is the finished dashboard, just before the second feature is left.
   const { scenes } = JSON.parse(readFileSync(out('timeline.json'), 'utf8'));
   const poster = scenes.find((s) => s.id === 'suggest').end - 0.4;
-  run(ffmpeg, ['-y', '-loglevel', 'error', '-ss', String(poster), '-i', out('demo.mp4'), '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '3', out('poster.jpg')]);
+  run(ffmpeg, ['-y', '-loglevel', 'error', '-ss', String(poster), '-i', out('demo.mp4'), '-frames:v', '1', '-q:v', '3', out('poster.jpg')]);
   run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height', '-of', 'default=noprint_wrappers=1', out('demo.mp4')]);
 }
 

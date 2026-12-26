@@ -49,12 +49,22 @@ export function Guide({ stage }: { stage: Stage }) {
     return () => window.removeEventListener('resize', measure);
   }, [step]);
 
-  if (!step) return null;
-  const close = () => {
+  const close = useCallback(() => {
     try { localStorage.setItem(key(stage), '1'); } catch { /* shown again next time */ }
     setSteps([]);
-    if (before.current instanceof HTMLElement) before.current.focus();
-  };
+    if (before.current instanceof HTMLElement) before.current.focus({ preventScroll: true });
+  }, [stage]);
+
+  // Scrolling the page away from what is pointed at says "not now": the guide must not dim what is being looked at.
+  useEffect(() => {
+    if (steps.length === 0) return undefined;
+    const from = window.scrollY;
+    const onScroll = () => { if (Math.abs(window.scrollY - from) > 60) close(); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [steps, close]);
+
+  if (!step) return null;
   const onKeyDown = (e: KeyboardEvent) => {
     e.stopPropagation(); // the report's own shortcuts (Delete, arrows) must not act behind the guide
     if (e.key === 'Escape') close();

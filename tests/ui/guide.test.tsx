@@ -70,3 +70,14 @@ test('theCardStaysOnScreenBesideWhatItPointsAt', () => {
   // a narrow screen never pushes it off the edge
   expect(placeCard({ left: 0, top: 0, width: 360, height: 640 }, card, { width: 360, height: 640 })).toEqual({ left: 20, top: 448 });
 });
+
+test('scrollingAwayEndsIt', () => {
+  page();
+  render(<Guide stage="build" />);
+  vi.stubGlobal('scrollY', 30);
+  fireEvent.scroll(window);
+  expect(screen.queryByRole('dialog')).not.toBeNull(); // a nudge is not leaving
+  vi.stubGlobal('scrollY', 200);
+  fireEvent.scroll(window);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

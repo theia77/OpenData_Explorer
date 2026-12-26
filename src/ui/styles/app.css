@@ -490,10 +490,10 @@ a.odx-btn { text-decoration: none; }
 }
 .odx-start__navitem:hover { background: var(--odx-surface-2); }
 .odx-start__navitem[aria-current="page"] { border-left-color: var(--odx-accent); background: var(--odx-surface-3); color: var(--odx-accent); font-weight: 600; }
-.odx-landing__main { flex: 1; min-width: 0; padding: var(--odx-s-8) var(--odx-s-8) var(--odx-s-9); }
-.odx-landing__column { display: flex; flex-direction: column; gap: var(--odx-s-7); width: 100%; max-width: 1160px; }
+.odx-landing__main { --odx-land-x: var(--odx-s-8); --odx-land-b: var(--odx-s-9); flex: 1; min-width: 0; padding: var(--odx-s-8) var(--odx-land-x) var(--odx-land-b); }
+.odx-landing__column { display: flex; flex-direction: column; gap: var(--odx-s-7); width: 100%; max-width: 1720px; }
 .odx-start__title { margin: 0; font-family: var(--odx-font-display); font-size: var(--odx-fs-2xl); font-weight: 600; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
-.odx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--odx-s-4); }
+.odx-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: var(--odx-s-4); }
 .odx-tile {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--odx-s-2); min-height: 180px;
   padding: var(--odx-s-4); border: 1px solid var(--odx-border); border-radius: var(--odx-r-md); background: var(--odx-surface);
@@ -508,6 +508,21 @@ a.odx-btn { text-decoration: none; }
 .odx-tile__icon--file { color: var(--odx-accent); }
 .odx-tile__title { font-size: var(--odx-fs-md); line-height: 1.35; font-weight: 600; }
 .odx-tile__note { color: var(--odx-text-2); font-size: var(--odx-fs-xs); }
+/* Beside the tour the buttons stay in reach. */
+@media (min-width: 600px) { .odx-start__rail { position: sticky; top: 0; max-height: 100vh; } }
+/* A full HD screen: everything a step larger, instead of a small page in a corner. */
+@media (min-width: 1500px) and (min-height: 800px) {
+  .odx-start__title { font-size: 42px; }
+  .odx-tiles { gap: var(--odx-s-5); }
+  .odx-tile { min-height: 232px; gap: var(--odx-s-3); }
+  .odx-tile__icon svg { width: 48px; height: 48px; }
+  .odx-tile__title { font-size: var(--odx-fs-lg); }
+  .odx-tile__note { font-size: var(--odx-fs-md); }
+  .odx-drop { min-height: 128px; }
+  .odx-drop__title { font-size: var(--odx-fs-xl); }
+  .odx-drop__hint { font-size: var(--odx-fs-md); }
+  .odx-story .odx-btn { min-height: 48px; padding-inline: var(--odx-s-6); font-size: var(--odx-fs-lg); }
+}
 @media (max-width: 599px) {
   .odx-start { flex-direction: column; }
   .odx-start__rail { flex-direction: row; width: auto; border-right: 0; border-bottom: 1px solid var(--odx-border); }
@@ -616,7 +631,7 @@ a.odx-btn { text-decoration: none; }
 }
 
 @media (max-width: 899px) {
-  .odx-landing__main { padding: var(--odx-s-7) var(--odx-s-4) var(--odx-s-6); }
+  .odx-landing__main { --odx-land-x: var(--odx-s-4); --odx-land-b: var(--odx-s-6); padding-top: var(--odx-s-7); }
   .odx-landing__top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hero" "drop" "open"; row-gap: var(--odx-s-6); }
   .odx-landing__hero { align-self: start; }
   .odx-landing__options { max-width: none; }
@@ -624,7 +639,7 @@ a.odx-btn { text-decoration: none; }
   .odx-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 599px) {
-  .odx-landing__main { padding: var(--odx-s-5) var(--odx-s-4); }
+  .odx-landing__main { --odx-land-b: var(--odx-s-5); padding-top: var(--odx-s-5); }
   .odx-features { grid-template-columns: minmax(0, 1fr); }
   .odx-drop { min-height: 0; padding: var(--odx-s-5); }
 }
@@ -1405,8 +1420,8 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 }
 
 /*
- * The start page's tour (src/ui/story): the picture stays in view beside the text, which scrolls past it. On a narrow
- * screen it stays at the top and the text passes under it.
+ * The start page's tour (src/ui/story): a scene the size of the window that stays while the page scrolls past it. Its
+ * words change in place; on a narrow screen they stand above the picture.
  */
 .odx-start__top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--odx-s-3) var(--odx-s-5); }
 .odx-cue {
@@ -1419,14 +1434,33 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-cue__bars i { width: 4px; height: 100%; border-radius: 1px; background: currentColor; transform: scaleY(.45); transform-origin: bottom; }
 .odx-cue__bars i:nth-child(2) { transform: scaleY(1); }
 .odx-cue__bars i:nth-child(3) { transform: scaleY(.7); }
-.odx-story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--odx-s-9); margin-top: var(--odx-s-7); }
-.odx-story__stage { position: sticky; top: 0; grid-column: 2; grid-row: 1; display: flex; align-items: center; align-self: start; height: 100vh; height: 100dvh; }
-.odx-story__steps { grid-column: 1; grid-row: 1; margin: 0; padding: 0; list-style: none; }
-.odx-story__step { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--odx-s-3); min-height: 85vh; }
-.odx-story__title { margin: 0; font-family: var(--odx-font-display); font-size: var(--odx-fs-3xl); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; color: var(--odx-text-3); }
-.odx-story__text { margin: 0; max-width: 40ch; color: var(--odx-text-2); font-size: var(--odx-fs-lg); line-height: 1.5; text-wrap: pretty; }
-.odx-story__step--on .odx-story__title { color: var(--odx-text); }
-.odx-pic { display: block; width: 100%; max-height: 82vh; overflow: visible; font-family: var(--odx-font); font-variant-numeric: tabular-nums; }
+.odx-story { margin: var(--odx-s-9) calc(-1 * var(--odx-land-x)) calc(-1 * var(--odx-land-b)); border-top: 1px solid var(--odx-border); background: var(--odx-surface-2); }
+.odx-story__view {
+  position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.4fr); align-items: center; gap: clamp(32px, 4.5vw, 96px);
+  height: 100vh; height: 100svh; padding: 0 clamp(32px, 4.5vw, 104px); overflow: clip;
+}
+/* The report canvas's own grid, fading out towards the edges. */
+.odx-story__view::before {
+  content: ""; position: absolute; inset: 0; will-change: transform; /* its own layer: drawn once, not with every frame of the picture */
+  background: radial-gradient(ellipse at 66% 50%, transparent 10%, var(--odx-surface-2) 68%), linear-gradient(var(--odx-border) 1px, transparent 1px) 0 0 / 48px 48px, linear-gradient(90deg, var(--odx-border) 1px, transparent 1px) 0 0 / 48px 48px;
+}
+.odx-story__words, .odx-story__stage { position: relative; }
+.odx-story__stage { transform-origin: 50% 100%; will-change: transform; }
+.odx-story__steps { display: grid; margin: 0 0 var(--odx-s-6); padding: 0; list-style: none; }
+.odx-story__step { grid-area: 1 / 1; opacity: 0; transform: translateY(28px); }
+.odx-story__step--past { transform: translateY(-28px); }
+.odx-story__step--on { opacity: 1; transform: none; }
+.odx-story__title { margin: 0 0 var(--odx-s-4); font-family: var(--odx-font-display); font-size: clamp(30px, 3.2vw, 64px); font-weight: 600; line-height: 1.08; letter-spacing: -.025em; text-wrap: balance; color: var(--odx-text); }
+.odx-story__text { margin: 0; max-width: 36ch; color: var(--odx-text-2); font-size: clamp(16px, 1.15vw, 22px); line-height: 1.5; text-wrap: pretty; }
+/* Where the tour has got to, as a small column chart that fills up. */
+.odx-story__progress { display: flex; align-items: flex-end; gap: 6px; height: 40px; margin-bottom: var(--odx-s-6); }
+.odx-story__progress i { position: relative; width: 12px; height: 40%; overflow: hidden; border-radius: 2px; background: var(--odx-border-strong); }
+.odx-story__progress i:nth-child(2) { height: 58%; }
+.odx-story__progress i:nth-child(3) { height: 50%; }
+.odx-story__progress i:nth-child(4) { height: 78%; }
+.odx-story__progress i:nth-child(5) { height: 100%; }
+.odx-story__progress b { position: absolute; inset: 0; background: var(--odx-accent); transform-origin: bottom; }
+.odx-pic { display: block; width: 100%; max-height: 86vh; max-height: 86svh; overflow: visible; font-family: var(--odx-font); font-variant-numeric: tabular-nums; }
 .odx-pic__card { fill: var(--odx-surface); stroke: var(--odx-border); }
 .odx-pic__rule { stroke: var(--odx-border); }
 .odx-pic__text { fill: var(--odx-text); font-size: 14px; }
@@ -1442,19 +1476,27 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-pic__hand { fill: var(--odx-text); stroke: var(--odx-surface); stroke-width: 1.4; }
 .odx-pic__ask { fill: var(--odx-surface); stroke: var(--odx-accent); stroke-width: 2; }
 .odx-pic__caret { fill: var(--odx-accent); }
+.odx-pic__ribbon { fill: none; stroke: var(--odx-accent); }
+.odx-pic__track { fill: none; stroke: var(--odx-border-strong); }
+.odx-pic__track-fill { fill: var(--odx-surface-3); }
 @media (max-width: 899px) {
-  .odx-story { display: block; }
-  .odx-story__stage { z-index: 1; height: auto; padding: var(--odx-s-4) 0; background: var(--odx-bg); }
-  .odx-pic { max-height: 46vh; }
-  .odx-story__step { min-height: 62vh; justify-content: flex-start; padding-top: var(--odx-s-7); }
-  /* The last text ends with the picture, or the picture would come down over it. */
-  .odx-story__step:last-child { min-height: 0; padding-bottom: var(--odx-s-6); }
-  .odx-story__title { font-size: var(--odx-fs-2xl); }
+  .odx-story__view { grid-template-columns: minmax(0, 1fr); align-content: center; gap: var(--odx-s-6); padding: 0 var(--odx-land-x); }
+  .odx-story__progress { height: 28px; margin-bottom: var(--odx-s-4); }
+  .odx-story__steps { margin-bottom: var(--odx-s-4); }
+  .odx-story__title { margin-bottom: var(--odx-s-2); }
+  .odx-pic { max-height: 48vh; max-height: 48svh; }
   .odx-cue { margin-left: calc(-1 * var(--odx-s-3)); }
 }
-/* Reduced motion: the finished report beside all four texts. */
-.odx-story--still .odx-story__stage { position: static; height: auto; }
-.odx-story--still .odx-story__step { min-height: 0; padding: var(--odx-s-4) 0; }
+/* The picture is drawn smaller on a phone: its small print larger. */
+@media (max-width: 599px) {
+  .odx-pic__label { font-size: 15px; }
+  .odx-pic__axis { font-size: 15px; }
+}
+/* Reduced motion: the finished report beside all the texts. */
+.odx-story--still .odx-story__view { position: relative; height: auto; padding-block: var(--odx-s-9); }
+.odx-story--still .odx-story__steps { display: block; }
+.odx-story--still .odx-story__step { padding: var(--odx-s-3) 0; }
+.odx-story--still .odx-story__title { font-size: var(--odx-fs-2xl); }
 @keyframes odx-arrive { from { opacity: 0; transform: translateY(14px); } }
 @keyframes odx-beat { 50% { transform: scaleY(.25); } }
 @media (prefers-reduced-motion: no-preference) {
@@ -1474,7 +1516,8 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
   .odx-cue__bars i { animation: odx-beat .8s ease-in-out .8s 3; }
   .odx-cue__bars i:nth-child(2) { animation-delay: .95s; }
   .odx-cue__bars i:nth-child(3) { animation-delay: 1.1s; }
-  .odx-story__title { transition: color .3s var(--odx-ease); }
+  .odx-story__step { transition: opacity .28s var(--odx-ease), transform .5s var(--odx-ease); }
+  .odx-story__step--on { transition-delay: .1s; }
 }
 
 /* The Windows and Android apps: a newer version, at the top of the start page and in its footer (AppUpdate.tsx) */

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { VISUAL_TYPES } from '../../src/builder/roles';
 import { OpenScreen } from '../../src/ui/OpenScreen';
 import { byRegion, totals } from '../../src/ui/story/data';
 import { Picture, QUESTION } from '../../src/ui/story/Picture';
@@ -32,7 +33,7 @@ test('withReducedMotionTheFinishedReportIsShownAndNothingFollowsTheScroll', () =
   render(<Story ask busy={false} onOpen={() => {}} />);
   expect(listen.mock.calls.some(([type]) => type === 'scroll')).toBe(false);
   expect(values()[0]).toBe(number(totals().sales));
-  expect(document.querySelectorAll('.odx-story__step--on').length).toBe(4);
+  expect(document.querySelectorAll('.odx-story__step--on').length).toBe(5);
   listen.mockRestore();
 });
 
@@ -43,10 +44,9 @@ test('scrollingMovesThePictureAndLeavingStopsListening', () => {
   vi.stubGlobal('cancelAnimationFrame', () => { next = undefined; });
   let top = 5000;
   const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
-    const i = [...(this.parentElement?.children ?? [])].indexOf(this);
-    return { top: top + i * 600, height: 600 } as DOMRect;
+    return { top, height: 4000 } as DOMRect;
   });
-  const settle = () => act(() => { for (let i = 0; next && i < 400; i += 1) { const f = next; next = undefined; f(0); } });
+  const settle = () => act(() => { for (let i = 0; next && i < 400; i += 1) { const f = next; next = undefined; f(i * 16); } });
   const { unmount } = render(<Story ask busy={false} onOpen={() => {}} />);
   settle();
   expect(document.querySelector('.odx-pic__head')).not.toBeNull(); // still the spreadsheet
@@ -55,7 +55,8 @@ test('scrollingMovesThePictureAndLeavingStopsListening', () => {
   settle();
   expect(next).toBeUndefined(); // it comes to rest
   expect(document.querySelector('.odx-pic__head')).toBeNull();
-  expect(document.querySelector('.odx-story__step--on')!.textContent).toContain('Or just ask');
+  expect(document.querySelector('.odx-story__step--on')!.textContent).toContain(`${VISUAL_TYPES.length} kinds of visual`);
+  expect(document.querySelector('.odx-pic')!.textContent).toContain('Waterfall chart');
   unmount();
   fireEvent.scroll(window);
   expect(next).toBeUndefined();

@@ -1,11 +1,8 @@
+import { memo } from 'react';
 import { byRegion, MONTHS, REGIONS, ROWS, totals } from './data';
+import { between, clamp } from './ease';
+import { Wall } from './Wall';
 
-const clamp = (v: number) => Math.min(1, Math.max(0, v));
-/** How far a move between two moments has come at time t, eased at both ends. */
-export function between(t: number, from: number, to: number): number {
-  const p = clamp((t - from) / (to - from));
-  return p * p * (3 - 2 * p);
-}
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 
 const W = 480;
@@ -23,20 +20,36 @@ const BASE = 216;
 const barAt = (i: number) => ({ x: 24 + i * 52, w: 34, h: (byRegion[i] / Math.max(...byRegion)) * 92 });
 const line = (values: number[]) => values.map((v, i) => [268 + i * 38, BASE - (v / Math.max(...ALL.byMonth)) * 92]);
 
-function Card({ x, y, w, h, title, p }: { x: number; y: number; w: number; h: number; title: string; p: number }) {
+// Parts that stand still are not worked out again while others move.
+const Card = memo(function Card({ x, y, w, h, title, p }: { x: number; y: number; w: number; h: number; title: string; p: number }) {
   return (
     <g opacity={p} transform={`translate(0 ${(1 - p) * 18})`}>
       <rect className="odx-pic__card" x={x + 0.5} y={y + 0.5} width={w - 1} height={h - 1} rx="8" />
       <text className="odx-pic__label" x={x + 12} y={y + 22}>{title}</text>
     </g>
   );
-}
+});
+
+/** Row i of the spreadsheet. */
+const Row = memo(function Row({ i, p }: { i: number; p: number }) {
+  const r = ROWS[i];
+  const y = SHEET_Y + ROW * (i + 1);
+  return (
+    <g opacity={p} transform={`translate(${(1 - p) * -14} 0)`}>
+      <line className="odx-pic__rule" x1="0" x2={W} y1={y} y2={y} />
+      {[r.region, r.month, r.orders, r.sales].map((v, c) => (
+        <text key={c} className="odx-pic__text" x={[16, 136, 316, 464][c]} y={y + 22} textAnchor={c > 1 ? 'end' : 'start'}>{v}</text>
+      ))}
+    </g>
+  );
+});
 
 /**
  * The start page's picture at moment `t`. 0 to 1: a spreadsheet fills in. 1 to 2: its cells become a report. 2 to 3: a
- * click on one bar filters the rest. 3 to 4: a typed question adds a chart.
+ * click on one bar filters the rest. 3 to 4: a typed question adds a chart. `wall` (0 to 1) then clears it all away for
+ * the kinds of visual there are.
  */
-export function Picture({ t }: { t: number }) {
+export function Picture({ t, wall = 0 }: { t: number; wall?: number }) {
   const sheet = 1 - between(t, 1.12, 1.45);
   const picked = between(t, 2.24, 2.5) * (1 - between(t, 2.86, 3.02));
   const asked = between(t, 2.98, 3.14);
@@ -49,6 +62,9 @@ export function Picture({ t }: { t: number }) {
   const target = barAt(PICKED);
   const hand = between(t, 2, 2.2);
   const ring = clamp((t - 2.22) / 0.2);
+  // The camera goes in for the click, then back out to see the rest follow.
+  const near = 1 + 0.32 * between(t, 1.95, 2.18) * (1 - between(t, 2.36, 2.62));
+  const away = between(wall, 0, 0.16);
 
   return (
     <svg className="odx-pic" viewBox={`0 0 ${W} 420`} aria-hidden="true" focusable="false">
@@ -58,21 +74,13 @@ export function Picture({ t }: { t: number }) {
           {['Region', 'Month', 'Orders', 'Sales'].map((name, i) => (
             <text key={name} className="odx-pic__head" x={[16, 136, 316, 464][i]} y={SHEET_Y + 23} textAnchor={i > 1 ? 'end' : 'start'}>{name}</text>
           ))}
-          {ROWS.map((r, i) => {
-            const p = between(t, -0.45 + i * 0.09, -0.2 + i * 0.09);
-            const y = SHEET_Y + ROW * (i + 1);
-            return (
-              <g key={i} opacity={p} transform={`translate(${(1 - p) * -14} 0)`}>
-                <line className="odx-pic__rule" x1="0" x2={W} y1={y} y2={y} />
-                {[r.region, r.month, r.orders, r.sales].map((v, c) => (
-                  <text key={c} className="odx-pic__text" x={[16, 136, 316, 464][c]} y={y + 22} textAnchor={c > 1 ? 'end' : 'start'}>{v}</text>
-                ))}
-              </g>
-            );
-          })}
+          {ROWS.map((_, i) => <Row key={i} i={i} p={between(t, -0.45 + i * 0.09, -0.2 + i * 0.09)} />)}
         </g>
       )}
 
+      {t > 0.65 && away < 1 && (
+      <g opacity={1 - away} transform={`translate(${away * W * 0.09} ${away * 38}) scale(${1 - away * 0.18})`}>
+      <g transform={`translate(${target.x + 17} 180) scale(${near}) translate(${-target.x - 17} -180)`}>
       {/* The report sits in the middle until the question needs the room under it. */}
       <g transform={`translate(0 ${(1 - asked) * 62})`}>
         <Card x={0} y={0} w={152} h={64} title="Sales" p={between(t, 1.2, 1.5)} />
@@ -127,6 +135,7 @@ export function Picture({ t }: { t: number }) {
           transform={`translate(${mix(330, target.x + 17, hand)} ${mix(300, BASE - 40, hand)}) scale(${1.3 - 0.2 * Math.sin(Math.PI * clamp((t - 2.18) / 0.1))})`}
         />
       </g>
+      </g>
 
       <g opacity={asked} transform={`translate(0 ${(1 - asked) * 40})`}>
         <rect className="odx-pic__ask" x="1" y="257" width={W - 2} height="38" rx="8" />
@@ -135,8 +144,8 @@ export function Picture({ t }: { t: number }) {
           {typed < QUESTION.length && <tspan className="odx-pic__caret">|</tspan>}
         </text>
       </g>
-      <Card x={0} y={306} w={W} h={114} title={QUESTION} p={between(t, 3.24, 3.36)} />
-      {ALL.ordersByMonth.map((v, i) => {
+      {asked > 0 && <Card x={0} y={306} w={W} h={114} title={QUESTION} p={between(t, 3.24, 3.36)} />}
+      {asked > 0 && ALL.ordersByMonth.map((v, i) => {
         const h = (v / Math.max(...ALL.ordersByMonth)) * 48 * between(t, 3.3 + i * 0.025, 3.42 + i * 0.025);
         const x = 24 + i * 76;
         return (
@@ -146,6 +155,9 @@ export function Picture({ t }: { t: number }) {
           </g>
         );
       })}
+      </g>
+      )}
+      {wall > 0 && <Wall w={wall} />}
     </svg>
   );
 }
