@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { formatValue, tidyDecimal } from '../../format/format';
 import type { Literal } from '../../report/types';
 import { boolProp, numProp, pt, ruleColour, strProp } from '../theme';
+import { cellPainter, rangesOf } from './cellPaint';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
@@ -30,6 +31,8 @@ export function TableEx(props: VisualProps) {
   };
   const rule = (boolProp(objs, 'grid', 'gridHorizontal') ?? true)
     ? `1px solid ${strProp(objs, 'grid', 'gridHorizontalColor') ?? ruleColour(props.project.report.theme)}` : undefined;
+  const painter = cellPainter(visual, cols);
+  const ranges = painter && rangesOf(cols, rows.map((r) => (k: string) => r[k]));
   const cell = (key: string): CSSProperties => ({
     padding: '3px 6px', textAlign: isGroup(key) ? 'left' : 'right', borderBottom: rule, whiteSpace: 'nowrap',
   });
@@ -53,7 +56,7 @@ export function TableEx(props: VisualProps) {
         <tbody>
           {rows.slice(0, MAX_RENDERED).map((r, i) => (
             <tr key={i}>
-              {cols.map((c) => <td key={c.key} style={cell(c.key)}>{text(r[c.key] ?? null, c)}</td>)}
+              {cols.map((c) => <td key={c.key} style={{ ...cell(c.key), ...painter?.(c.key, (k) => r[k] ?? null, ranges!) }}>{text(r[c.key] ?? null, c)}</td>)}
             </tr>
           ))}
           {totals && (

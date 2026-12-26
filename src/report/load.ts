@@ -7,7 +7,7 @@ import type {
 type Json = any; // PBIR JSON is schema-less here; shapes are validated by the mappers below.
 
 /** Returns undefined for an unrecognised literal form. */
-function parseLiteralStrict(s: string): { value: Literal } | undefined {
+export function parseLiteralStrict(s: string): { value: Literal } | undefined {
   const t = s.trim();
   if (t === 'null') return { value: null };
   if (t === 'true') return { value: true };
@@ -37,13 +37,14 @@ export function objectProp(objs: Record<string, unknown>, obj: string, prop: str
   return entry === undefined ? undefined : unwrapLiteral(entry);
 }
 
-const AGG_FNS: Record<number, AggFn> = { 0: 'sum', 1: 'avg', 2: 'count', 3: 'min', 4: 'max', 5: 'distinctcount' };
+/** Power BI's codes (QueryAggregateFunction in Microsoft's semanticQuery schema): 2 counts distinct values, 5 the values that are not blank. */
+export const AGG_FNS: Record<number, AggFn> = { 0: 'sum', 1: 'avg', 2: 'distinctcount', 3: 'min', 4: 'max', 5: 'count', 6: 'median' };
 const CMP: Record<number, '=' | '>' | '>=' | '<' | '<='> = { 0: '=', 1: '>', 2: '>=', 3: '<', 4: '<=' };
 
 type Aliases = Record<string, string>;
 
 /** Maps a PBIR field expression to a FieldRef; returns null when the shape is not recognized. */
-function parseField(f: Json, aliases: Aliases = {}): { ref: FieldRef; unsupported?: string } | null {
+export function parseField(f: Json, aliases: Aliases = {}): { ref: FieldRef; unsupported?: string } | null {
   const entity = (e: Json): string | undefined => {
     const sr = e?.Expression?.SourceRef;
     return sr?.Entity ?? (sr?.Source !== undefined ? aliases[sr.Source] ?? sr.Source : undefined);

@@ -11,6 +11,8 @@ import { cellText } from '../data/cell';
 import { literalKey, sameLiteral } from '../interaction';
 import { withChartDefaults } from './chartDefaults';
 import { seriesColorOf, type SeriesKey } from '../../builder/format';
+import { colourFor, paintOf, paintsBars, rangeOfValues } from '../../builder/conditional';
+import { sameFieldRef } from '../../builder/report';
 import { STACKED_CHARTS } from '../../builder/roles';
 import type { FieldRef } from '../../report/types';
 import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
@@ -63,6 +65,8 @@ export interface ChartModel {
     key: SeriesKey;
     /** The highlighted values per category (another visual's highlight), drawn over `values`. */
     highlighted?: Literal[];
+    /** The colour of each bar that follows its value; the others have the series' colour. */
+    colors?: (string | undefined)[];
   }[];
   /** Per category: whether it is selected in this chart (the highlight's source). */
   selected?: boolean[];
@@ -126,6 +130,10 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
     // Highlighted rows by category; a category the highlight leaves out has no highlighted value. Text categories match
     // ignoring case: each query labels a group with its own MIN, so one group can be "DELTA" in one and "Delta" in the other.
     const hRows = highlighted && new Map(highlighted.rows.map((r) => [literalKey(r[cat.key] ?? null), r]));
+    const painted = paintsBars(visual) ? paintOf(visual, 'fill') : undefined;
+    const by = painted && [...ys, ...roleItems(spec, 'Y2')].find((y) => sameFieldRef(y.field, painted.by));
+    const follows = by && result.rows.map((r) => r[by.key] ?? null);
+    const range = follows && rangeOfValues(follows);
     series = ys.map((y, i) => {
       const values = result.rows.map((r) => r[y.key] ?? null);
       const fs = fieldFormat(project.model, y.field);
@@ -137,6 +145,7 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
         color: seriesColorOf(objs, { measure: measureKey(y.field) }) ?? (ys.length === 1 ? fill : undefined) ?? themeColor(theme, i),
         formatString: fs,
         label: (v: Literal) => fmt(v, fs, scaleMax),
+        ...(follows ? { colors: follows.map((v) => colourFor(painted!.paint, v, range)) } : {}),
         ...(hRows ? { highlighted: categories.map((c) => hRows.get(literalKey(c))?.[y.key] ?? null) } : {}),
       };
     });
@@ -252,6 +261,12 @@ export const SELECTED_BORDER = { borderColor: '#252423', borderWidth: 2 };
 
 const barValue = (v: Literal) => (v === null ? '-' : v);
 
+/** A bar's data: its value, with a colour of its own and the border of a selected one where it has them. */
+export function barItem(value: Literal, color: string | undefined, selected: boolean | undefined, extra: object = {}) {
+  if (!color && !selected) return value;
+  return { value, itemStyle: { ...(color ? { color } : {}), ...(selected ? SELECTED_BORDER : {}) }, ...(color ? extra : {}) };
+}
+
 /** Clustered bar (horizontal) and column (vertical) charts. */
 export function BarColumn(props: VisualProps) {
   const data = useVisualData(props, { chart: 'split' });
@@ -282,7 +297,7 @@ export function BarColumn(props: VisualProps) {
   const base = m.series.map((s) => ({
     type: 'bar',
     name: s.name,
-    data: s.values.map((v, i) => (m.selected?.[i] ? { value: barValue(v), itemStyle: SELECTED_BORDER } : barValue(v))),
+    data: s.values.map((v, i) => barItem(barValue(v), s.colors?.[i], m.selected?.[i])),
     itemStyle: { color: s.color, opacity: overlay ? DIMMED : 1 },
     label: label(s, st.showDataLabels && !overlay),
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
@@ -291,7 +306,7 @@ export function BarColumn(props: VisualProps) {
   const highlights = m.series.filter((s) => s.highlighted).map((s) => ({
     type: 'bar',
     name: s.name,
-    data: s.highlighted!.map(barValue),
+    data: s.highlighted!.map((v, i) => barItem(barValue(v), s.colors?.[i], false)),
     itemStyle: { color: s.color },
     label: label(s, st.showDataLabels),
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },

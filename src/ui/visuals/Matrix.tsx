@@ -6,6 +6,7 @@ import type { Literal } from '../../report/types';
 import { ChevronDown, ChevronRight } from '../icons';
 import { boolProp, numProp, pt, ruleColour, strProp } from '../theme';
 import { valueText } from './BarColumn';
+import { cellPainter, rangesOf, type Ranges } from './cellPaint';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
@@ -69,8 +70,22 @@ export function Matrix(props: VisualProps) {
   };
   const side: CSSProperties = { ...cell, textAlign: 'left' };
   const text = (v: Literal, fs: string | undefined) => formatValue(typeof v === 'number' && !fs ? tidyDecimal(v) : v, fs, grouping);
+  // Cells are compared with those of their own row level: a region's total against other regions, not against a city.
+  // Totals, and the subtotals above open rows, keep their usual look.
+  const painter = cellPainter(visual, values);
+  const valueAt = (n: MatrixNode, at: number | 'total') => (key: string) => n.cells.get(at)?.[values.findIndex((v) => v.key === key)] ?? null;
+  const ranges: Ranges[] = [];
+  if (painter) {
+    const valueColumns: (number | 'total')[] = columnField ? m.columns.map((_, i) => i) : ['total'];
+    for (let level = m.root.children; level.length > 0; level = level.flatMap((n) => n.children)) {
+      ranges.push(rangesOf(values, level.flatMap((n) => valueColumns.map((at) => valueAt(n, at)))));
+    }
+  }
+  const paint = (n: MatrixNode, at: number | 'total', key: string) => (
+    painter && n.depth >= 0 && !isOpen(n) && (at !== 'total' || !columnField) ? painter(key, valueAt(n, at), ranges[n.depth]) : undefined
+  );
   const cells = (n: MatrixNode, blank: boolean) => across.flatMap((a) => values.map((v, i) => (
-    <td key={`${a.at}:${v.key}`} style={{ ...cell, ...(columnField && a.at === 'total' ? { fontWeight: 'bold' } : {}) }}>
+    <td key={`${a.at}:${v.key}`} style={{ ...cell, ...(columnField && a.at === 'total' ? { fontWeight: 'bold' } : {}), ...paint(n, a.at, v.key) }}>
       {blank ? '' : text(n.cells.get(a.at)?.[i] ?? null, v.fs)}
     </td>
   )));

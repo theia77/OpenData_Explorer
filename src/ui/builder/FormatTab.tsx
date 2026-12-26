@@ -10,6 +10,7 @@ import { findColumn } from '../../model/load';
 import { slicerStyle, type SlicerStyle } from '../../query/slicer';
 import type { Literal, Report, Visual } from '../../report/types';
 import { IconButton } from '../kit';
+import { ConditionalFormat } from './ConditionalFormat';
 import { chartModel } from '../visuals/BarColumn';
 import { pieModel } from '../visuals/Pie';
 import type { VisualProps } from '../visuals/registry';
@@ -187,6 +188,7 @@ export function FormatTab({ visual, view, edit }: Props) {
         </Section>
       )}
       {manySeries && <SeriesColours view={view} edit={edit} />}
+      <ConditionalFormat key={visual.name} visual={visual} model={view.project.model} theme={theme} edit={edit} />
       {(spec.dataLabels || isCard) && (
         <Section title={isCard ? 'Value' : 'Data labels'}>
           {spec.dataLabels && <Check label="Show data labels" checked={dataLabelsOn(visual)} onChange={(on) => edit((r) => setDataLabels(r, v, on))} />}

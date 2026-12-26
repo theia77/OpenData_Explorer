@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { loadReport, objectProp, parseLiteral } from '../../src/report/load';
+import { AGG_FNS, loadReport, objectProp, parseLiteral } from '../../src/report/load';
 import { memoryProjectFiles } from '../../src/project/files';
 import { fixtureFiles } from '../helpers/fixtureFiles';
 
@@ -246,4 +246,8 @@ describe('saved slicer selections', () => {
     expect(byName(r, 't1').unsupported).toBeUndefined();
     expect(byName(r, 'c3').unsupported).toBeUndefined();
   });
+});
+
+test('aggregationCodesAreThoseOfMicrosoftsSchema', () => {
+  expect(AGG_FNS).toEqual({ 0: 'sum', 1: 'avg', 2: 'distinctcount', 3: 'min', 4: 'max', 5: 'count', 6: 'median' });
 });

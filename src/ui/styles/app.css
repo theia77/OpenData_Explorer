@@ -842,7 +842,11 @@ a.odx-btn { text-decoration: none; }
 .odx-fmt__colour { display: flex; align-items: center; justify-content: space-between; gap: var(--odx-s-2); }
 .odx-fmt__colour label { display: flex; align-items: center; gap: var(--odx-s-2); min-width: 0; font-size: var(--odx-fs-md); cursor: pointer; }
 .odx-fmt__colour span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.odx-fmt__colour input, .odx-colourgrid input { flex: none; width: 28px; height: 24px; padding: 0; border: 1px solid var(--odx-border-strong); border-radius: 4px; background: none; cursor: pointer; }
+.odx-fmt__name { flex: none; width: 86px; font-size: var(--odx-fs-md); }
+.odx-fmt__sub { display: flex; flex-direction: column; gap: var(--odx-s-2); padding-left: var(--odx-s-3); border-left: 2px solid var(--odx-border); }
+.odx-fmt__sub .odx-fmt__colour { flex: 0 0 96px; }
+.odx-fmt__rule { display: flex; flex-direction: column; gap: var(--odx-s-1); }
+.odx-fmt__colour input, .odx-fmt__rule input[type=color], .odx-colourgrid input { flex: none; width: 28px; height: 24px; padding: 0; border: 1px solid var(--odx-border-strong); border-radius: 4px; background: none; cursor: pointer; }
 .odx-colourgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--odx-s-2) var(--odx-s-4); }
 .odx-themechip { display: inline-flex; width: 40px; height: 14px; overflow: hidden; border: 1px solid var(--odx-border-strong); border-radius: 3px; }
 .odx-themechip i { flex: 1; }
