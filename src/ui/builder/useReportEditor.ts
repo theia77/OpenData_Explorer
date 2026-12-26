@@ -68,6 +68,7 @@ export function staleInteractions(prev: Report, next: Report, state: Interaction
       out.push({ type: 'forgetFilter', name });
     }
   }
+  for (const name of state.drill?.keys() ?? []) if (changed(name) || lost(nextVisuals.get(name))) out.push({ type: 'drill', visual: name, to: null });
   if (state.highlight && changed(state.highlight.source)) out.push({ type: 'clearHighlight' });
   return out;
 }

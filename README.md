@@ -93,6 +93,8 @@ Some visuals need a word more:
 - **KPI**: a value against its **Target**. With a **Trend axis** (usually a date) it shows the value at the last point of the trend, not the total, with the trend below it. Green means the target is met; choose under Format whether high or low is good.
 - **Line and column chart**: the line has its own scale on the right unless you turn that off, and a **Legend** splits the columns only.
 
+To drill down, put several fields on a chart's axis, such as Year, Quarter and Month: it shows one at a time. The buttons at its top right go up a level (**Drill up**), show everything by the next field, or turn on **Drill down by clicking**, where a click on a column opens it. The values picked stand under the title. Where a chart stands isn't saved, and drilling it doesn't filter the other visuals.
+
 Clicking another visual filters stacked charts, line charts and matrices; side by side bars and columns are dimmed instead.
 
 ### Measures
@@ -108,6 +110,8 @@ Clicking another visual filters stacked charts, line charts and matrices; side b
 A table made by Merge, Append or SQL is a copy of the result when it was made: it does not change when the tables it came from change.
 
 ### Relationships in the Model view
+
+**Date table** (Modeling tab) makes a table of every day of the years your data covers, with Year, Quarter and Month, and relates it to the date columns you choose. **Time comparison** makes measures from a value: year, quarter or month to date, the same period last year, one month before, and the change as a number or a percentage. Show them by the date table's fields. An unfinished month or year is compared with the whole one before it, and the table doesn't grow when you add later data: make a new one then.
 
 The Model view shows each table with its columns, and its relationships as lines from the many side (*) to the one side (1). Drag a column onto the matching column of another table, or use **New relationship**, to relate them. A relationship is many-to-one and filters one way; the one side's values must be unique and not blank, both columns must have the same type, and two tables can be related along one path only. The **Relationships** pane lists them, each with a delete button that asks first and names the measures that may change. A `.pbip` model is shown read-only.
 
@@ -175,6 +179,7 @@ This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts
 - Aggregates: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTROWS`, `DISTINCTCOUNT`.
 - Iterators: `SUMX`, `AVERAGEX`, `MINX`, `MAXX`, `COUNTX`.
 - Filter context: `CALCULATE` (with `ALL`, `REMOVEFILTERS`, `ALLEXCEPT`, `KEEPFILTERS` and column comparisons), `FILTER`, `VALUES`, `RELATED`, `SELECTEDVALUE`, `RANKX`.
+- Time: `TOTALYTD`, `TOTALQTD`, `TOTALMTD`, `DATESYTD`, `DATESQTD`, `DATESMTD`, `SAMEPERIODLASTYEAR` and `DATEADD`, over the date column of a related date table. Years that end in another month than December are not supported.
 - Logic and math: `IF`, `SWITCH`, `AND`, `OR`, `NOT`, `ISBLANK`, `COALESCE`, `DIVIDE`, `ABS`, `INT`, `ROUND`, `VALUE`.
 - Text and dates: `FORMAT`, `DATE`.
 - Operators: `+ - * /`, `&`, `&&`, `||`, and the comparisons `= == <> < <= > >=`.

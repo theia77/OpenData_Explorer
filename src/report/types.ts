@@ -13,6 +13,8 @@ export interface Projection {
   queryRef: string;
   displayName?: string;
   unsupported?: string;
+  /** On an axis with several fields: the report shows this one. */
+  active?: boolean;
 }
 
 export type Condition =

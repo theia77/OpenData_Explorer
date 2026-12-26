@@ -14,19 +14,21 @@ export type BuilderVisualType =
  */
 export interface RoleSpec { role: string; label: string; accepts: 'column' | 'value' | 'any'; max?: number }
 
+/** An axis with several fields shows one at a time: the others are drilled to (src/query/drill.ts). */
+export const DRILL_LEVELS = 6;
 const CHART: RoleSpec[] = [
-  { role: 'Category', label: 'X axis', accepts: 'column', max: 1 },
+  { role: 'Category', label: 'X axis', accepts: 'column', max: DRILL_LEVELS },
   { role: 'Y', label: 'Y axis', accepts: 'value' },
   { role: 'Series', label: 'Legend', accepts: 'column', max: 1 },
 ];
 const COMBO: RoleSpec[] = [
-  { role: 'Category', label: 'X axis', accepts: 'column', max: 1 },
+  { role: 'Category', label: 'X axis', accepts: 'column', max: DRILL_LEVELS },
   { role: 'Y', label: 'Column values', accepts: 'value' },
   { role: 'Y2', label: 'Line values', accepts: 'value' },
   { role: 'Series', label: 'Legend', accepts: 'column', max: 1 },
 ];
 const PIE: RoleSpec[] = [
-  { role: 'Category', label: 'Legend', accepts: 'column', max: 1 },
+  { role: 'Category', label: 'Legend', accepts: 'column', max: DRILL_LEVELS },
   { role: 'Y', label: 'Values', accepts: 'value', max: 1 },
 ];
 

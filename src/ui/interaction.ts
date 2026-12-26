@@ -1,3 +1,4 @@
+import type { Drill } from '../query/drill';
 import { slicerKey, slicerOfKey } from '../query/slicer';
 import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, Literal, Report } from '../report/types';
@@ -13,6 +14,8 @@ export type InteractionAction =
   | { type: 'filter'; name: string; condition: Condition | null }
   /** Forgets the condition picked for a filter that is gone or now means something else; its own condition applies. */
   | { type: 'forgetFilter'; name: string }
+  /** Shows another axis field of a chart (see src/query/drill.ts); null goes back to where the report starts. */
+  | { type: 'drill'; visual: string; to: Drill | null }
   /** The current page changed; a highlight belongs to its page and is cleared. */
   | { type: 'page'; name: string };
 
@@ -94,6 +97,13 @@ export function reduceInteraction(s: InteractionState, a: InteractionAction): In
       const names = slicer === undefined ? [a.name] : (s.syncPeers?.get(slicer) ?? [slicer]).map(slicerKey);
       for (const name of names) filterOverrides.set(name, a.condition);
       return { ...s, filterOverrides };
+    }
+    case 'drill': {
+      const drill = new Map(s.drill);
+      if (a.to) drill.set(a.visual, a.to);
+      else drill.delete(a.visual);
+      // What was clicked in the chart is no longer on its axis.
+      return { ...(s.highlight?.source === a.visual ? withoutHighlight(s) : s), drill };
     }
     case 'forgetFilter': {
       if (!s.filterOverrides.has(a.name)) return s;

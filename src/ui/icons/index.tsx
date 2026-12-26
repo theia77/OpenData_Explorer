@@ -48,7 +48,9 @@ function make(name: IconName): AppIcon {
 export const ArrowDown = make('ArrowDown');
 export const ArrowUp = make('ArrowUp');
 export const BetweenHorizontalEnd = make('BetweenHorizontalEnd');
+export const CalendarClock = make('CalendarClock');
 export const CalendarDays = make('CalendarDays');
+export const DrillIn = make('DrillIn');
 export const CaseSensitive = make('CaseSensitive');
 export const ChartArea = make('ChartArea');
 export const ChartBarBig = make('ChartBarBig');

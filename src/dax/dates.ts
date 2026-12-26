@@ -1,0 +1,61 @@
+import { sqlIdent } from '../engine/engine';
+import type { DaxExpr } from './ast';
+import { UnsupportedError, type ColKey } from './context';
+
+/** The DAX functions whose result is a set of days of a date table, used as filters of CALCULATE. */
+export const DATE_SETS = new Set(['DATESYTD', 'DATESQTD', 'DATESMTD', 'SAMEPERIODLASTYEAR', 'DATEADD']);
+/** TOTALYTD(e, dates) is CALCULATE(e, DATESYTD(dates)). */
+export const DATE_TOTALS: Record<string, string> = { TOTALYTD: 'DATESYTD', TOTALQTD: 'DATESQTD', TOTALMTD: 'DATESMTD' };
+const TO_DATE: Record<string, string> = { DATESYTD: 'year', DATESQTD: 'quarter', DATESMTD: 'month' };
+const UNITS = ['DAY', 'MONTH', 'QUARTER', 'YEAR'];
+
+const fail = (reason: string): never => { throw new UnsupportedError(reason); };
+type Expr = DaxExpr | null;
+
+/** A set of days: the date column they are of, and SQL for them as `(SELECT … AS d)`, never with a blank. */
+export interface DateSet { key: ColKey; sql: string }
+
+/**
+ * The days a date function picks. `days` gives the days of the date column that the filters around leave visible, and
+ * refuses a column that is not the date of a date table.
+ */
+export function dateSet(e: Expr, days: (col: Extract<DaxExpr, { k: 'col' }>) => DateSet, alias: () => string): DateSet {
+  if (e?.k === 'col') return days(e);
+  if (e?.k !== 'call' || !DATE_SETS.has(e.fn)) return fail('a time comparison over anything but a date column');
+  const args = e.args;
+  const want = e.fn === 'DATEADD' ? 3 : 1;
+  if (args.length !== want) return fail(`${e.fn} with ${args.length} arguments`);
+  const of = dateSet(args[0], days, alias);
+  const { key } = of;
+  const c = alias();
+  const col = `${c}.${sqlIdent(key.column)}`;
+  const pick = (where: string): DateSet => ({ key, sql: `(SELECT ${col} AS d FROM ${sqlIdent(key.table)} AS ${c} WHERE ${where})` });
+
+  if (TO_DATE[e.fn]) {
+    // Up to the last visible day, from the start of its period.
+    const last = `(SELECT MAX(${c}_l.d) FROM ${of.sql} AS ${c}_l)`;
+    return pick(`${col} <= ${last} AND ${col} >= date_trunc('${TO_DATE[e.fn]}', ${last})`);
+  }
+  const [n, unit] = e.fn === 'DATEADD' ? [wholeNumber(args[1]), unitOf(args[2])] : [-1, 'YEAR'];
+  const v = `${c}_v`;
+  if (unit === 'DAY') return pick(`${col} IN (SELECT ${v}.d + to_days(${n}) FROM ${of.sql} AS ${v})`);
+  const months = n * (unit === 'YEAR' ? 12 : unit === 'QUARTER' ? 3 : 1);
+  // Each day moves to the same day of the other month, or its last day; a month that is visible whole moves whole, so
+  // that February of an ordinary year is compared with all 29 days of a leap year's.
+  const month = `date_trunc('month', ${v}.d)`;
+  return pick(`(${col} IN (SELECT ${v}.d + to_months(${months}) FROM ${of.sql} AS ${v}) `
+    + `OR date_trunc('month', ${col}) IN (SELECT ${month} + to_months(${months}) FROM ${of.sql} AS ${v} `
+    + `GROUP BY ${month} HAVING COUNT(DISTINCT ${v}.d) = day(last_day(${month}))))`);
+}
+
+function wholeNumber(e: Expr): number {
+  const v = e?.k === 'num' ? e.v : e?.k === 'neg' && e.e.k === 'num' ? -e.e.v : undefined;
+  if (v === undefined || !Number.isSafeInteger(v) || Math.abs(v) > 100000) return fail('DATEADD by anything but a whole number');
+  return v;
+}
+
+/** DAY, MONTH, QUARTER or YEAR: a bare word, which the parser reads as a table name or a keyword. */
+function unitOf(e: Expr): string {
+  const word = (e?.k === 'kw' ? e.v : e?.k === 'tableRef' ? e.name : '').toUpperCase();
+  return UNITS.includes(word) ? word : fail('DATEADD with a period other than DAY, MONTH, QUARTER or YEAR');
+}

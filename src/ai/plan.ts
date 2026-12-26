@@ -1,5 +1,5 @@
 import { addField, addFilter, addPage, addVisual, BuilderError, findVisual, newBuiltReport, ROLE_SPEC, setSort, type BuilderVisualType, type Rect } from '../builder/report';
-import { DATE_PARTS, type DatePart } from '../data/steps';
+import type { DatePart } from '../data/steps';
 import { findColumn } from '../model/load';
 import type { Model } from '../model/types';
 import type { AggFn, FieldRef, Report } from '../report/types';
@@ -152,7 +152,7 @@ export function readVisual(asked: Record<string, unknown>, model: Model): Wanted
   const wanted: Wanted = { type, fields, category, top: topOf(spec.top, type, category), filters: readFilters(spec.filters, table, model) };
   const by = text(spec.by);
   if (by !== undefined) {
-    if (!(DATE_PARTS as readonly string[]).includes(by)) refuse(`Dates can’t be grouped by ${by}`);
+    if (!['month', 'year'].includes(by)) refuse(`Dates can’t be grouped by ${by}`);
     if (!category || !isDate(model, category)) refuse(`${name ?? 'Nothing'} can’t be grouped by ${by}: it isn’t a date column`);
     wanted.by = by as DatePart;
   }
