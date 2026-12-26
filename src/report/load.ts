@@ -37,7 +37,8 @@ export function objectProp(objs: Record<string, unknown>, obj: string, prop: str
   return entry === undefined ? undefined : unwrapLiteral(entry);
 }
 
-const AGG_FNS: Record<number, AggFn> = { 0: 'sum', 1: 'avg', 2: 'count', 3: 'min', 4: 'max', 5: 'distinctcount' };
+/** Power BI's codes (QueryAggregateFunction in Microsoft's semanticQuery schema): 2 counts distinct values, 5 the values that are not blank. */
+export const AGG_FNS: Record<number, AggFn> = { 0: 'sum', 1: 'avg', 2: 'distinctcount', 3: 'min', 4: 'max', 5: 'count', 6: 'median' };
 const CMP: Record<number, '=' | '>' | '>=' | '<' | '<='> = { 0: '=', 1: '>', 2: '>=', 3: '<', 4: '<=' };
 
 type Aliases = Record<string, string>;
