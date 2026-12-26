@@ -288,3 +288,56 @@ test('textLoadedColumnsAreExplained', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Data' })); // datasets open in the Report view
   expect(await screen.findByText('id loaded as Text: some values have more digits than a number column can hold.')).toBeTruthy();
 });
+
+test('cleaningFromTheMenuTheBarAndTheDialogs', async () => {
+  const e = await createNodeEngine();
+  engines.push(e);
+  const ds = createDataset(e);
+  await importCsv(ds, 'shop.csv', enc('place,Jan,Feb\n"Pune, MH",1,2\n,3,4\n"Pune, MH",1,2\n'));
+  render(<Harness initial={datasetProject(ds, 'shop')} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+  await screen.findByRole('region', { name: 'shop data' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove duplicate rows' }));
+  await screen.findByText('1 row removed.');
+  await waitFor(() => expect(document.activeElement).toBe(optionsButton('place')));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove duplicate rows' }));
+  await screen.findByText('There are no duplicates to remove.');
+
+  pick('place', 'Fill down');
+  await screen.findByText('Filled down place');
+  await waitFor(() => expect(screen.queryByText('There are no duplicates to remove.')).toBeNull());
+  fireEvent.click(optionsButton('Jan'));
+  expect((screen.getByRole('menuitem', { name: 'Split column' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Replace values' }));
+  fireEvent.change(within(dialog()).getByLabelText('Find'), { target: { value: 'x' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Replace' }));
+  await within(dialog()).findByText(/write a whole number, not x/);
+  fireEvent.change(within(dialog()).getByLabelText('Find'), { target: { value: '3' } });
+  fireEvent.change(within(dialog()).getByLabelText('Replace with'), { target: { value: '30' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Replace' }));
+  await screen.findByText('1 value replaced.');
+
+  pick('place', 'Split column');
+  fireEvent.change(within(dialog()).getByLabelText('Name of the first part'), { target: { value: 'City' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Split' }));
+  await waitFor(() => expect(headerNames()).toEqual(['place', 'Jan', 'Feb', 'City', 'place 2']));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Columns to rows' }));
+  const turn = within(dialog()).getByRole('button', { name: 'Turn into rows' }) as HTMLButtonElement;
+  expect(turn.disabled).toBe(true);
+  fireEvent.click(within(dialog()).getByLabelText('Feb'));
+  fireEvent.click(within(dialog()).getByLabelText('Jan'));
+  fireEvent.click(turn);
+  await waitFor(() => expect(headerNames()).toEqual(['place', 'City', 'place 2', 'Name', 'Value']));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Group rows' }));
+  fireEvent.click(within(dialog()).getByLabelText('City'));
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Add summary' }));
+  expect((within(dialog()).getByLabelText('Name of summary 2') as HTMLInputElement).value).toBe('Sum of Value');
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Group' }));
+  await waitFor(() => expect(headerNames()).toEqual(['City', 'Count', 'Sum of Value']));
+  expect(await e.query('SELECT * FROM "shop"')).toEqual([{ City: 'Pune', Count: expect.anything(), 'Sum of Value': expect.anything() }]);
+  expect(Number((await e.query('SELECT "Sum of Value" AS v FROM "shop"'))[0].v)).toBe(37);
+  await waitFor(() => expect(screen.getByText('shop: 1 row, 3 columns')).toBeTruthy());
+});

@@ -668,6 +668,7 @@ a.odx-btn { text-decoration: none; }
 .odx-dataview { flex: 1; min-height: 0; display: flex; }
 .odx-dataview__main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .odx-dataview__banner { flex: none; padding: var(--odx-s-3) var(--odx-s-4) 0; }
+.odx-dataview__tools { flex: none; display: flex; flex-wrap: wrap; gap: var(--odx-s-1); padding: var(--odx-s-2) var(--odx-s-4); }
 .odx-dataview__reasons { margin: 0; padding-left: var(--odx-s-5); }
 .odx-tables {
   flex: none; width: 256px; display: flex; flex-direction: column; min-height: 0;
@@ -725,7 +726,8 @@ a.odx-btn { text-decoration: none; }
 
 /* Shaping: column options, Applied steps, dialog forms */
 .odx-grid__headcell { position: relative; overflow: visible; padding-right: 36px; }
-.odx-grid__headcell .odx-menu { position: absolute; top: 50%; right: var(--odx-s-1); transform: translateY(-50%); }
+/* Centred without a transform, which would hold the menu's fixed list inside the scrolling grid */
+.odx-grid__headcell .odx-menu { position: absolute; top: 0; bottom: 0; right: var(--odx-s-1); height: 28px; margin: auto 0; }
 .odx-colmenu { width: 28px; height: 28px; }
 .odx-steps { display: flex; flex-direction: column; gap: var(--odx-s-2); padding: var(--odx-s-4); }
 .odx-steps__source { margin: 0; color: var(--odx-text-2); font-size: var(--odx-fs-sm); overflow-wrap: anywhere; }
@@ -1156,7 +1158,13 @@ a.odx-btn { text-decoration: none; }
   min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 999px;
   background: var(--odx-accent); color: var(--odx-on-accent); font-size: var(--odx-fs-2xs); font-weight: 600;
 }
-@media (max-width: 599px) { .odx-merge__tables { flex-direction: column; } }
+.odx-clean__picks { width: 100%; max-height: 30vh; overflow-y: auto; }
+.odx-clean__picks .odx-append__table { overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .odx-merge__tables { flex-direction: column; }
+  .odx-clean__line { flex-wrap: wrap; }
+  .odx-clean__line .odx-input { flex-basis: 40%; }
+}
 
 /* Placeholders and spinners drawn on a report canvas keep to the canvas's light look in both app themes */
 .canvas .odx-placeholder { background: var(--odx-canvas-ghost-bg); border-color: var(--odx-canvas-ghost); color: var(--odx-canvas-ghost-text); }

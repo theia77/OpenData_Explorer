@@ -6,7 +6,7 @@ import { registerEngineFile } from '../engine/sandbox';
 import { MODEL_TYPE_MAP } from '../m/toSql';
 import { messageOf } from '../app/loadProject';
 import { freeName } from './order';
-import { DATE_PARTS, type DataColumn } from './steps';
+import { DATE_PARTS, GROUP_LABELS, type DataColumn } from './steps';
 import type { Measure, Relationship } from '../model/types';
 import { slicerOfKey } from '../query/slicer';
 import type { Condition, Literal, Report } from '../report/types';
@@ -17,7 +17,7 @@ import type { Condition, Literal, Report } from '../report/types';
  * forbids fetching it.)
  */
 /** The newest file format this app reads. Version 2 adds date steps; a file without one is still written as 1. */
-export const ODX_VERSION = 4;
+export const ODX_VERSION = 5;
 const FORMAT = 'opendata-explorer-report';
 
 /** What the user picked on the report: slicer selections and filter-card conditions. */
@@ -58,7 +58,7 @@ function snapshot(ds: Dataset, view: SavedView) {
   return {
     format: FORMAT,
     // The oldest version that reads it right: one that doesn't know a slicer's range would show every row instead.
-    version: ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart' && s.part === 'date'))
+    version: ds.tables.some((t) => t.steps.some((s) => !['rename', 'remove', 'changeType', 'datePart'].includes(s.kind))) ? 5 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart' && s.part === 'date'))
       || ds.report.pages.some((p) => p.visuals.some((v) => drillFields(v).length > 0)) ? 4 : view.filters.some(([name, c]) => c !== null && slicerOfKey(name) !== undefined) ? 3 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
     tables: ds.tables.map((t, i) => ({
       name: t.name,
@@ -143,9 +143,17 @@ const isText = (v: unknown): v is string => typeof v === 'string';
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const every = (v: unknown, test: (x: any) => boolean): boolean => Array.isArray(v) && v.every(test);
 const isType = (v: unknown) => isText(v) && Object.hasOwn(MODEL_TYPE_MAP, v);
-const isStep = (s: unknown) => isObject(s) && isText(s.column)
+const isStep = (s: unknown) => isObject(s) && (isColumnStep(s) || isRowStep(s));
+const isRowStep = (s: Record<string, unknown>) => (s.kind === 'removeDuplicates' && every(s.columns, isText))
+  || (s.kind === 'unpivot' && every(s.columns, isText) && isText(s.name) && isText(s.value))
+  || (s.kind === 'groupBy' && every(s.by, isText) && every(s.values, (v) => isObject(v) && isText(v.fn) && Object.hasOwn(GROUP_LABELS, v.fn)
+    && isText(v.to) && (v.fn === 'count' || isText(v.column))));
+const isColumnStep = (s: Record<string, unknown>) => isText(s.column)
   && (s.kind === 'remove' || (s.kind === 'rename' && isText(s.to)) || (s.kind === 'changeType' && isType(s.to))
-    || (s.kind === 'datePart' && isText(s.to) && (DATE_PARTS as readonly unknown[]).includes(s.part)));
+    || (s.kind === 'datePart' && isText(s.to) && (DATE_PARTS as readonly unknown[]).includes(s.part))
+    || s.kind === 'fillDown'
+    || (s.kind === 'replace' && isText(s.find) && isText(s.with) && typeof s.whole === 'boolean')
+    || (s.kind === 'split' && isText(s.by) && (s.at === 'first' || s.at === 'last') && Array.isArray(s.to) && s.to.length === 2 && s.to.every(isText)));
 const isPair = (v: unknown) => Array.isArray(v) && v.length === 2 && isText(v[0]);
 
 const isTable = (t: unknown) => isObject(t)

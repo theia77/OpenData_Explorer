@@ -42,7 +42,7 @@ export function Menu({ trigger, items, align = 'start', fixed = false, header }:
     const w = listRef.current?.offsetWidth ?? 0;
     if (!t) return;
     const below = t.bottom + 4 + h <= window.innerHeight || t.top - 4 - h < 0;
-    const left = align === 'end' ? Math.max(4, t.right - w) : Math.min(t.left, window.innerWidth - w - 4);
+    const left = Math.max(4, Math.min(align === 'end' ? t.right - w : t.left, window.innerWidth - w - 4));
     setPlace({ position: 'fixed', left, top: below ? t.bottom + 4 : t.top - 4 - h, right: 'auto', marginTop: 0 });
   }, [open, fixed, align]);
 
