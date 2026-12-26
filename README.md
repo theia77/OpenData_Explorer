@@ -47,7 +47,7 @@ A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load
 
 Imported data opens in the Report view, ready to build on. The title bar has **Save**, **Undo**, **Redo** and a search box that finds any command or page by name (Alt+Q). Under it is the ribbon, with a **File** menu and seven tabs:
 
-- **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export** (the page as a picture, the report as a PDF, or the selected visual's data).
+- **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export** (the page as a picture, the report as a PDF or a web page, or the selected visual's data).
 - **Insert**: **New page** (blank, or a copy of this page), each visual type, and **Text box**, **Buttons**, **Shapes** and **Image**.
 - **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **New column**, **New table**, **Date table**, **Mark as date table**, **Time comparison** and **Default formats**.
 - **Design**: the themes side by side, **Customise theme**, **Download theme**, **Import theme**, **Page size**, **Page background** and **Wallpaper**.
@@ -61,9 +61,11 @@ A shape, picture or button can do something when clicked, set under **Action** i
 
 ### The ribbon and the View tab
 
-Every open report has the ribbon. **File** holds Start page, Save and the two exports; `.pbip` and `.pbix` projects get fewer tabs, with only what works for them. The arrow at the right of the tabs collapses the ribbon.
+Every open report has the ribbon. **File** holds Start page, Save and the exports; `.pbip` and `.pbix` projects get fewer tabs, with only what works for them. The arrow at the right of the tabs collapses the ribbon.
 
 **A visual's data as a file:** the **…** menu at a visual's top right has **Export data (Excel)** and **Export data (CSV)**; **Home**, **Export** has the same two for the selected visual. The file holds every row behind the visual under its current filters, also those it is too small to draw. In Excel, numbers and dates arrive as numbers and dates, text that looks like a formula stays text, and data longer than one sheet (1,048,576 rows) goes on in a second one. A whole number of more than 15 digits is written as text, because Excel would change its last digits.
+
+**The report as a web page:** **Home**, **Export**, **Report as a web page (HTML)** writes one `.html` file that opens in any browser, without this app and without a connection. It has a tab for each page and shows them as they look now, as pictures: slicers, filters and buttons in it can't be used. Your tables are not in the file, only what the pages show. Of a long table that is the rows in view, as in the PDF. To let someone work with the report, send the `.odx` file or share it instead.
 
 On the **View** tab: **Page view** (Fit to page, Fit to width, Actual size), **Gridlines**, **Snap to grid** (mouse moves and resizes land on a 10-pixel grid; arrow keys still move one pixel), **Lock objects**, and the panes. The zoom control at the bottom right goes from 25% to 400%. These are your own viewing choices, kept in this browser; they are not part of the report, and exports ignore them.
 

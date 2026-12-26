@@ -1,6 +1,7 @@
 import { toPng, toSvg } from 'html-to-image';
 import { isNative, pickNativeTarget } from '../app/native';
 import type { Row } from '../engine/engine';
+import { snapshotHtml, type SnapshotPage } from './html';
 import { toXlsx } from './xlsxWrite';
 import type { Page } from '../report/types';
 import { withoutChartMotion } from '../ui/visuals/chartDefaults';
@@ -89,21 +90,11 @@ export async function exportNodeSvg(el: HTMLElement, fileName: string): Promise<
   await downloadBlob(dataUrlToBlob(await withoutChartMotion(() => toSvg(el, imageOptions))), fileName);
 }
 
-/**
- * One PDF page per report page, in order, sized to the page's own aspect ratio (px units) and oriented by its shape,
- * the page picture filling it.
- * `renderPage` returns the page's canvas element once every visual on it has finished loading.
- */
-export function exportReportPdf(
-  renderPage: (name: string) => Promise<HTMLElement>, pages: Page[], fileName: string, signal?: AbortSignal,
-): Promise<void> {
-  return withoutChartMotion(() => pdfPages(renderPage, pages, fileName, signal));
-}
+/** Returns a page's canvas element once every visual on it has finished loading. */
+type RenderPage = (name: string) => Promise<HTMLElement>;
 
-async function pdfPages(
-  renderPage: (name: string) => Promise<HTMLElement>, pages: Page[], fileName: string, signal?: AbortSignal,
-): Promise<void> {
-  if (pages.length === 0) return;
+/** Takes a picture of each page in order; stops with an AbortError once `signal` says so. */
+async function eachPage(renderPage: RenderPage, pages: Page[], signal: AbortSignal | undefined, use: (page: Page, image: string) => void): Promise<void> {
   const aborted = () => new DOMException('Export cancelled', 'AbortError');
   const abortion = new Promise<never>((_, reject) => {
     if (signal?.aborted) reject(aborted());
@@ -111,18 +102,40 @@ async function pdfPages(
   });
   abortion.catch(() => {}); // only observed through the races below
   const run = <T,>(p: Promise<T>) => Promise.race([p, abortion]);
+  await withoutChartMotion(async () => {
+    for (const p of pages) {
+      if (signal?.aborted) throw aborted();
+      const el = await run(renderPage(p.name));
+      use(p, await run(toPng(el, { ...imageOptions, width: p.width, height: p.height })));
+    }
+  });
+  if (signal?.aborted) throw aborted();
+}
+
+/**
+ * One PDF page per report page, in order, sized to the page's own aspect ratio (px units) and oriented by its shape,
+ * the page picture filling it.
+ */
+export async function exportReportPdf(renderPage: RenderPage, pages: Page[], fileName: string, signal?: AbortSignal): Promise<void> {
+  if (pages.length === 0) return;
   const { jsPDF } = await import('jspdf');
   let doc: InstanceType<typeof jsPDF> | undefined;
-  for (const p of pages) {
-    if (signal?.aborted) throw aborted();
-    const el = await run(renderPage(p.name));
-    const image = await run(toPng(el, { ...imageOptions, width: p.width, height: p.height }));
+  await eachPage(renderPage, pages, signal, (p, image) => {
     // jsPDF swaps the format's sides to match the orientation, so it must follow the page's own shape.
     const o = p.width >= p.height ? 'landscape' : 'portrait';
     if (!doc) doc = new jsPDF({ orientation: o, unit: 'px', format: [p.width, p.height], compress: true });
     else doc.addPage([p.width, p.height], o);
     doc.addImage(image, 'PNG', 0, 0, p.width, p.height);
-  }
-  if (signal?.aborted) throw aborted();
+  });
   await downloadBlob(doc!.output('blob'), fileName);
+}
+
+/** The report as one web page with a tab for each page. `contents` says in words what is on a page, for screen readers. */
+export async function exportReportHtml(
+  renderPage: RenderPage, pages: Page[], title: string, contents: (p: Page) => string[], fileName: string, signal?: AbortSignal,
+): Promise<void> {
+  if (pages.length === 0) return;
+  const shots: SnapshotPage[] = [];
+  await eachPage(renderPage, pages, signal, (p, image) => shots.push({ name: p.displayName, width: p.width, height: p.height, image, contents: contents(p) }));
+  await downloadBlob(new Blob([snapshotHtml(title, new Date(), shots)], { type: 'text/html;charset=utf-8' }), fileName);
 }

@@ -1668,3 +1668,6 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-formats__note { margin: 0; color: var(--odx-text-2); font-size: var(--odx-fs-sm); }
 .odx-sheets__item small { color: var(--odx-text-2); font-size: var(--odx-fs-sm); font-variant-numeric: tabular-nums; }
 .odx-typegrid__more { align-self: flex-start; }
+
+/* Pictures of pages: a scrollbar can't be used there and would cover the text */
+.odx-export-stage * { scrollbar-width: none; }

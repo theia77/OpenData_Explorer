@@ -17,6 +17,7 @@ If you already have 0.2.0 or later, install this version over it, without uninst
 - **A ribbon laid out like Power BI's**, with copy and paste, Format painter, Enter data, Quick measure, Pause visuals and a command search.
 - **Shapes, pictures and buttons** on report pages. A button can go to a page, go back, open a web address or show a bookmark.
 - **Export a visual's data to Excel**, as well as CSV, with every row and with real numbers and dates.
+- **Export the report as a web page**: one HTML file that opens in any browser, with a tab for each page.
 - **Bookmarks** keep a page as it looks, to come back to.
 - **Slicers** as dropdowns, ranges and relative dates, with search. They can follow each other across pages, or wait for an **Apply all slicers** button.
 - **Dates**: a date table, time comparisons such as year to date, and drilling from year to month to day.

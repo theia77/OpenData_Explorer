@@ -23,7 +23,7 @@ import { EnterDataDialog } from './data/EnterDataDialog';
 import { CommandSearch, commandsOf } from './shell/CommandSearch';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
-import { ApplySlicers, Formats, SimpleMode, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
+import { ApplySlicers, FileCode, Formats, SimpleMode, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileSpreadsheet, FileText, House, Table, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
@@ -68,7 +68,7 @@ import { applyStep, datasetModel } from '../data/dataset';
 import type { CanvasEditing } from './Canvas';
 import { messageOf, type LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
-import { downloadBlob, exportData, exportNodePng, exportReportPdf } from '../export/export';
+import { downloadBlob, exportData, exportNodePng, exportReportHtml, exportReportPdf } from '../export/export';
 import { Canvas } from './Canvas';
 import { DataView } from './data/DataView';
 import { visualFileName } from './VisualMenu';
@@ -233,7 +233,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   const stageTracker = useMemo(createExportTracker, []);
   const [stagePage, setStagePage] = useState<Page>();
   const stageResolve = useRef<(el: HTMLElement) => void>();
-  const [exporting, setExporting] = useState<'png' | 'pdf' | 'data'>();
+  const [exporting, setExporting] = useState<'png' | 'pdf' | 'html' | 'data'>();
   /** The interaction state when the PDF started: the live UI cannot disturb the pages being rendered. */
   const [stageState, setStageState] = useState<InteractionState>();
   const abort = useRef<AbortController>();
@@ -433,7 +433,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   };
 
   const onStageReady = useRef((el: HTMLElement) => stageResolve.current?.(el)).current;
-  const runExport = async (kind: 'png' | 'pdf' | 'data', job: () => Promise<void>) => {
+  const runExport = async (kind: 'png' | 'pdf' | 'html' | 'data', job: () => Promise<void>) => {
     setExportError(undefined);
     setExporting(kind);
     try {
@@ -458,18 +458,19 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     if (!v || !data) throw new Error('The selected visual has no data to export.');
     await exportData(kind, data.columns, data.rows, visualFileName(page, v));
   });
-  const exportPdf = () => {
+  const exportPages = (kind: 'pdf' | 'html') => {
     const ac = new AbortController();
     abort.current = ac;
     setStageState(state);
-    return runExport('pdf', () => exportReportPdf(
-    (name) => new Promise<HTMLElement>((resolve) => {
+    const render = (name: string) => new Promise<HTMLElement>((resolve) => {
       stageResolve.current = resolve;
       setStagePage(pages.find((p) => p.name === name));
-    }),
-      pages, `${reportName}.pdf`, ac.signal,
-    ));
+    });
+    return runExport(kind, () => (kind === 'pdf' ? exportReportPdf(render, pages, `${reportName}.pdf`, ac.signal)
+      : exportReportHtml(render, pages, project.project.name, (p) => p.visuals.filter((v) => !hiddenNow(v)).map(describe), `${reportName}.html`, ac.signal)));
   };
+  const exportPdf = () => exportPages('pdf');
+  const exportHtml = () => exportPages('html');
 
   const visual = page?.visuals.find((v) => v.name === selected && !hiddenNow(v));
   const visualTitle = visual && strProp(visual.vcObjects, 'title', 'text');
@@ -904,6 +905,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   const exportItems: MenuItem[] = [
     { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
     { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
+    { label: 'Report as a web page (HTML)', icon: <FileCode size={16} aria-hidden="true" />, onSelect: () => void exportHtml() },
     { label: "Selected visual's data (Excel)", icon: <FileSpreadsheet size={16} aria-hidden="true" />, onSelect: () => void exportSelected('xlsx'), disabled: selected === undefined, divider: true },
     { label: "Selected visual's data (CSV)", icon: <Table size={16} aria-hidden="true" />, onSelect: () => void exportSelected('csv'), disabled: selected === undefined },
   ];
@@ -969,6 +971,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     ...(ds ? [{ label: simple ? 'Show all tools' : 'Simple mode', icon: <SimpleMode size={16} aria-hidden="true" />, onSelect: toggleSimple }] : []),
     { label: 'Export this page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng(), disabled: busy || !page || offReport, divider: true },
     { label: 'Export report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf(), disabled: busy || !page || offReport },
+    { label: 'Export report as a web page (HTML)', icon: <FileCode size={16} aria-hidden="true" />, onSelect: () => void exportHtml(), disabled: busy || !page || offReport },
   ];
   const view_ = viewTab({
     simple: ds ? toggleSimple : undefined,
@@ -1459,13 +1462,13 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
         />
       )}
       <Dialog
-        open={exporting === 'pdf'} title="Exporting PDF" onClose={noop} dismissible={false}
+        open={exporting === 'pdf' || exporting === 'html'} title={exporting === 'html' ? 'Exporting web page' : 'Exporting PDF'} onClose={noop} dismissible={false}
         actions={<Button onClick={() => abort.current?.abort()}>Cancel</Button>}
       >
         <div className="odx-row">
-          <Spinner size={16} label="Exporting PDF" />
+          <Spinner size={16} label="Exporting" />
           <span>
-            {stagePage ? `Rendering page ${pages.indexOf(stagePage) + 1} of ${pages.length}: ${stagePage.displayName}` : 'Preparing PDF\u2026'}
+            {stagePage ? `Rendering page ${pages.indexOf(stagePage) + 1} of ${pages.length}: ${stagePage.displayName}` : 'Preparing\u2026'}
           </span>
         </div>
       </Dialog>
