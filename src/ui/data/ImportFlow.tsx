@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { Engine } from '../../engine/engine';
 import { createDataset, importCsv, type Dataset, type ImportedTable } from '../../data/dataset';
+import { startWithDeviceFormats } from '../../data/formats';
 import { importSheet, readWorkbook, type SheetInfo, type Workbook } from '../../data/xlsx';
 import { importKind } from '../../data/workspace';
 import { Button, Dialog } from '../kit';
@@ -76,7 +77,7 @@ export function useImport(createEngine: () => Promise<Engine>): {
     try {
       if (supported.length > 0 && !ds) {
         setStatus('Starting the engine');
-        ds = createDataset(await createEngine());
+        ds = startWithDeviceFormats(createDataset(await createEngine()));
         created = true;
       }
       for (const file of supported) {

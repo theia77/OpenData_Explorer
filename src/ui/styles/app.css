@@ -1662,3 +1662,9 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-slicer__tile:disabled { opacity: 0.45; cursor: default; }
 .odx-slicer__find { display: flex; gap: 6px; padding-top: 2px; }
 .odx-slicer__find input { flex: 1; min-width: 0; }
+
+/* Default formats, and simple mode's shorter list of visuals */
+.odx-formats__example { display: flex; flex-wrap: wrap; gap: var(--odx-s-2) var(--odx-s-5); margin: 0; padding: var(--odx-s-3); border: 1px solid var(--odx-border); border-radius: var(--odx-r-md); font-size: var(--odx-fs-lg); font-variant-numeric: tabular-nums; }
+.odx-formats__note { margin: 0; color: var(--odx-text-2); font-size: var(--odx-fs-sm); }
+.odx-sheets__item small { color: var(--odx-text-2); font-size: var(--odx-fs-sm); font-variant-numeric: tabular-nums; }
+.odx-typegrid__more { align-self: flex-start; }

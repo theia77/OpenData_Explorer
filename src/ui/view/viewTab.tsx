@@ -1,4 +1,4 @@
-import { Bookmark, Database, Filter, LayoutGrid, ListTree, Phone, Scan, SyncSlicers } from '../icons';
+import { Bookmark, Database, Filter, LayoutGrid, ListTree, Phone, Scan, SimpleMode, SyncSlicers } from '../icons';
 import type { RibbonCommand, RibbonTab } from '../shell/Ribbon';
 import { performanceCommand } from './moreTabs';
 import type { PageView, ViewPrefs } from './prefs';
@@ -21,11 +21,13 @@ interface Options {
   offReport: boolean;
   /** The page as a phone shows it; absent where it can't be. */
   mobile?: { on: boolean; disabled: boolean; toggle: () => void };
+  /** Switches simple mode; absent where nothing can be built. */
+  simple?: () => void;
   panes: { filters: PaneToggle; viz?: PaneToggle; data?: PaneToggle; selection: PaneToggle; bookmarks?: PaneToggle; sync?: PaneToggle; performance: PaneToggle };
 }
 
 /** The ribbon's View tab. */
-export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, mobile, panes }: Options): RibbonTab {
+export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, mobile, simple, panes }: Options): RibbonTab {
   const tick = (id: 'gridlines' | 'snap' | 'lock', label: string, title: string): RibbonCommand => ({
     id, label, title, size: 'small', icon: null, checked: prefs[id], disabled: offReport,
     onSelect: () => setPrefs({ [id]: !prefs[id] }),
@@ -35,6 +37,12 @@ export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, mobi
   });
   return {
     id: 'view', label: 'View', groups: [
+      ...(simple ? [{
+        id: 'mode', label: 'Tools', commands: [{
+          id: 'simple-mode', label: 'Simple mode', icon: <SimpleMode size={20} aria-hidden="true" />, pressed: prefs.simple, onSelect: simple,
+          title: 'Show only the tools a first report needs. Nothing in the report changes',
+        }],
+      }] : []),
       {
         id: 'scale', label: 'Scale to fit', commands: [{
           id: 'page-view', label: 'Page view', icon: <Scan size={20} aria-hidden="true" />, title: 'How the page is sized', disabled: offReport,

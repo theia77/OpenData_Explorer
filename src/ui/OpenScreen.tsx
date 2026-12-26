@@ -17,6 +17,7 @@ import { openReport as downloadReport, type ReportRow, type Role } from '../sync
 import { LocateFileDialog } from './LocateFileDialog';
 import { useImport } from './data/ImportFlow';
 import { createDataset } from '../data/dataset';
+import { startWithDeviceFormats } from '../data/formats';
 import { datasetProject } from '../data/workspace';
 import { openOdx } from '../data/odx';
 import { receiveFiles } from '../app/incoming';
@@ -190,7 +191,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     reset();
     setStatus('Starting the engine');
     try {
-      onLoaded(datasetProject(createDataset(await createEngine()), 'Untitled'));
+      onLoaded(datasetProject(startWithDeviceFormats(createDataset(await createEngine())), 'Untitled'));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

@@ -7,7 +7,7 @@ import type { LoadedProject } from '../../app/loadProject';
 import type { FieldRef, Literal, Visual } from '../../report/types';
 import { objectProp } from '../../report/load';
 import {
-  displayUnitFromPbi, formatValue, formatWithUnits, type DisplayUnit, type Grouping as NumberGrouping,
+  displayUnitFromPbi, formatValue, formatWithUnits, GROUPED, type DisplayUnit, type Grouping as NumberGrouping,
 } from '../../format/format';
 import { useReportToExport, type CsvSource } from '../exportState';
 import { PAUSED_MESSAGE } from './paused';
@@ -201,9 +201,13 @@ function planQueries({ project, page, visual, state }: Pick<VisualProps, 'projec
 
 /** The format string of a field shown as a value or a category (undefined for counts and unformatted fields). */
 export function fieldFormat(model: Model, f: FieldRef): string | undefined {
-  if (f.kind === 'measure') return findMeasure(model, f.name, f.table)?.formatString;
-  if (f.kind === 'aggregation' && (f.fn === 'count' || f.fn === 'distinctcount')) return undefined;
-  return findColumn(model, f.table, f.name)?.formatString;
+  const total = model.groupTotals ? GROUPED : undefined;
+  if (f.kind === 'measure') return findMeasure(model, f.name, f.table)?.formatString ?? total;
+  if (f.kind === 'aggregation' && (f.fn === 'count' || f.fn === 'distinctcount')) return total;
+  const c = findColumn(model, f.table, f.name);
+  // The highest year stays 2025, not 2,025: only what adds up counts as a total.
+  const adds = f.kind === 'aggregation' && f.fn !== 'min' && f.fn !== 'max' && c?.summarizeBy !== 'none';
+  return c?.formatString ?? (adds ? total : undefined);
 }
 
 export type LabelFormat = (v: Literal, formatString: string | undefined, scaleMax: number) => string;

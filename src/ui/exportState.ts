@@ -12,7 +12,7 @@ export interface CsvSource { columns: CsvColumn[]; rows: Row[] }
 export function columnKind(model: Model, f: FieldRef): Pick<CsvColumn, 'date' | 'format'> {
   const counts = f.kind === 'aggregation' && (f.fn === 'count' || f.fn === 'distinctcount');
   const c = f.kind === 'measure' ? undefined : findColumn(model, f.table, f.name);
-  if (c?.dataType === 'dateTime' && !counts) return { date: true };
+  if (c?.dataType === 'dateTime' && !counts) return { date: true, ...(c.formatString ? { format: c.formatString } : {}) };
   const format = counts ? undefined : f.kind === 'measure' ? findMeasure(model, f.name, f.table)?.formatString : c?.formatString;
   return format ? { format } : {};
 }

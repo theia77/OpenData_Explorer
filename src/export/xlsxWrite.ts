@@ -11,7 +11,7 @@ const ISO = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d):(\d\d)(?:\.\d+)?)?$/;
 /** Excel counts days from here; before March 1900 its calendar is wrong by a day. */
 const FIRST_DAY = Date.UTC(1900, 2, 1);
 const EPOCH = Date.UTC(1899, 11, 30);
-const LITERAL = '(?:[ ()-]|\\\\?[$₹€£¥]|"[^"\\\\]*")*';
+const LITERAL = '(?:[ ()-]|\\\\?[$₹€£¥]|"[^"\\\\]*"|\\[\\$[^\\]"-]+\\])*';
 const SECTION = new RegExp(`^${LITERAL}(?:#,)?#*0+(?:\\.[0#]+)?%?${LITERAL}$`);
 /**
  * A number format as Excel's, or undefined when it isn't surely the same there: the plain number is then shown. Excel
@@ -20,7 +20,7 @@ const SECTION = new RegExp(`^${LITERAL}(?:#,)?#*0+(?:\\.[0#]+)?%?${LITERAL}$`);
 export function excelFormat(format: string): string | undefined {
   const parts = format.split(';');
   if (parts.length > 3 || !parts.every((p) => SECTION.test(p))) return undefined;
-  return format.replace(/"[^"]*"|\\?([$₹€£¥])/g, (all, sign?: string) => (sign ? `"${sign}"` : all));
+  return format.replace(/"[^"]*"|\[[^\]]*\]|\\?([$₹€£¥])/g, (all, sign?: string) => (sign ? `"${sign}"` : all));
 }
 
 /** Text as XML. Characters XML cannot hold are written the way Excel writes them (_x0001_). */
@@ -59,7 +59,8 @@ export async function toXlsx(columns: CsvColumn[], rows: Row[], sheetRows = SHEE
   // Styles 0: plain, 1: header, then one per column that has a format.
   const formats: string[] = [];
   const styles = columns.map((c) => {
-    const format = c.date ? (rows.some((r) => /[T ](?!00:00:00)/.test(String(r[c.key] ?? ''))) ? 'yyyy-mm-dd hh:mm:ss' : 'yyyy-mm-dd')
+    const day = c.format?.replace('[t]', '') ?? '';
+    const format = c.date ? (/^[dmy\s\-/.,]+$/.test(day) ? day : 'yyyy-mm-dd') + (rows.some((r) => /[T ](?!00:00:00)/.test(String(r[c.key] ?? ''))) ? ' hh:mm:ss' : '')
       : c.format ? excelFormat(c.format) : undefined;
     return format === undefined ? 0 : formats.push(format) + 1;
   });

@@ -40,7 +40,8 @@ async function check(ds: Dataset, m: Measure, others: Measure[]): Promise<{ ok: 
     if (e instanceof DaxSyntaxError) return no(`Syntax error: ${e.message}`);
     throw e;
   }
-  const formatString = m.formatString?.trim() || undefined;
+  // A symbol in brackets stays when the number is shortened (₹1.2 Cr); written plainly, a format can't be shortened.
+  const formatString = m.formatString?.trim().replace(/^\\?([$₹€£¥])(?=[#0][#0,.]*$)/, '[$$$1]') || undefined;
   if (formatString !== undefined) {
     try {
       formatValue(1234.5, formatString, 'international');

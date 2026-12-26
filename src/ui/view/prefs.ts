@@ -4,11 +4,15 @@ import { useEffect, useState } from 'react';
 export type PageView = 'page' | 'width' | 'actual';
 
 /** How the report is looked at and edited. Kept in this browser; never part of the report. */
-export interface ViewPrefs { gridlines: boolean; snap: boolean; lock: boolean; ribbonCollapsed: boolean; pageView: PageView }
+export interface ViewPrefs {
+  gridlines: boolean; snap: boolean; lock: boolean; ribbonCollapsed: boolean; pageView: PageView;
+  /** Only the tools a first report needs are shown. */
+  simple: boolean;
+}
 
 const KEY = 'odx-view';
-const DEFAULTS: ViewPrefs = { gridlines: false, snap: false, lock: false, ribbonCollapsed: false, pageView: 'page' };
-const FLAGS = ['gridlines', 'snap', 'lock', 'ribbonCollapsed'] as const;
+const DEFAULTS: ViewPrefs = { gridlines: false, snap: false, lock: false, ribbonCollapsed: false, pageView: 'page', simple: false };
+const FLAGS = ['gridlines', 'snap', 'lock', 'ribbonCollapsed', 'simple'] as const;
 
 function read(): ViewPrefs {
   const out = { ...DEFAULTS };

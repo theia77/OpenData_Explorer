@@ -49,7 +49,7 @@ Imported data opens in the Report view, ready to build on. The title bar has **S
 
 - **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export** (the page as a picture, the report as a PDF, or the selected visual's data).
 - **Insert**: **New page** (blank, or a copy of this page), each visual type, and **Text box**, **Buttons**, **Shapes** and **Image**.
-- **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **New column**, **New table**, **Date table**, **Mark as date table** and **Time comparison**.
+- **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **New column**, **New table**, **Date table**, **Mark as date table**, **Time comparison** and **Default formats**.
 - **Design**: the themes side by side, **Customise theme**, **Download theme**, **Import theme**, **Page size**, **Page background** and **Wallpaper**.
 - **View**: see [The ribbon and the View tab](#the-ribbon-and-the-view-tab).
 - **Optimize**: **Pause visuals**, **Refresh visuals**, **Apply all slicers**, **Clear all slicers** and **Performance analyzer**.
@@ -74,6 +74,14 @@ The **Selection** pane lists the page's visuals from front to back. For imported
 **Sync slicers** makes other pages follow the selected slicer. A page without that slicer gets a hidden copy, which filters it all the same; tick Visible to show it there. **Apply all slicers** (Optimize tab) adds a button to the page: picks in the page's slicers then wait until it is clicked.
 
 **Mobile layout** lays a page out for a phone. **Arrange automatically** puts the visuals under each other, and you can move, resize or leave out any of them; the desktop page stays as it is. A phone opens a page with such a layout in it, to look at and filter. Visuals left out still filter the page.
+
+**Simple mode** (View tab, or the File menu) leaves only the tools a first report needs: fewer tabs and buttons, the Report and Data views, and the eight most used visuals, with **Show all visuals** under them. Nothing in the report changes, and visuals of other types keep working. **Show all tools** on the Home tab brings everything back. The choice is kept in this browser.
+
+### Numbers, money and dates
+
+**Default formats** (Modeling tab) sets how the whole report shows its values: Indian digits (12,34,567, shortened to lakh and crore, as 12.3L and 1.2Cr) or international ones (1,234,567 and 1.2M), the currency symbol, and the date format. Undo takes it back. Tick **Use these for new reports on this device** and every new report starts that way. Until you choose, digits follow the language of the device of whoever is looking.
+
+One column is set in the Data view: its menu has **Format**, with whole number, two decimals, percentage or currency for numbers, and a date format for dates. Only the look changes, never the values, and the Excel export carries it. A date that has a time of day keeps showing it. New measures have a currency format too. Symbols are only put before a number: the app does not convert between currencies. Reports with formats of their own open in this version of the app or newer.
 
 ### Shaping tables in the Data view
 
@@ -159,6 +167,20 @@ The Model view shows each table with its columns, and its relationships as lines
 ### Saving and opening
 
 **Save** (Ctrl+S) writes your tables, their applied steps, measures, relationships, report pages and slicer and filter choices to one `.odx` file. Where the browser has no save dialog, the file is downloaded. Each table is read back and compared while saving; if it would not come back the same, nothing is saved. The header shows **Saved** or **Not saved**. Open the file from the start page. Undo history is not kept. The file holds a copy of your data, so share it only with people who may see the data.
+
+### How much data it takes
+
+Measured with `scripts/big-file.mjs` on a laptop with 8 GB of memory, about 2 GB of it free, in Chrome. The file is a CSV of sales with 8 columns; the charts are the seven visuals of the suggested first page.
+
+| Rows | File | Open | First charts | Save |
+| --- | --- | --- | --- | --- |
+| 100,000 | 6 MB | 5 s | under 1 s | 2 s |
+| 1,000,000 | 57 MB | 23 s | 1 s | 19 s |
+| 2,000,000 | 115 MB | 48 s | 3 s | 46 s |
+| 3,000,000 | 173 MB | 64 s | 3 s | stopped: too little memory left |
+| 5,000,000 | 289 MB | 107 s | 5 s | not finished when the test stopped after a minute |
+
+So on such a laptop, up to about two million rows can be opened, charted and saved. More can be opened and charted, but may not save: saving reads each table back to compare it, which needs memory of its own. More columns or long texts lower these numbers. Phones were not measured.
 
 ## Privacy
 

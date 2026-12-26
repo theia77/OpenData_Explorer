@@ -12,12 +12,15 @@ import { AppliedSteps } from './AppliedSteps';
 import { GroupDialog, ReplaceDialog, SplitDialog, UnpivotDialog } from './CleanDialogs';
 import { ChangeTypeDialog, ColumnMenu, RenameDialog } from './ColumnMenu';
 import { DataGrid } from './DataGrid';
+import { canFormat } from '../builder/FormatsDialog';
 import { FormulaDialog, type FormulaTarget } from '../builder/FormulaDialog';
 
 interface Props {
   project: LoadedProject;
   /** Receives the shaped or extended project (an imported dataset only). */
   onChange?: (next: LoadedProject) => void;
+  /** Opens the format of a column. */
+  onFormat?: (table: string, column: string) => void;
   /** Receives the status-bar text for the selected table. */
   onStatus?: (text: string) => void;
   /** Receives the selected table's name. */
@@ -34,7 +37,7 @@ type Dialog = { kind: 'rename' | 'type' | 'split' | 'replace'; column: string } 
 type Focus = { column: string } | { columnIndex: number } | { step: number } | { table: string };
 
 /** The Data view: the model's tables on the left and the selected table's grid; an imported dataset can also be shaped. */
-export function DataView({ project, onChange, onStatus, onTable, focusOnMount, reveal }: Props) {
+export function DataView({ project, onChange, onFormat, onStatus, onTable, focusOnMount, reveal }: Props) {
   const { tables, unsupported } = project.model;
   const ds = project.dataset;
   const [selected, setSelected] = useState(reveal?.table ?? tables[0]?.name);
@@ -195,6 +198,7 @@ export function DataView({ project, onChange, onStatus, onTable, focusOnMount, r
         onRename={() => setDialog({ kind: 'rename', column })}
         onChangeType={() => setDialog({ kind: 'type', column })}
         onRemove={() => void remove(column)}
+        onFormat={onFormat && canFormat(project.model, project.report, table.name, column) ? () => onFormat(table.name, column) : undefined}
         isText={table.columns.find((c) => c.name === column)?.dataType === 'string'}
         onSplit={() => setDialog({ kind: 'split', column })}
         onReplace={() => setDialog({ kind: 'replace', column })}

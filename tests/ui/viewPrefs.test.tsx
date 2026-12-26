@@ -5,7 +5,7 @@ import { useViewPrefs } from '../../src/ui/view/prefs';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const DEFAULTS = { gridlines: false, snap: false, lock: false, ribbonCollapsed: false, pageView: 'page' };
+const DEFAULTS = { gridlines: false, snap: false, lock: false, ribbonCollapsed: false, pageView: 'page', simple: false };
 
 function storage(initial?: string) {
   const data = new Map<string, string>(initial === undefined ? [] : [['odx-view', initial]]);
@@ -16,9 +16,9 @@ test('defaultsThenRemembersAChange', () => {
   storage();
   const first = renderHook(() => useViewPrefs());
   expect(first.result.current[0]).toEqual(DEFAULTS);
-  act(() => first.result.current[1]({ gridlines: true, pageView: 'width' }));
-  expect(first.result.current[0]).toEqual({ ...DEFAULTS, gridlines: true, pageView: 'width' });
-  expect(renderHook(() => useViewPrefs()).result.current[0]).toEqual({ ...DEFAULTS, gridlines: true, pageView: 'width' });
+  act(() => first.result.current[1]({ gridlines: true, pageView: 'width', simple: false }));
+  expect(first.result.current[0]).toEqual({ ...DEFAULTS, gridlines: true, pageView: 'width', simple: false });
+  expect(renderHook(() => useViewPrefs()).result.current[0]).toEqual({ ...DEFAULTS, gridlines: true, pageView: 'width', simple: false });
 });
 
 test('ignoresStoredValuesThatMakeNoSense', () => {

@@ -1,6 +1,7 @@
 import type { Literal } from '../report/types';
 
-export type Grouping = 'international' | 'indian';
+/** 'lakh': Indian digit groups, and big numbers shortened to lakh and crore. */
+export type Grouping = 'international' | 'indian' | 'lakh';
 export type DisplayUnit = 'none' | 'auto' | 'K' | 'M' | 'bn' | 'T' | 'lakh' | 'crore';
 
 /** 'en-IN' defaults to Indian digit grouping. */
@@ -89,6 +90,13 @@ function splitSections(fmt: string): string[] {
   return out.slice(0, 3);
 }
 
+/** A total without a format of its own, with thousands separators (see Model.groupTotals). */
+export const GROUPED = '[g]';
+/** Ends a date format: a time of day, where a value has one, is shown after the date. */
+export const DATE_ANY_TIME = '[t]';
+/** A currency symbol in brackets before a plain number format: the symbol stays when the number is shortened. */
+const CURRENCY_FORMAT = /^\[\$([^\]]+)\]([0#,.]+)$/;
+
 function unsupported(reason: string): never {
   throw new Error(`Unsupported number format: ${reason}`);
 }
@@ -109,6 +117,10 @@ function parseSection(src: string): Section {
       const j = src.indexOf('"', i + 1);
       const end = j < 0 ? src.length : j;
       addLit(src.slice(i + 1, end));
+      i = end;
+    } else if (c === '[' && src[i + 1] === '$' && src.indexOf(']', i) > i + 2) {
+      const end = src.indexOf(']', i);
+      addLit(src.slice(i + 2, end));
       i = end;
     } else if (c === '\\') {
       if (i + 1 < src.length) addLit(src[i + 1]);
@@ -198,6 +210,10 @@ function formatNumber(v: number, formatString: string | undefined, grouping: Gro
   if (Number.isNaN(v)) return 'NaN';
   if (!Number.isFinite(v)) return v > 0 ? 'Infinity' : '-Infinity';
   if (formatString === undefined || formatString === '') return generalNumber(v);
+  if (formatString === GROUPED) {
+    const m = /^(-?)(\d+)(\.\d+)?$/.exec(generalNumber(tidyDecimal(v)));
+    return m ? `${m[1]}${groupInt(m[2], grouping)}${m[3] ?? ''}` : generalNumber(v);
+  }
   const sections = splitSections(formatString).map(parseSection);
   const neg = v < 0;
   const abs = Math.abs(v);
@@ -233,9 +249,9 @@ export function tidyDecimal(v: number): number {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const ISO_DATE_VALUE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?$/;
+const ISO_DATE_VALUE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2})(:\d{2})(?:\.\d+)?)?$/;
 /** Date tokens, quoted text and separators; a format with anything else (times, named formats) is not handled here. */
-const DATE_TOKEN = /yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|"[^"]*"|\\.|[\s\-/.,]/gy;
+const DATE_TOKEN = /yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|"[^"]*"|\\.|\[t\]|[\s\-/.,]/gy;
 
 /**
  * A date value (ISO text, as the engine returns it) in a Power BI date format such as `mmm yyyy` or `dd/mm/yyyy`, in
@@ -265,6 +281,7 @@ export function formatDateText(v: string, formatString: string): string | undefi
       case 'ddd': out += DAYS[weekday].slice(0, 3); break;
       case 'dd': out += pad(day); break;
       case 'd': out += String(day); break;
+      case DATE_ANY_TIME: if (d[4] && d[4] + d[5] !== '00:00:00') out += ` ${d[4]}${d[5] === ':00' ? '' : d[5]}`; break;
       default: out += t.startsWith('"') ? t.slice(1, -1) : t.startsWith('\\') ? t.slice(1) : t;
     }
   }
@@ -287,8 +304,9 @@ const UNIT: Record<Exclude<DisplayUnit, 'none' | 'auto'>, { div: number; suffix:
   crore: { div: 1e7, suffix: 'Cr' },
 };
 
-function autoUnit(scaleMax: number): DisplayUnit {
+function autoUnit(scaleMax: number, grouping: Grouping): DisplayUnit {
   const m = Math.abs(scaleMax);
+  if (grouping === 'lakh' && m >= 1e5) return m >= 1e7 ? 'crore' : 'lakh';
   if (m >= 1e12) return 'T';
   if (m >= 1e9) return 'bn';
   if (m >= 1e6) return 'M';
@@ -314,9 +332,10 @@ export function formatWithUnits(
   scaleMax: number,
 ): string {
   if (v === null) return '';
-  const u: DisplayUnit = unit === 'auto' ? autoUnit(scaleMax) : unit;
+  const u: DisplayUnit = unit === 'auto' ? autoUnit(scaleMax, grouping) : unit;
   if (u === 'none' || u === 'auto') return formatNumber(formatString ? v : tidyDecimal(v), formatString, grouping);
-  if (formatString !== undefined && formatString.trim().toLowerCase() !== 'general' && !PLAIN_NUMBER_FORMAT.test(formatString)) {
+  const symbol = CURRENCY_FORMAT.exec(formatString ?? '')?.[1] ?? '';
+  if (symbol === '' && formatString !== undefined && formatString !== GROUPED && formatString.trim().toLowerCase() !== 'general' && !PLAIN_NUMBER_FORMAT.test(formatString)) {
     unsupported(`display units with the literal text, currency or percent of "${formatString}"`);
   }
   if (!Number.isFinite(v)) return formatNumber(v, undefined, grouping);
@@ -324,5 +343,5 @@ export function formatWithUnits(
   const d = decimals ?? 1;
   const r = fixedHalfUp(Math.abs(v / div), d);
   const sign = v < 0 && !/^0*$/.test(r.int + r.frac) ? '-' : '';
-  return `${sign}${groupInt(r.int, grouping)}${d > 0 ? '.' + r.frac : ''}${suffix}`;
+  return `${sign}${symbol}${groupInt(r.int, grouping)}${d > 0 ? '.' + r.frac : ''}${suffix}`;
 }

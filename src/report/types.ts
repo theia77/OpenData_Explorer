@@ -105,4 +105,17 @@ export interface Report {
   /** The highest number a built filter (`f<n>`) has had in this report, so a removed filter's name is not reused. */
   lastFilterNumber?: number;
   bookmarks?: Bookmark[];
+  /** How a built report shows its numbers and dates (src/data/formats.ts). */
+  formats?: ReportFormats;
+}
+
+export interface ReportFormats {
+  /** 1,234,567 with K and M, or 12,34,567 with lakh and crore; undefined: as the device of whoever looks at it. */
+  digits?: 'international' | 'indian';
+  /** The symbol of every column shown as currency. */
+  currency?: string;
+  /** The format of every date column without its own. */
+  date?: string;
+  /** Choices for single columns: a number style or a date format. */
+  columns?: { table: string; column: string; as: string }[];
 }

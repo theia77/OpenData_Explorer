@@ -10,6 +10,7 @@ import { MODEL_TYPE_MAP } from '../m/toSql';
 import { messageOf } from '../app/loadProject';
 import { freeName } from './order';
 import { DATE_PARTS, GROUP_LABELS, type DataColumn } from './steps';
+import { isFormats } from './formats';
 import type { ColumnRef } from './relationships';
 import type { Measure, Relationship } from '../model/types';
 import { slicerOfKey } from '../query/slicer';
@@ -21,7 +22,7 @@ import type { Condition, Literal, Report } from '../report/types';
  * forbids fetching it.)
  */
 /** The newest file format this app reads. Version 2 adds date steps; a file without one is still written as 1. */
-export const ODX_VERSION = 8;
+export const ODX_VERSION = 9;
 const FORMAT = 'opendata-explorer-report';
 
 /** What the user picked on the report: slicer selections and filter-card conditions. */
@@ -67,7 +68,7 @@ function snapshot(ds: Dataset, view: SavedView) {
   return {
     format: FORMAT,
     // The oldest version that reads it right: one that doesn't know a slicer's range would show every row instead.
-    version: ds.report.pages.some((p) => p.visuals.some((v) => NEW_IN_8.has(v.type))) ? 8 : needs7(ds) ? 7 : ds.report.pages.some((p) => p.visuals.some((v) => isElement(v.type))) ? 6 : ds.tables.some((t) => t.steps.some((s) => !['rename', 'remove', 'changeType', 'datePart'].includes(s.kind))) ? 5 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart' && s.part === 'date'))
+    version: ds.report.formats || ds.measures.some((m) => m.formatString?.startsWith('[$')) ? 9 : ds.report.pages.some((p) => p.visuals.some((v) => NEW_IN_8.has(v.type))) ? 8 : needs7(ds) ? 7 : ds.report.pages.some((p) => p.visuals.some((v) => isElement(v.type))) ? 6 : ds.tables.some((t) => t.steps.some((s) => !['rename', 'remove', 'changeType', 'datePart'].includes(s.kind))) ? 5 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart' && s.part === 'date'))
       || ds.report.pages.some((p) => p.visuals.some((v) => drillFields(v).length > 0)) ? 4 : view.filters.some(([name, c]) => c !== null && slicerOfKey(name) !== undefined) ? 3 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
     tables: ds.tables.map((t, i) => ({
       name: t.name,
@@ -178,7 +179,8 @@ const isTable = (t: unknown) => isObject(t)
 
 const isReport = (r: unknown) => isObject(r) && isObject(r.theme) && Array.isArray(r.filters)
   && every(r.pages, (p) => isObject(p) && isText(p.name) && every(p.visuals, isObject) && Array.isArray(p.filters))
-  && (r.pages as unknown[]).length > 0 && (r.bookmarks === undefined || every(r.bookmarks, isBookmark));
+  && (r.pages as unknown[]).length > 0 && (r.bookmarks === undefined || every(r.bookmarks, isBookmark))
+  && (r.formats === undefined || isFormats(r.formats));
 
 function checkManifest(m: unknown, zip: JSZip): Manifest {
   if (!isObject(m) || m.format !== FORMAT || !Number.isInteger(m.version)) throw new Error(NOT_A_REPORT);

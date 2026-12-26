@@ -16,6 +16,7 @@ import { normaliseLineEnds, toUtf8 } from './text';
 import { normaliseQueryTable } from './queryTypes';
 import { daxReferences } from '../dax/parse';
 import { freeName, numbered } from './order';
+import { columnFormat } from './formats';
 
 export interface ColumnProblem { column: string; reason: string }
 export interface ImportedTable {
@@ -659,6 +660,11 @@ const markOf = (ds: Dataset, table: string) => {
   return mark ? { dateColumn: mark.column } : {};
 };
 
+const formatOf = (ds: Dataset, table: string, c: DataColumn): { formatString?: string } => {
+  const formatString = c.derived ? DATE_PART_FORMATS[c.derived.part] : columnFormat(ds.report.formats, table, c.name, c.type);
+  return formatString === undefined ? {} : { formatString };
+};
+
 export function datasetModel(ds: Dataset): Model {
   const tables: Table[] = ds.tables.map((t) => ({
     name: t.name,
@@ -668,7 +674,7 @@ export function datasetModel(ds: Dataset): Model {
       dataType: c.type,
       sourceColumn: c.name,
       summarizeBy: c.type === 'int64' || c.type === 'double' || c.type === 'decimal' ? summarizeByFor(c.name) : 'none',
-      ...(c.derived ? { formatString: DATE_PART_FORMATS[c.derived.part] } : {}),
+      ...formatOf(ds, t.name, c),
       isHidden: false,
     })),
     measures: ds.measures.filter((m) => m.table.toLowerCase() === t.name.toLowerCase()),
@@ -687,5 +693,6 @@ export function datasetModel(ds: Dataset): Model {
     relationships: ds.relationships.map((r) => ({ ...r })),
     unsupported,
     docs: [],
+    ...(ds.report.formats?.digits ? { groupTotals: true } : {}),
   };
 }

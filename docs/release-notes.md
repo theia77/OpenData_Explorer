@@ -23,6 +23,8 @@ If you already have 0.2.0 or later, install this version over it, without uninst
 - **New column and New table** from formulas, and six more ways to clean data.
 - **A layout for phones** for each page.
 - **Themes side by side**, with six more of them.
+- **Default formats** for numbers, money and dates: Indian or international digits, lakh and crore, ₹ and other symbols, set once for a report or for all new ones.
+- **Simple mode** for beginners: only the tools a first report needs, with everything else one click away.
 
 ## Fixed
 

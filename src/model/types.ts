@@ -38,4 +38,6 @@ export interface Model {
   relationships: Relationship[];
   unsupported: UnsupportedItem[];
   docs: TmdlDocument[];
+  /** Totals without a format of their own get thousands separators (a built report whose digits were chosen). */
+  groupTotals?: boolean;
 }

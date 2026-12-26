@@ -1,3 +1,4 @@
+import { renameFormatColumns } from '../data/formats';
 import { defaultAggregation } from '../data/aggregation';
 import { TYPE_LABELS } from '../data/steps';
 import { findColumn, findMeasure } from '../model/load';
@@ -819,7 +820,8 @@ export function mapFieldRefs(r: Report, fn: (f: FieldRef) => FieldRef | null): R
 export function renameColumns(r: Report, table: string, renames: Map<string, string>): Report {
   if (renames.size === 0) return r;
   const lookup = new Map([...renames].map(([from, to]) => [from.toLowerCase(), to]));
-  return mapFieldRefs(r, (f) => {
+  const formats = renameFormatColumns(r.formats, table, lookup);
+  return mapFieldRefs(formats === r.formats ? r : { ...r, formats }, (f) => {
     if (f.kind === 'measure' || !eq(f.table, table)) return f;
     const to = lookup.get(f.name.toLowerCase());
     return to === undefined ? f : { ...f, name: to };

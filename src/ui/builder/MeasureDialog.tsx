@@ -1,14 +1,16 @@
+import { styleFormat } from '../../data/formats';
 import { useEffect, useRef, useState } from 'react';
 import { SquareFunction } from '../icons';
 import type { Measure, Model } from '../../model/types';
 import { Button, Dialog } from '../kit';
 
 /** Format presets of the dialog; "custom" shows a format string box. */
-const FORMATS: { id: string; label: string; format?: string }[] = [
+const formatsFor = (currency: string): { id: string; label: string; format?: string }[] => [
   { id: 'auto', label: 'Automatic' },
   { id: 'whole', label: 'Whole number (1,235)', format: '#,0' },
   { id: 'decimal', label: 'Decimal number (1,234.50)', format: '#,0.00' },
   { id: 'percent', label: 'Percentage (12.3%)', format: '0.0%' },
+  { id: 'currency', label: `Currency (${currency}1,234.50)`, format: styleFormat('currency', currency) },
   { id: 'custom', label: 'Custom format string' },
 ];
 
@@ -17,6 +19,8 @@ interface Props {
   model: Model;
   /** The measure being edited; a new one otherwise. */
   measure?: Measure;
+  /** The report's currency symbol. */
+  currency?: string;
   /** The home table a new measure starts with. */
   table?: string;
   /** Adds or updates the measure; resolves to the reason when it was refused. */
@@ -34,7 +38,8 @@ export function columnRef(table: string, column: string): string {
  * New measure / Edit measure: name, home table, DAX formula (with the home table's columns to insert), format. The
  * measure is checked by running it; a refusal is shown in the dialog and nothing changes.
  */
-export function MeasureDialog({ open, model, measure, table, onSubmit, onClose }: Props) {
+export function MeasureDialog({ open, model, measure, table, onSubmit, onClose, currency = '$' }: Props) {
+  const formats = formatsFor(currency);
   const [name, setName] = useState('');
   const [home, setHome] = useState('');
   const [formula, setFormula] = useState('');
@@ -49,7 +54,7 @@ export function MeasureDialog({ open, model, measure, table, onSubmit, onClose }
     setName(measure?.name ?? nextName(model));
     setHome(measure?.table ?? table ?? model.tables[0]?.name ?? '');
     setFormula(measure?.expression ?? '');
-    const preset = FORMATS.find((f) => f.format !== undefined && f.format === measure?.formatString);
+    const preset = formats.find((f) => f.format !== undefined && f.format === measure?.formatString);
     setFormatId(measure?.formatString === undefined ? 'auto' : preset ? preset.id : 'custom');
     setCustom(measure?.formatString ?? '');
     setError(undefined);
@@ -70,7 +75,7 @@ export function MeasureDialog({ open, model, measure, table, onSubmit, onClose }
   };
   const submit = async () => {
     if (busy) return;
-    const preset = FORMATS.find((f) => f.id === formatId);
+    const preset = formats.find((f) => f.id === formatId);
     const formatString = formatId === 'custom' ? custom.trim() || undefined : preset?.format;
     setBusy(true);
     setError(undefined);
@@ -127,7 +132,7 @@ export function MeasureDialog({ open, model, measure, table, onSubmit, onClose }
           <label className="odx-form__field odx-measure__grow">
             Format
             <select className="odx-input" value={formatId} onChange={(e) => setFormatId(e.target.value)}>
-              {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+              {formats.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
             </select>
           </label>
           {formatId === 'custom' && (

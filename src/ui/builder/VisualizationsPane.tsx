@@ -7,7 +7,8 @@ import { AGG_LABELS, aggregationsFor, DRILL_LEVELS, isBuilderType, LEGEND_CHARTS
 import { findColumn } from '../../model/load';
 import type { Model } from '../../model/types';
 import type { AggFn, Projection, Report, Visual } from '../../report/types';
-import { IconButton, Menu, type MenuItem } from '../kit';
+import { Button, IconButton, Menu, type MenuItem } from '../kit';
+import { SIMPLE_VISUALS } from '../view/simple';
 import type { EditOptions } from './useReportEditor';
 import { draggedField, endFieldDrag, startFieldDrag, type FieldDrag } from './fieldDrag';
 import { fieldIcon, VISUAL_ICONS } from './icons';
@@ -26,6 +27,8 @@ interface Props {
   onDropOnWell: (drag: FieldDrag, role: string) => void;
   /** Dates: what a date column in a well is shown by, and showing it by another period (absent: no choice offered). */
   dates?: DateChoices;
+  /** Simple mode: only the common visual types, with a button for the rest. */
+  simple?: boolean;
 }
 
 /** Shows a date column by its dates, month or year (src/data/dateParts.ts). */
@@ -38,11 +41,14 @@ const GRAINS: { grain: DateGrain; label: string }[] = [{ grain: 'day', label: 'D
 const typeLabel = labelOfType;
 
 /** The grid of visual types; the selected visual's type is pressed. Arrow keys move along the grid. */
-function TypeGrid({ current, onPick }: { current?: string; onPick: (t: BuilderVisualType) => void }) {
+function TypeGrid({ current, onPick, simple }: { current?: string; onPick: (t: BuilderVisualType) => void; simple?: boolean }) {
+  const [all, setAll] = useState(false);
+  // In simple mode the common ones, and always the selected visual's own.
+  const types = simple && !all ? VISUAL_TYPES.filter((t) => SIMPLE_VISUALS.includes(t.type) || t.type === current) : VISUAL_TYPES;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (e: KeyboardEvent, i: number) => {
     const cols = 6;
-    const n = VISUAL_TYPES.length;
+    const n = types.length;
     const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowDown' ? i + cols : e.key === 'ArrowUp' ? i - cols : -1;
     if (e.key.startsWith('Arrow') && to >= 0 && to < n) {
       e.preventDefault();
@@ -50,8 +56,9 @@ function TypeGrid({ current, onPick }: { current?: string; onPick: (t: BuilderVi
     }
   };
   return (
+    <>
     <div className="odx-typegrid" role="group" aria-label="Visual types">
-      {VISUAL_TYPES.map(({ type, label }, i) => {
+      {types.map(({ type, label }, i) => {
         const Icon = VISUAL_ICONS[type];
         return (
           <button
@@ -65,6 +72,8 @@ function TypeGrid({ current, onPick }: { current?: string; onPick: (t: BuilderVi
         );
       })}
     </div>
+    {simple && <Button size="sm" variant="subtle" className="odx-typegrid__more" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer visuals' : 'Show all visuals'}</Button>}
+    </>
   );
 }
 
@@ -182,7 +191,7 @@ function Well({ visual, spec, model, edit, onDrop, dates }: {
  * The Visualizations pane: the visual types, then for the selected visual its field wells (Build) or its format
  * options (Format).
  */
-export function VisualizationsPane({ model, visual, view, onPickType, edit, onDropOnWell, dates }: Props) {
+export function VisualizationsPane({ model, visual, view, onPickType, edit, onDropOnWell, dates, simple }: Props) {
   const [tab, setTab] = useState<'build' | 'format'>('build');
   const base = useId();
   const tabs = [{ id: 'build' as const, label: 'Build', Icon: Rows3 }, { id: 'format' as const, label: 'Format', Icon: Paintbrush }];
@@ -197,7 +206,7 @@ export function VisualizationsPane({ model, visual, view, onPickType, edit, onDr
   };
   return (
     <div className="odx-vizpane">
-      <TypeGrid current={builder?.type} onPick={onPickType} />
+      <TypeGrid current={builder?.type} onPick={onPickType} simple={simple} />
       <div className="odx-vizpane__tabs" role="tablist" aria-label="Visual settings">
         {tabs.map((t) => (
           <button

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LoadedProject } from '../../app/loadProject';
 import { BuilderError } from '../../builder/report';
+import { datasetModel } from '../../data/dataset';
 import { slicerOfKey } from '../../query/slicer';
 import type { InteractionState } from '../../query/visualQuery';
 import type { Model } from '../../model/types';
@@ -134,9 +135,11 @@ export function useReportEditor(
     const prev = set.report;
     set.report = next;
     history.current.base = next;
-    for (const a of staleInteractions(prev, next, s, p.model)) d(a);
-    seen.current = { report: next, model: p.model };
-    change?.({ ...p, report: next });
+    // The model carries the formats, so a change of them needs a new one.
+    const model = p.dataset && prev.formats !== next.formats ? datasetModel(p.dataset) : p.model;
+    for (const a of staleInteractions(prev, next, s, model)) d(a);
+    seen.current = { report: next, model };
+    change?.({ ...p, report: next, model });
     rerender((n) => n + 1);
   }, []);
 

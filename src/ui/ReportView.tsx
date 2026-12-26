@@ -23,7 +23,7 @@ import { EnterDataDialog } from './data/EnterDataDialog';
 import { CommandSearch, commandsOf } from './shell/CommandSearch';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
-import { ApplySlicers, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
+import { ApplySlicers, Formats, SimpleMode, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileSpreadsheet, FileText, House, Table, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
@@ -57,6 +57,9 @@ import type { FieldDrag } from './builder/fieldDrag';
 import { VISUAL_ICONS } from './builder/icons';
 import { TemplateDialog } from './builder/TemplateDialog';
 import { MeasureDialog } from './builder/MeasureDialog';
+import { ColumnFormatDialog, DefaultFormatsDialog, groupingOf } from './builder/FormatsDialog';
+import { deviceCurrency } from '../data/formats';
+import { SIMPLE_VISUALS, simplify } from './view/simple';
 import { useReportEditor } from './builder/useReportEditor';
 import { VisualizationsPane, type DateChoices } from './builder/VisualizationsPane';
 import { columnForGrain, dateGrainOf } from '../data/dateParts';
@@ -204,7 +207,7 @@ const MORE_VISUALS: { section: string; types: BuilderVisualType[] }[] = [
  * view rail, the current page's canvas with any load issues (shown, never blocking) above it and the page tabs below,
  * the Filters pane, and the status bar.
  */
-export function ReportView({ project, grouping, onHome, onProjectChange, onReload, createEngine }: Props) {
+export function ReportView({ project, grouping: deviceGrouping, onHome, onProjectChange, onReload, createEngine }: Props) {
   const [view, setView] = useState<ViewId>(project.resume?.view ?? 'report');
   const [sql, setSql] = useState<SqlState>(() => initialSql(project));
   const [queryDialog, setQueryDialog] = useState<'merge' | 'append'>();
@@ -253,6 +256,19 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const [mobileChosen, setMobileChosen] = useState<boolean>();
   const setPageView = (pageView: PageView) => { setZoom(undefined); setViewPrefs({ pageView }); };
   const ds = project.dataset;
+  const grouping = groupingOf(project.report.formats, deviceGrouping);
+  const [formatsOpen, setFormatsOpen] = useState(false);
+  const [columnFormat, setColumnFormat] = useState<{ table: string; column: string }>();
+  const simple = viewPrefs.simple && ds !== undefined;
+  /** Simple mode hides tools, so what they had switched on is switched off with them. */
+  const toggleSimple = () => {
+    if (simple) { setViewPrefs({ simple: false }); return; }
+    setViewPrefs({ simple: true, lock: false, snap: false });
+    setQueries((q) => ({ ...q, paused: false }));
+    setSelectionPane('off'); setBookmarksPane('off'); setSyncPane('off'); setPerformancePane('off');
+    if (!isPhone()) setMobileChosen(undefined);
+    if (view === 'model' || view === 'sql') setView('report');
+  };
   // Add data (ribbon): the new table opens in the Data view, selected and focused.
   const imp = useImport(noEngine);
   const addPicker = useRef<HTMLInputElement>(null);
@@ -902,7 +918,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     id: `insert-${type}`, label: typeLabel(type), size, icon: icon(type, size === 'large' ? 20 : 16),
     title: `Add a ${typeLabel(type).toLowerCase()} to the page`, onSelect: () => insert(type),
   });
-  const newVisualMenu: MenuItem[] = VISUAL_TYPES.filter((t) => t.type !== 'textbox')
+  const newVisualMenu: MenuItem[] = VISUAL_TYPES.filter((t) => t.type !== 'textbox' && (!simple || SIMPLE_VISUALS.includes(t.type)))
     .map(({ type, label }) => ({ label, icon: icon(type, 16), onSelect: () => insert(type) }));
   const quickMeasureCommand = {
     id: 'quick-measure', label: 'Quick measure', icon: <QuickMeasure size={20} aria-hidden="true" />,
@@ -950,10 +966,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     ...(ds && canShare ? [{ label: 'Share', icon: <Share2 size={16} aria-hidden="true" />, onSelect: () => setShareOpen(true) }] : []),
     ...(ds && linked ? [{ label: 'Save a copy to this computer', icon: <Download size={16} aria-hidden="true" />, onSelect: () => void saveFile(), disabled: saving }] : []),
     ...(folder ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void saveFolder(), disabled: !folderUnsaved || saving }] : []),
+    ...(ds ? [{ label: simple ? 'Show all tools' : 'Simple mode', icon: <SimpleMode size={16} aria-hidden="true" />, onSelect: toggleSimple }] : []),
     { label: 'Export this page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng(), disabled: busy || !page || offReport, divider: true },
     { label: 'Export report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf(), disabled: busy || !page || offReport },
   ];
   const view_ = viewTab({
+    simple: ds ? toggleSimple : undefined,
     prefs: viewPrefs, setPrefs: setViewPrefs, setPageView, movable: ds !== undefined || folder !== undefined, offReport,
     mobile: ds && page ? { on: mobile, disabled: phone && !hasMobile(page), toggle: () => { setMobileChosen(!mobile); setZoom(undefined); setSelected(undefined); } } : undefined,
     panes: {
@@ -1039,7 +1057,9 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
           }],
         }] : []),
         {
-          id: 'share', label: 'Share', commands: [exportCommand, ...(account && !linked ? [{
+          id: 'share', label: 'Share', commands: [exportCommand, ...(simple ? [{
+            id: 'show-all', label: 'Show all tools', icon: <SimpleMode size={20} aria-hidden="true" />, title: 'Leave simple mode', onSelect: toggleSimple,
+          }] : []), ...(account && !linked ? [{
             id: 'save-account', label: 'Save to account', icon: <CloudUpload size={20} aria-hidden="true" />,
             title: 'Keep this report in your account, to open it on your other devices', onSelect: () => void saveToAccount(),
           }] : []), ...(canShare ? [{
@@ -1131,6 +1151,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
             title: 'Make measures such as year to date and the change from last year', onSelect: () => setDateDialog('compare'),
           }],
         },
+        {
+          id: 'formatting', label: 'Formatting', commands: [{
+            id: 'default-formats', label: 'Default formats', icon: <Formats size={20} aria-hidden="true" />,
+            title: 'How the report shows numbers, money and dates', onSelect: () => setFormatsOpen(true),
+          }],
+        },
       ],
     },
     design,
@@ -1148,7 +1174,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     optimize,
     help,
   ];
-  const ribbon = ds ? datasetTabs : folder ? folderTabs : [view_, optimize, help];
+  const ribbon = ds ? (simple ? simplify(datasetTabs) : datasetTabs) : folder ? folderTabs : [view_, optimize, help];
   const searchable = () => [
     ...commandsOf(ribbon),
     ...pages.map((p, i) => ({ id: `page-${p.name}`, label: p.displayName, where: 'Page', run: () => { setView('report'); selectPage(i); } })),
@@ -1201,7 +1227,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
           />
       )}
       <div className="odx-shell__body">
-        <ViewRail views={ds ? DATASET_VIEWS : VIEWS} current={view} onSelect={selectView} />
+        <ViewRail views={simple ? VIEWS.filter((v) => v.id !== 'model') : ds ? DATASET_VIEWS : VIEWS} current={view} onSelect={selectView} />
         {/* The report's own wallpaper colour, if it defines one; otherwise the CSS gives --odx-bg. */}
         <main className="odx-shell__main" style={outspace ? { background: outspace } : undefined}>
           {cloud.gone && (
@@ -1263,7 +1289,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               project={project} state={sql} onState={setSql}
               onSaved={() => { if (ds) onProjectChange?.(datasetProject(ds, project.project.name)); }}
             />
-          ) : onData ? <DataView project={project} onStatus={setDataStatus} onTable={noteTable} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
+          ) : onData ? <DataView project={project} onFormat={ds ? (table, column) => setColumnFormat({ table, column }) : undefined} onStatus={setDataStatus} onTable={noteTable} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
             <>
               <div
                 id={PAGE_STAGE_ID} className={ds ? 'odx-shell__stage odx-shell__stage--build' : 'odx-shell__stage'}
@@ -1360,7 +1386,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
           <SidePane title="Visualizations" open={vizOpen} onToggle={() => setVizOpen((o) => !o)} className="odx-sidepane--build">
             <VisualizationsPane
               model={model} visual={visual} view={page && { project, page, state, dispatch, grouping }}
-              onPickType={pickType} edit={edit} onDropOnWell={dropOnWell} dates={dates}
+              onPickType={pickType} edit={edit} onDropOnWell={dropOnWell} dates={dates} simple={simple}
             />
           </SidePane>
         )}
@@ -1390,6 +1416,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
             open={quickOpen} ds={ds} onClose={() => setQuickOpen(false)}
             onDone={(name, table) => { setQuickOpen(false); refreshModel(); say('success', `Measure ${name} created. Find it in the Data pane under ${table}.`); }}
           />
+          <DefaultFormatsDialog open={formatsOpen} report={project.report} device={deviceGrouping} edit={editor.edit} onClose={() => setFormatsOpen(false)} />
+          <ColumnFormatDialog target={columnFormat} report={project.report} model={model} grouping={grouping} edit={editor.edit} onClose={() => setColumnFormat(undefined)} />
           <ThemeDialog part={themePart} report={project.report} page={page} edit={editor.edit} onClose={() => setThemePart(undefined)} />
           <MergeDialog open={queryDialog === 'merge'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
           <AppendDialog open={queryDialog === 'append'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
@@ -1427,7 +1455,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       {ds && (
         <MeasureDialog
           open={measureDialog !== undefined} model={model} measure={measureDialog?.measure} table={measureDialog?.table}
-          onSubmit={submitMeasure} onClose={() => setMeasureDialog(undefined)}
+          onSubmit={submitMeasure} onClose={() => setMeasureDialog(undefined)} currency={project.report.formats?.currency ?? deviceCurrency(navigator.language)}
         />
       )}
       <Dialog
