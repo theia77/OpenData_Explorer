@@ -20,7 +20,9 @@ export type Condition =
   | { op: 'not'; of: Condition }
   | { op: 'cmp'; cmp: '=' | '>' | '>=' | '<' | '<='; value: Literal }
   | { op: 'and' | 'or'; left: Condition; right: Condition }
-  | { op: 'topn'; n: number; by: FieldRef; dir: 'top' | 'bottom' };
+  | { op: 'topn'; n: number; by: FieldRef; dir: 'top' | 'bottom' }
+  /** Days counted from today, as a relative date slicer picks them; `n` is 1 for "this". */
+  | { op: 'relative'; dir: 'last' | 'this' | 'next'; n: number; unit: 'day' | 'week' | 'month' | 'year' };
 
 export interface FilterDef {
   name: string;
@@ -48,6 +50,8 @@ export interface Visual {
   parentGroupName?: string;
   /** A slicer's saved selection (objects.general filter) when it is a plain `in` list on its field. */
   savedSelection?: Literal[];
+  /** A range slicer's saved range. */
+  savedRange?: Condition;
   /** Set when part of the visual definition could not be mapped (e.g. a sort field); consumers must not render it as if complete. */
   unsupported?: string;
   raw: unknown;

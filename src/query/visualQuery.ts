@@ -6,6 +6,7 @@ import { findColumn, findMeasure } from '../model/load';
 import { objectProp } from '../report/load';
 import type { DataType, Model } from '../model/types';
 import type { Condition, FieldRef, FilterDef, Literal, Page, Projection, Report, Visual } from '../report/types';
+import { rangeCondition, relativeDays, slicerCondition, todayIso } from './slicer';
 
 export interface InteractionState {
   /** Selection per slicer visual name; an empty array means "All". */
@@ -15,6 +16,8 @@ export interface InteractionState {
   highlight?: { source: string; field: FieldRef; values: Literal[] };
   /** Slicer visual name → every slicer (across pages) whose selection it shares through a sync group. */
   syncPeers?: Map<string, string[]>;
+  /** Today ('YYYY-MM-DD') for relative dates; the device's own date when absent. */
+  today?: string;
 }
 
 export interface RoleItem { key: string; field: FieldRef; displayName: string }
@@ -135,6 +138,8 @@ function predicate(c: Condition, kind: ValueKind, x: string): string {
       return `(${predicate(c.left, kind, x)} ${c.op === 'and' ? 'AND' : 'OR'} ${predicate(c.right, kind, x)})`;
     case 'topn':
       return fail('TopN filter combined with other conditions');
+    case 'relative':
+      return fail('relative date outside a slicer');
   }
 }
 
@@ -346,8 +351,10 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
   }
 
   // Edited interactions (e.g. NoFilter) that target this visual from an active slicer or the highlight source.
+  const typeOf = (f: FieldRef | undefined) => f && findColumn(model, f.table, f.name)?.dataType;
+  const picked = (v: Visual) => slicerCondition(v, typeOf(v.roles.Values?.[0]?.field), s);
   const active = (src: string) => s.highlight?.source === src
-    || page.visuals.some((v) => v.name === src && v.type === 'slicer' && (s.slicers.get(src)?.length ?? 0) > 0);
+    || page.visuals.some((v) => v.name === src && v.type === 'slicer' && picked(v) !== null);
   if (page.visualInteractions?.some((i) => i.target === visual.name && i.source !== visual.name && active(i.source))) {
     fail('visual interactions');
   }
@@ -355,11 +362,11 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
   // Selections of the other slicers on the page.
   for (const other of page.visuals) {
     if (other.type !== 'slicer' || other.name === visual.name) continue;
-    const sel = s.slicers.get(other.name);
-    if (!sel || sel.length === 0) continue;
+    const sel = picked(other);
+    if (sel === null) continue;
     const ps = other.roles.Values ?? [];
     if (ps.length !== 1 || ps[0].unsupported || ps[0].field.kind !== 'column') fail(`selection in slicer ${other.name}`);
-    b.filters.push(b.columnFilter(ps[0].field, { op: 'in', values: sel }));
+    b.filters.push(b.columnFilter(ps[0].field, sel.op === 'relative' ? rangeCondition(relativeDays(sel, s.today ?? todayIso()))! : sel));
   }
 
   // Cross-highlight: a filter for slicers and other non-chart visuals (not the source itself); charts get it unless

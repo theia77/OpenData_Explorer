@@ -6,6 +6,8 @@ import {
   setDataLabels, setSort, setTextboxText, setTitle, textboxText, titleState,
 } from '../../builder/report';
 import { formatOf, frameColours, setFormat, setSeriesColor, takes, type Card, type SeriesKey } from '../../builder/format';
+import { findColumn } from '../../model/load';
+import { slicerStyle, type SlicerStyle } from '../../query/slicer';
 import type { Literal, Report, Visual } from '../../report/types';
 import { IconButton } from '../kit';
 import { chartModel } from '../visuals/BarColumn';
@@ -16,6 +18,7 @@ import { useVisualData } from '../visuals/useVisualData';
 export type Edit = (op: (r: Report) => Report, opts?: { merge?: string }) => boolean;
 
 const MAX_SERIES = 20;
+const SLICER_MODES: Record<SlicerStyle, string> = { list: 'Basic', dropdown: 'Dropdown', range: 'Between', relative: 'Relative' };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -131,6 +134,9 @@ export function FormatTab({ visual, view, edit }: Props) {
   const isPie = visual.type === 'pieChart' || visual.type === 'donutChart';
   const hasLegend = takes(visual.type, 'legend') && (isPie || Boolean(visual.roles.Series?.length) || (visual.roles.Y?.length ?? 0) + (visual.roles.Y2?.length ?? 0) > 1);
   const manySeries = isPie || hasLegend;
+  const slicerField = visual.type === 'slicer' ? visual.roles.Values?.[0]?.field : undefined;
+  const fieldType = slicerField && findColumn(view.project.model, slicerField.table, slicerField.name)?.dataType;
+  const style = slicerStyle(visual, fieldType);
 
   return (
     <div className="odx-fmtlist">
@@ -220,6 +226,23 @@ export function FormatTab({ visual, view, edit }: Props) {
           <Check label="Show row totals" checked={get('subTotals', 'rowSubtotals') !== false} onChange={(on) => set('subTotals', 'rowSubtotals', on, false)} />
           {visual.roles.Columns && (
             <Check label="Show column totals" checked={get('subTotals', 'columnSubtotals') !== false} onChange={(on) => set('subTotals', 'columnSubtotals', on, false)} />
+          )}
+        </Section>
+      )}
+      {visual.type === 'slicer' && (
+        <Section title="Slicer">
+          <label className="odx-fmt__row">
+            <span>Style</span>
+            <select className="odx-input odx-fmt__grow" aria-label="Slicer style" value={SLICER_MODES[style]} onChange={(e) => set('data', 'mode', e.target.value, false)}>
+              <option value="Basic">List</option>
+              <option value="Dropdown">Dropdown</option>
+              {fieldType && fieldType !== 'string' && fieldType !== 'boolean' && <option value="Between">Range</option>}
+              {fieldType === 'dateTime' && <option value="Relative">Relative dates</option>}
+            </select>
+          </label>
+          <Check label="Show heading" checked={get('header', 'show') !== false} onChange={(on) => set('header', 'show', on, false)} />
+          {(style === 'list' || style === 'dropdown') && (
+            <Check label="Search box for long lists" checked={get('general', 'selfFilterEnabled') === true} onChange={(on) => set('general', 'selfFilterEnabled', on, false)} />
           )}
         </Section>
       )}

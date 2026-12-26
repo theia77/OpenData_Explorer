@@ -1,4 +1,5 @@
 import { joinPath, type ProjectFiles } from '../project/files';
+import { isRange } from '../query/slicer';
 import type {
   AggFn, Condition, FieldRef, FilterDef, Literal, Page, Projection, Report, Theme, Visual,
 } from './types';
@@ -217,7 +218,7 @@ export const SAVED_SLICER_SELECTION = 'saved slicer selection';
  * A slicer's saved selection (`objects.general[0].properties.filter.filter`): its `in` list, undefined when none is
  * saved, or the reason it cannot be mapped (anything but one plain `in` list on the slicer's own field).
  */
-function savedSelection(v: Visual): { values: Literal[] } | { reason: string } | undefined {
+function savedSelection(v: Visual): { values: Literal[] } | { range: Condition } | { reason: string } | undefined {
   const q = (v.objects as Json)?.general?.[0]?.properties?.filter?.filter;
   if (q === undefined) return undefined;
   const ps = v.roles.Values ?? [];
@@ -229,7 +230,8 @@ function savedSelection(v: Visual): { values: Literal[] } | { reason: string } |
     if (where.length === 0) return undefined;
     if (where.length !== 1) return { reason: 'several conditions' };
     const c = parseCondition(where[0].Condition, ps[0].field, aliases, {});
-    return c.op === 'in' ? { values: c.values } : { reason: c.op };
+    if (c.op === 'in') return { values: c.values };
+    return ['Between', 'Before', 'After'].includes(String(objectProp(v.objects, 'data', 'mode'))) && isRange(c) ? { range: c } : { reason: c.op };
   } catch (e) {
     if (!(e instanceof Unsupported)) throw e;
     return { reason: e.message };
@@ -249,6 +251,10 @@ function applySavedSelections(pages: Page[]): void {
       if (r === undefined) continue;
       if ('values' in r) {
         v.savedSelection = r.values;
+        continue;
+      }
+      if ('range' in r) {
+        v.savedRange = r.range;
         continue;
       }
       v.unsupported ??= `${SAVED_SLICER_SELECTION}: ${r.reason}`;

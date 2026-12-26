@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LoadedProject } from '../../app/loadProject';
 import { BuilderError } from '../../builder/report';
+import { slicerOfKey } from '../../query/slicer';
 import type { InteractionState } from '../../query/visualQuery';
 import type { Model } from '../../model/types';
 import type { FieldRef, Report, Visual } from '../../report/types';
@@ -55,6 +56,11 @@ export function staleInteractions(prev: Report, next: Report, state: Interaction
     return key === undefined ? undefined : (JSON.parse(key) as FieldRef);
   };
   for (const name of state.filterOverrides.keys()) {
+    const slicer = slicerOfKey(name);
+    if (slicer !== undefined) {
+      if (changed(slicer) || lost(nextVisuals.get(slicer))) out.push({ type: 'forgetFilter', name });
+      continue;
+    }
     const now = newFilters.get(name);
     const was = oldFilters.get(name);
     const field = fieldOf(name);
