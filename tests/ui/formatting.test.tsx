@@ -24,6 +24,7 @@ vi.mock('../../src/export/export', async (orig) => ({
 import { colorOf } from '../../src/builder/report';
 import { formatOf } from '../../src/builder/format';
 import { outspaceColor } from '../../src/ui/theme';
+import { THEME_PRESETS } from '../../src/builder/format';
 import { ReportView } from '../../src/ui/ReportView';
 
 const engines: { close(): Promise<void> }[] = [];
@@ -142,8 +143,7 @@ test('frameTextAndAxisSettingsApply', async () => {
 test('designTabChangesThemeColoursAndPageSize', async () => {
   const ds = await chart();
   fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
-  fireEvent.click(screen.getByRole('button', { name: /Report theme/ }));
-  fireEvent.click(screen.getByRole('menuitemradio', { name: /Night/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Night' }));
   expect(ds.report.theme.background).toBe('#161616');
   await waitFor(() => expect(drawn().series[0].itemStyle.color).toBe('#4EC3A5'));
   fireEvent.click(screen.getByRole('button', { name: /Page size/ }));
@@ -156,20 +156,25 @@ test('designTabChangesThemeColoursAndPageSize', async () => {
   expect([ds.report.theme.dataColors[0], outspaceColor(ds.report.theme)]).toEqual(['#123456', '#222831']);
 });
 
-test('ribbonMenusAreNotClippedAndThemesShowTheirColours', async () => {
+test('everyThemeIsShownSideBySideInItsOwnColours', async () => {
   await chart();
   fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
-  fireEvent.click(screen.getByRole('button', { name: /Report theme/ }));
-  expect(screen.getByRole('menu').style.position).toBe('fixed');
-  expect(screen.getByRole('menuitemradio', { name: /Night/ }).querySelector('.odx-themechip')).toBeTruthy();
+  const themes = within(screen.getByRole('group', { name: 'Themes' }));
+  const tile = (name: string) => themes.getByRole('button', { name });
+  for (const t of THEME_PRESETS) expect(tile(t.name).querySelectorAll('.odx-themepic i')).toHaveLength(6);
+  expect(tile('Classic').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(tile('Night'));
+  await waitFor(() => expect(tile('Night').getAttribute('aria-pressed')).toBe('true'));
+  expect(themes.getAllByRole('button', { pressed: true })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: /Page size/ }));
+  expect(screen.getByRole('menu').style.position).toBe('fixed'); // not clipped by the ribbon
 });
 
 test('gridlinesFollowTheTheme', async () => {
   await chart();
   expect(drawn().yAxis.splitLine.lineStyle.color).toBe('#E6E6E6');
   fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
-  fireEvent.click(screen.getByRole('button', { name: /Report theme/ }));
-  fireEvent.click(screen.getByRole('menuitemradio', { name: /Night/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Night' }));
   await waitFor(() => expect(drawn().yAxis.splitLine.lineStyle.color).toBe('#3A3A3A'));
 });
 

@@ -135,7 +135,6 @@ export const Sigma = make('Sigma');
 export const SquareFunction = make('SquareFunction');
 export const SquareTerminal = make('SquareTerminal');
 export const Sun = make('Sun');
-export const SwatchBook = make('SwatchBook');
 export const Table = make('Table');
 export const Table2 = make('Table2');
 export const TableMatrix = make('TableMatrix');

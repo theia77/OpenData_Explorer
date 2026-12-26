@@ -1,10 +1,11 @@
 /** The ribbon's Design tab: the report's theme and the page, and the dialog that sets single colours. */
-import { Palette, RectangleHorizontal, SwatchBook } from '../icons';
+import { Palette, RectangleHorizontal } from '../icons';
 import { setPageBackground, setPageSize, setTheme, setThemeColor, setWallpaper, THEME_PRESETS, type ThemePreset } from '../../builder/format';
+import { BUILT_THEME } from '../../builder/report';
 import type { Page, Report } from '../../report/types';
 import { Colour, NumberField, type Edit } from '../builder/FormatTab';
 import { Button, Dialog } from '../kit';
-import type { RibbonTab } from '../shell/Ribbon';
+import type { RibbonCommand, RibbonTab } from '../shell/Ribbon';
 import { outspaceColor, pageBackground } from '../theme';
 
 const PAGE_SIZES = [
@@ -14,9 +15,18 @@ const PAGE_SIZES = [
   { label: 'Tall (1280 \u00d7 1440)', width: 1280, height: 1440 },
 ];
 
-const chip = (t: ThemePreset) => (
-  <span className="odx-themechip" aria-hidden="true" style={{ background: t.background }}>
-    {t.dataColors.slice(0, 4).map((c) => <i key={c} style={{ background: c }} />)}
+/** Bar heights of the small chart on a theme's picture. */
+const BARS = [55, 85, 40, 100, 65, 75];
+
+/** A small report page in the theme's colours: a visual with its title and six bars. */
+const picture = (t: ThemePreset) => (
+  <span className="odx-themepic" aria-hidden="true" style={{ background: t.background }}>
+    <span className="odx-themepic__card" style={{ background: t.card, borderColor: t.border }}>
+      <b style={{ background: t.foreground }} />
+      <span className="odx-themepic__bars">
+        {t.dataColors.slice(0, BARS.length).map((c, i) => <i key={c} style={{ background: c, height: `${BARS[i]}%` }} />)}
+      </span>
+    </span>
   </span>
 );
 
@@ -24,18 +34,18 @@ interface Options { report: Report; page: Page | undefined; edit: Edit; offRepor
 
 export function designTab({ report, page, edit, offReport, customise }: Options): RibbonTab {
   const disabled = offReport || !page;
+  const name = (theme: Report['theme']) => (theme.raw as { name?: string } | undefined)?.name;
+  // A new report's own theme has Classic's colours.
+  const chosen = name(report.theme) === name(BUILT_THEME) ? 'Classic' : name(report.theme);
   return {
     id: 'design', label: 'Design', groups: [
       {
-        id: 'report-theme', label: 'Theme', commands: [
-          {
-            id: 'report-theme', label: 'Report theme', icon: <SwatchBook size={20} aria-hidden="true" />,
-            title: 'Colours for the whole report', disabled,
-            menu: THEME_PRESETS.map((t) => ({
-              label: t.name, icon: chip(t), checked: (report.theme.raw as { name?: string }).name === t.name,
-              onSelect: () => edit((r) => setTheme(r, t)),
-            })),
-          },
+        id: 'report-theme', label: 'Themes', commands: [
+          ...THEME_PRESETS.map((t): RibbonCommand => ({
+            id: `theme-${t.id}`, label: t.name, icon: picture(t), size: 'tile', disabled,
+            title: `${t.name}: colours for the whole report`, pressed: chosen === t.name,
+            onSelect: () => edit((r) => setTheme(r, t)),
+          })),
           {
             id: 'customise-theme', label: 'Customise', icon: <Palette size={20} aria-hidden="true" />,
             title: 'Change single palette colours, the page background and the wallpaper', disabled, onSelect: customise,
