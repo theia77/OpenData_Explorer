@@ -7,6 +7,7 @@ import {
   propagatingFilter, removeWhere, sameCol, sameTable, tablesConnected, UnsupportedError,
   type ColFilter, type ColKey, type FilterContext, type Grouping, type Unsupported,
 } from './context';
+import { dateSet, DATE_SETS, DATE_TOTALS, type DateSet } from './dates';
 import { DaxSyntaxError, parseDax } from './parse';
 
 export interface VisualQuery {
@@ -199,6 +200,10 @@ export class SqlCompiler {
       // After the transition the row context is spent: measures inside must not transition again (that would
       // undo CALCULATE's own filters), and bare column references inside are refused.
       case 'CALCULATE': return this.calculate(args, this.transition(ctx));
+      case 'TOTALYTD': case 'TOTALQTD': case 'TOTALMTD': {
+        const [body, dates] = this.argList(fn, args, 2, 2);
+        return this.calculate([body, { k: 'call', fn: DATE_TOTALS[fn], args: [dates] }], this.transition(ctx));
+      }
       case 'DIVIDE': return this.divide(args, ctx);
       case 'RANKX': return this.rankx(args, ctx);
       case 'SELECTEDVALUE': return this.selectedValue(args, ctx);
@@ -615,6 +620,13 @@ export class SqlCompiler {
         if (a.args.length !== 1 || !a.args[0]) fail('CALCULATE filter KEEPFILTERS expects one argument');
         // KEEPFILTERS only intersects with the context: it removes no filter, so it is not a target.
         additions.push(this.booleanFilter(a.args[0]!));
+      } else if (a.k === 'call' && DATE_SETS.has(a.fn)) {
+        const { key, sql } = dateSet(a, (c) => this.visibleDays(c, ctx), () => this.newAlias());
+        // The days replace every filter on the date table, not only those on its date column.
+        const covers = (k: ColKey) => sameTable(k.table, key.table);
+        removals.push(covers);
+        targets.push({ what: a.fn, covers });
+        additions.push({ col: key, sql: (c) => `COALESCE(${c} IN ${sql}, FALSE)` });
       } else {
         const f = this.booleanFilter(a);
         removals.push((k) => sameCol(k, f.col));
@@ -644,6 +656,21 @@ export class SqlCompiler {
     const inner = removeWhere(ctx, (k) => removals.some((r) => r(k)));
     inner.filters = [...inner.filters, ...additions];
     return this.expr(body, inner);
+  }
+
+  /**
+   * The days of a date table that ctx leaves visible. The column has to be the one side of an active relationship:
+   * on any other date column DAX would keep the filters on the rest of the table, and give other numbers.
+   */
+  private visibleDays(c: Extract<DaxExpr, { k: 'col' }>, ctx: FilterContext): DateSet {
+    const { key, column } = this.resolveColumn(c.table, c.name);
+    const isKey = column.dataType === 'dateTime'
+      && this.model.relationships.some((r) => r.isActive && sameCol({ table: r.toTable, column: r.toColumn }, key));
+    if (!isKey) fail(`a time comparison over ${key.table}[${key.column}], which is not the date of a related date table`);
+    const alias = this.newAlias();
+    const d = `${alias}.${sqlIdent(key.column)}`;
+    const { joins, preds } = propagatingFilter(this.model, ctx, key.table, alias);
+    return { key, sql: `(SELECT ${d} AS d FROM ${sqlIdent(key.table)} AS ${alias}${joins} WHERE ${[...preds, `${d} IS NOT NULL`].join(' AND ')})` };
   }
 
   private allTarget(fn: string, args: (DaxExpr | null)[]): { covers: (k: ColKey) => boolean } {
