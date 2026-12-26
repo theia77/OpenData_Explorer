@@ -80,6 +80,7 @@ function parseProjection(p: Json): Projection {
     queryRef: p.queryRef ?? '',
   };
   if (p.displayName !== undefined) out.displayName = p.displayName;
+  if (p.active === true) out.active = true;
   if (!f) out.unsupported = Object.keys(p.field ?? {})[0] ?? 'field';
   else if (f.unsupported) out.unsupported = f.unsupported;
   return out;

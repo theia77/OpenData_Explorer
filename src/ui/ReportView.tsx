@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { designTab, ThemeDialog } from './view/designTab';
-import { CircleHelp,
+import { CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
@@ -37,6 +37,7 @@ import { MeasureDialog } from './builder/MeasureDialog';
 import { useReportEditor } from './builder/useReportEditor';
 import { VisualizationsPane, type DateChoices } from './builder/VisualizationsPane';
 import { columnForGrain, dateGrainOf } from '../data/dateParts';
+import { DateTableDialog, TimeComparisonDialog } from './model/DateDialogs';
 import { datasetModel } from '../data/dataset';
 import type { CanvasEditing } from './Canvas';
 import { messageOf, type LoadedProject } from '../app/loadProject';
@@ -621,6 +622,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
 
   // Measures
   const [measureDialog, setMeasureDialog] = useState<{ measure?: Measure; table?: string }>();
+  const [dateDialog, setDateDialog] = useState<'table' | 'compare'>();
+  const refreshModel = () => { if (ds) onProjectChange?.(datasetProject(ds, project.project.name)); setDateDialog(undefined); };
   const submitMeasure = async (m: Measure): Promise<string | undefined> => {
     if (!ds) return 'There is no dataset';
     const old = measureDialog?.measure;
@@ -807,6 +810,15 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
           }],
         },
         { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
+        {
+          id: 'time', label: 'Time', commands: [{
+            id: 'date-table', label: 'Date table', icon: <CalendarDays size={20} aria-hidden="true" />,
+            title: 'Make a table of every day with its year, quarter and month, related to your dates', onSelect: () => setDateDialog('table'),
+          }, {
+            id: 'time-comparison', label: 'Time comparison', icon: <CalendarClock size={20} aria-hidden="true" />,
+            title: 'Make measures such as year to date and the change from last year', onSelect: () => setDateDialog('compare'),
+          }],
+        },
       ],
     },
     design,
@@ -1006,6 +1018,26 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
           onCreate={(build) => { if (page) { edit((r) => build(r, page.name)); setView('report'); } }}
           onAddData={() => addPicker.current?.click()} onClose={() => setTemplateId(undefined)}
         />
+      )}
+      {ds && (
+        <>
+          <DateTableDialog
+            open={dateDialog === 'table'} ds={ds} onClose={() => setDateDialog(undefined)}
+            onDone={(table, notRelated) => {
+              refreshModel();
+              if (notRelated.length > 0) say('error', `Table ${table} made, but not related to every table. ${notRelated.join(' ')}`);
+              else say('success', `Table ${table} made and related to your dates. Use its fields on axes and in slicers.`);
+            }}
+          />
+          <TimeComparisonDialog
+            open={dateDialog === 'compare'} ds={ds} onClose={() => setDateDialog(undefined)} onMakeDates={() => setDateDialog('table')}
+            onDone={(added, problems) => {
+              refreshModel();
+              const made = `${added.length} measure${added.length === 1 ? '' : 's'} created: ${added.join(', ')}.`;
+              say(problems.length > 0 ? 'error' : 'success', [made, ...problems].join(' '));
+            }}
+          />
+        </>
       )}
       {ds && (
         <MeasureDialog

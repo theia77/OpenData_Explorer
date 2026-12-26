@@ -1457,3 +1457,11 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-slicer__slide { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 24px; margin: 0; background: none; appearance: none; pointer-events: none; }
 .odx-slicer__slide::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 2px solid var(--odx-accent); border-radius: 50%; background: Canvas; pointer-events: auto; cursor: pointer; }
 .odx-slicer__slide::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 2px solid var(--odx-accent); border-radius: 50%; background: Canvas; pointer-events: auto; cursor: pointer; }
+
+/* Drill down: the buttons of a chart with several axis fields, left of its menu, and where it stands. */
+.odx-drillbar { position: absolute; top: var(--odx-s-1); right: calc(var(--odx-s-1) + 32px); z-index: 1000; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.visual--filtered .odx-drillbar { right: calc(var(--odx-s-1) + var(--odx-mark) + 44px); }
+.odx-drillbar .odx-iconbtn { width: 28px; height: 28px; background: var(--odx-surface); border-color: var(--odx-border); box-shadow: var(--odx-shadow-1); }
+.odx-drillbar .odx-iconbtn[aria-pressed="true"] { background: var(--odx-accent-soft); border-color: var(--odx-accent); color: var(--odx-accent); }
+.visual:hover .odx-drillbar, .visual:focus-within .odx-drillbar, .visual--selected .odx-drillbar { opacity: 1; }
+.odx-drillpath { flex: none; font-size: 9pt; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -6,6 +6,7 @@ import { findColumn, findMeasure } from '../model/load';
 import { objectProp } from '../report/load';
 import type { DataType, Model } from '../model/types';
 import type { Condition, FieldRef, FilterDef, Literal, Page, Projection, Report, Visual } from '../report/types';
+import { drillView, type Drill } from './drill';
 import { rangeCondition, relativeDays, slicerCondition, todayIso } from './slicer';
 
 export interface InteractionState {
@@ -16,6 +17,8 @@ export interface InteractionState {
   highlight?: { source: string; field: FieldRef; values: Literal[] };
   /** Slicer visual name → every slicer (across pages) whose selection it shares through a sync group. */
   syncPeers?: Map<string, string[]>;
+  /** Charts drilled to another axis field, by visual name. */
+  drill?: Map<string, Drill>;
   /** Today ('YYYY-MM-DD') for relative dates; the device's own date when absent. */
   today?: string;
 }
@@ -299,7 +302,8 @@ function matrixQueries(
   return { query: check({ ...inner, orderBy: [...outer, ...inner.orderBy] }), matrix: { levels } };
 }
 
-function build(report: Report, page: Page, visual: Visual, model: Model, s: InteractionState, ignoreHighlight: boolean): VisualSpec | null {
+function build(report: Report, page: Page, whole: Visual, model: Model, s: InteractionState, ignoreHighlight: boolean): VisualSpec | null {
+  const visual = drillView(whole, s.drill);
   if (visual.type === 'textbox') return null;
   const roleUses = VISUAL_ROLES[visual.type] ?? fail(`visual type ${visual.type}`);
   if (visual.unsupported) fail(visual.unsupported);

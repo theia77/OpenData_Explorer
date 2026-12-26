@@ -147,7 +147,7 @@ test('otherFilesAreRefused', async () => {
   await refuse(await other.generateAsync({ type: 'uint8array' }), NOT_A_REPORT);
   const good = await tampered(() => {});
   await refuse(good.slice(0, good.length - 40), NOT_A_REPORT);
-  await refuse(await tampered((m) => { m.version = 4; }), /made by a newer version/);
+  await refuse(await tampered((m) => { m.version = 5; }), /made by a newer version/);
   await refuse(await tampered((m) => { m.tables[0].raw[0].type = 'int64); DROP TABLE x; --'; }), NOT_A_REPORT);
   await refuse(await tampered((m) => { delete m.report; }), NOT_A_REPORT);
 });

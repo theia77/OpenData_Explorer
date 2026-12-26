@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { FormatTab } from './FormatTab';
 import type { VisualProps } from '../visuals/registry';
 import { ArrowDown, ArrowUp, ChevronDown, GripVertical, MousePointerClick, Trash2, X, Paintbrush, Rows3 } from '../icons';
-import { AGG_LABELS, aggregationsFor, isBuilderType, LEGEND_CHARTS, projectionName, removeField, ROLE_SPEC, setAggregation, setRoleFields, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from '../../builder/report';
+import { AGG_LABELS, aggregationsFor, DRILL_LEVELS, isBuilderType, LEGEND_CHARTS, projectionName, removeField, ROLE_SPEC, setAggregation, setRoleFields, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from '../../builder/report';
 import { findColumn } from '../../model/load';
 import type { Model } from '../../model/types';
 import type { AggFn, Projection, Report, Visual } from '../../report/types';
@@ -160,6 +160,7 @@ function Well({ visual, spec, model, edit, onDrop, dates }: {
     >
       <div className="odx-well__head">
         <span id={labelId} className="odx-well__label">{spec.label}</span>
+        {spec.max === DRILL_LEVELS && ps.length > 1 && <span className="odx-well__note">Drills down in this order</span>}
         {full && spec.max === 1 && ps.length > 0 && <span className="odx-well__note">Dropping replaces</span>}
       </div>
       {ps.length > 0 && (

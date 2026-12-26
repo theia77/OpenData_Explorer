@@ -9,12 +9,12 @@ export interface DataColumn {
   derived?: { from?: string; part: DatePart };
 }
 
-/** The periods a date column can be grouped by: each value becomes the first day of its month or year. */
-export type DatePart = 'month' | 'year';
-export const DATE_PARTS: readonly DatePart[] = ['month', 'year'];
-export const DATE_PART_LABELS: Record<DatePart, string> = { month: 'Month', year: 'Year' };
+/** What a date column can be grouped by: each value becomes the first day of its month or year, or its date without the time. */
+export type DatePart = 'date' | 'month' | 'year';
+export const DATE_PARTS: readonly DatePart[] = ['date', 'month', 'year'];
+export const DATE_PART_LABELS: Record<DatePart, string> = { date: 'Date', month: 'Month', year: 'Year' };
 /** How a date step's column is shown: Power BI format strings, applied by src/format/format.ts. */
-export const DATE_PART_FORMATS: Record<DatePart, string> = { month: 'mmm yyyy', year: 'yyyy' };
+export const DATE_PART_FORMATS: Record<DatePart, string> = { date: 'yyyy-mm-dd', month: 'mmm yyyy', year: 'yyyy' };
 
 export type Step =
   | { kind: 'rename'; column: string; to: string }
@@ -65,7 +65,7 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
       const src = col.expr ?? `CAST(${sqlIdent(col.sourceName)} AS TIMESTAMP)`;
       cols.push({
         name: to, sourceName: col.sourceName, type: 'dateTime',
-        expr: `CAST(date_trunc('${step.part}', ${src}) AS TIMESTAMP)`, derived: { from: col, part: step.part },
+        expr: `CAST(date_trunc('${step.part === 'date' ? 'day' : step.part}', ${src}) AS TIMESTAMP)`, derived: { from: col, part: step.part },
       });
     } else if (step.kind === 'changeType') {
       col.expr = `CAST(${col.expr ?? sqlIdent(col.sourceName)} AS ${MODEL_TYPE_MAP[step.to]})`;

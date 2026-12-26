@@ -4,9 +4,10 @@ import { findColumn, findMeasure } from '../model/load';
 import type { DataType, Model } from '../model/types';
 import { objectProp } from '../report/load';
 import type { AggFn, Condition, FieldRef, FilterDef, Page, Projection, Report, Theme, Visual } from '../report/types';
+import { drillFields } from '../query/drill';
 import { friendlyName } from './names';
 import { lit, propsOf, solid, withProp } from './pbir';
-import { FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, ROLE_SPEC, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from './roles';
+import { DRILL_LEVELS, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, ROLE_SPEC, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from './roles';
 
 export * from './names';
 export * from './roles';
@@ -215,7 +216,7 @@ export function autoTitle(v: Visual): string {
     case 'pivotTable': values = names('Values'); groups = [...names('Rows'), ...names('Columns')]; break;
     case 'kpi': values = [...names('Indicator'), ...names('Goal')]; groups = names('TrendLine'); break;
     case 'textbox': break;
-    default: values = [...names('Y'), ...names('Y2')]; groups = [...names('Category'), ...names('Series')];
+    default: values = [...names('Y'), ...names('Y2')]; groups = [...names('Category').slice(0, 1), ...names('Series')];
   }
   const head = joinNames(values);
   if (groups.length === 0) return head;
@@ -231,6 +232,11 @@ const titleText = (v: Visual) => {
 export function titleState(v: Visual): { show: boolean; text: string; auto: boolean } {
   const text = titleText(v);
   return { show: objectProp(v.vcObjects, 'title', 'show') === true, text, auto: text === autoTitle(v) };
+}
+
+/** The visual with the title of the fields it shows, unless someone wrote their own (`whole` is it with all its fields). */
+export function titledAs(whole: Visual, shown: Visual): Visual {
+  return shown !== whole && titleState(whole).auto ? { ...shown, vcObjects: withProp(shown.vcObjects, 'title', 'text', lit(autoTitle(shown))) } : shown;
 }
 
 /** `next` with its title regenerated when `prev`'s title was the generated one. */
@@ -278,7 +284,10 @@ function addToVisual(v: Visual, role: string, field: FieldRef, model: Model): Vi
   // Dates are picked as a range until another style is chosen, as in Power BI.
   const dates = v.type === 'slicer' && columnType(model, p.field) === 'dateTime' && objectProp(v.objects, 'data', 'mode') === undefined;
   const styled = dates ? { ...v, objects: withProp(v.objects, 'data', 'mode', lit('Between')) } : v;
-  return withRoles(styled, { ...v.roles, [role]: spec.max === 1 ? [p] : [...cur, p] });
+  const next = withRoles(styled, { ...v.roles, [role]: spec.max === 1 ? [p] : [...cur, p] });
+  // Dates on an axis run in their own order until another is chosen, not from the largest value down.
+  const time = role === 'Category' && LEGEND_CHARTS.has(v.type) && cur.length === 0 && v.sort.length === 0 && columnType(model, p.field) === 'dateTime';
+  return time ? { ...next, sort: [{ field: p.field, dir: 'asc' }] } : next;
 }
 
 /** Adds a field to a well (a full single-field well is replaced); see RoleSpec for how the field is stored. */
@@ -362,8 +371,10 @@ export function suggestRole(visual: Visual, field: FieldRef, model: Model): stri
   // The second number ticked in a combo chart is its line.
   const line = fits.find((s) => s.role === 'Y2');
   if (numeric && line && visual.roles.Y?.length && !visual.roles.Y2?.length) return line.role;
-  const hasRoom = (s: RoleSpec) => (visual.roles[s.role]?.length ?? 0) < (s.max ?? Infinity);
-  return (fits.find(hasRoom) ?? fits.find((s) => s.max === 1))?.role;
+  // An axis is one field until every other well is taken; the next is then a level to drill to.
+  const axis = (s: RoleSpec) => s.max === DRILL_LEVELS;
+  const hasRoom = (s: RoleSpec) => (visual.roles[s.role]?.length ?? 0) < (axis(s) ? 1 : s.max ?? Infinity);
+  return (fits.find(hasRoom) ?? fits.find((s) => s.max === 1 || axis(s)))?.role;
 }
 
 /** The visual a checked field creates when no visual is selected: a column chart for numbers, else a table. */
@@ -536,7 +547,8 @@ export function changeType(r: Report, visual: string, type: BuilderVisualType): 
     const used = new Set<number>();
     const roles: Record<string, Projection[]> = {};
     for (const spec of ROLE_SPEC[type]) {
-      let room = spec.max ?? Infinity;
+      // Several fields go on an axis only if they were levels of one: a table's second column is a legend.
+      let room = spec.max === DRILL_LEVELS ? Math.max(1, drillFields(v).length) : spec.max ?? Infinity;
       if (spec.role === 'Series' && LEGEND_CHARTS.has(type) && (roles.Y?.length ?? 0) > 1) room = 0;
       const picked: Projection[] = [];
       all.forEach((p, i) => {

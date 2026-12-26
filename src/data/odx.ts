@@ -1,3 +1,4 @@
+import { drillFields } from '../query/drill';
 import JSZip from 'jszip';
 import { adoptTable, createDataset, removedColumnsOf, serialised, type Dataset, type SavedTable } from './dataset';
 import { sqlIdent, sqlString, type Engine } from '../engine/engine';
@@ -16,7 +17,7 @@ import type { Condition, Literal, Report } from '../report/types';
  * forbids fetching it.)
  */
 /** The newest file format this app reads. Version 2 adds date steps; a file without one is still written as 1. */
-export const ODX_VERSION = 3;
+export const ODX_VERSION = 4;
 const FORMAT = 'opendata-explorer-report';
 
 /** What the user picked on the report: slicer selections and filter-card conditions. */
@@ -57,7 +58,8 @@ function snapshot(ds: Dataset, view: SavedView) {
   return {
     format: FORMAT,
     // The oldest version that reads it right: one that doesn't know a slicer's range would show every row instead.
-    version: view.filters.some(([name, c]) => c !== null && slicerOfKey(name) !== undefined) ? 3 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
+    version: ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart' && s.part === 'date'))
+      || ds.report.pages.some((p) => p.visuals.some((v) => drillFields(v).length > 0)) ? 4 : view.filters.some(([name, c]) => c !== null && slicerOfKey(name) !== undefined) ? 3 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
     tables: ds.tables.map((t, i) => ({
       name: t.name,
       source: t.source,

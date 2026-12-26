@@ -2,7 +2,9 @@ import {
   useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent,
   type ReactNode, type Ref,
 } from 'react';
-import type { Rect } from '../builder/report';
+import { sameFieldRef, titledAs, type Rect } from '../builder/report';
+import { drillFields, drillInto, drillOf, drillView } from '../query/drill';
+import { DrillBar, drillPath } from './DrillBar';
 import { EXPORT_IGNORE_ATTR } from '../export/export';
 import { draggedField, endFieldDrag, type FieldDrag } from './builder/fieldDrag';
 import { dragRect, GRID, HANDLES, nudgeRect, type Handle } from './builder/geometry';
@@ -91,11 +93,13 @@ function withTransparency(color: string, transparency: number | undefined): stri
 }
 
 /** The visual container: position, background, border, padding, title and subtitle (`visualContainerObjects`). */
-function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale, lock, grid, filtered, built }: {
+function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale, lock, grid, filtered, built, drilled, drillBar }: {
   page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string | undefined) => void; menu: boolean; children: ReactNode;
   editing?: CanvasEditing; scale: number; lock: boolean; grid: number;
   /** The filters in force on the visual, and whether the report was built here (its filter icons then always show). */
   filtered: ActiveFilters[]; built: boolean;
+  /** A drilled chart's place, under its title, and the buttons that move it. */
+  drilled?: string; drillBar?: ReactNode;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -246,8 +250,10 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
     >
       {heading('title')}
       {heading('subTitle')}
+      {drilled && <div className="odx-drillpath">{drilled}</div>}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{children}</div>
       {filtered.length > 0 && <FilterMark active={filtered} always={built} />}
+      {menu && drillBar}
       {menu && (
         <VisualMenu
           frame={frame} page={page} visual={visual} onOpenChange={setMenuOpen}
@@ -284,6 +290,8 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement | null>(null);
   const [fitted, setFitted] = useState(1);
+  /** The charts where a click goes down a level instead of highlighting. */
+  const [clickDrills, setClickDrills] = useState<ReadonlySet<string>>(new Set());
   const { fit: pageView = 'page', zoom, onScale } = view;
   const scale = zoom ?? fitted;
 
@@ -350,19 +358,34 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
         {view.gridlines && (
           <div {...{ [EXPORT_IGNORE_ATTR]: '' }} aria-hidden="true" className="odx-gridlines" style={{ backgroundSize: `${GRID}px ${GRID}px` }} />
         )}
-        {visuals.map((v) => {
+        {visuals.map((whole) => {
+          const v = titledAs(whole, drillView(whole, state.drill));
+          const levels = whole.unsupported ? [] : drillFields(whole);
+          const at = drillOf(whole, state.drill);
+          const mode = clickDrills.has(whole.name);
+          const act = (a: InteractionAction) => {
+            const down = mode && at.level < levels.length - 1 && a.type === 'highlight' && a.source === v.name && sameFieldRef(a.field, levels[at.level].field);
+            dispatch(down ? { type: 'drill', visual: v.name, to: drillInto(at, a.value) } : a);
+          };
           const Visual = visualRegistry[v.type];
-          const empty = renderEmpty?.(v);
+          const empty = renderEmpty?.(whole);
           return (
             <VisualFrame
               key={v.name} page={page} visual={v} menu={menus} selected={v.name === selected} onSelect={onSelect}
               editing={editing} scale={scale} lock={view.lock === true} grid={view.snap ? GRID : 1}
               built={project.dataset !== undefined}
+              drilled={levels.length > 0 ? drillPath(whole, state, project, grouping) : undefined}
+              drillBar={levels.length > 0 && !empty && (
+                <DrillBar
+                  visual={whole} state={state} mode={mode} onDrill={(to) => dispatch({ type: 'drill', visual: v.name, to })}
+                  onMode={(on) => setClickDrills((s) => new Set(on ? [...s, v.name] : [...s].filter((n) => n !== v.name)))}
+                />
+              )}
               filtered={empty || v.type === 'textbox' || Object.keys(v.roles).length === 0 ? [] : activeFilters(project.report, page, v, state)}
             >
               {empty ?? (!Visual ? <Placeholder reason={`visual type ${v.type || '(none)'}`} />
                 : v.unsupported ? <Placeholder reason={v.unsupported} />
-                  : <Visual project={project} page={page} visual={v} state={state} dispatch={dispatch} grouping={grouping} />)}
+                  : <Visual project={project} page={page} visual={v} state={state} dispatch={act} grouping={grouping} />)}
             </VisualFrame>
           );
         })}
