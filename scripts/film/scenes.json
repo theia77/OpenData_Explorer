@@ -47,7 +47,7 @@
   { "id": "combine", "title": "Combine tables",
     "lines": [["Add more files whenever you like."],["Merge joins two tables on a matching column, and Append stacks one under another."],["And if you know SQL, you can query them directly.","And if you know S Q L, you can query them directly."]],
     "actions": [
-      {"id":"addData","do":"import","file":"products","target":"button:Add data","line":0,"at":0.3,"zoom":1.3,"then":1,"settle":"css:[data-table=products]","wait":1800},
+      {"id":"addData","do":"import","file":"products","target":"button:Get data","line":0,"at":0.3,"zoom":1.3,"then":1,"settle":"css:[data-table=products]","wait":1800},
       {"id":"merge","do":"click","target":"button:Merge queries","line":1,"at":-0.1,"zoom":1,"wait":2200},
       {"id":"mergeClose","do":"click","target":"dialog:Cancel","line":2,"at":-0.2,"zoom":1,"wait":700},
       {"id":"sql","do":"click","target":"button:SQL query","line":2,"at":0.7,"zoom":1.2,"wait":1500},

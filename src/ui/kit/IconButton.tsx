@@ -12,7 +12,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       type={type}
       className={['odx-iconbtn', className].filter(Boolean).join(' ')}
       aria-label={label}
-      title={label}
+      title={rest.title ?? label}
       aria-pressed={pressed}
     >
       {icon}

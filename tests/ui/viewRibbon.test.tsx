@@ -39,11 +39,11 @@ const onCanvas = () => document.querySelectorAll('.odx-shell__stage [data-visual
 
 test('importedDataHasTheViewTabAndAFileMenu', () => {
   render(<Host start={dataset()} />);
-  expect(ribbonTabs()).toEqual(['Home', 'Insert', 'Modeling', 'Design', 'View']);
+  expect(ribbonTabs()).toEqual(['Home', 'Insert', 'Modeling', 'Design', 'View', 'Optimize', 'Help']);
   expect(fileItems()).toEqual(['Show the guide', 'Start page', 'Save', 'Export this page as PNG', 'Export report as PDF']);
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
   openTab('View');
-  for (const g of ['Scale to fit', 'Page options', 'Show panes', 'Theme']) expect(panel().getByRole('group', { name: g })).toBeTruthy();
+  for (const g of ['Scale to fit', 'Page options', 'Show panes']) expect(panel().getByRole('group', { name: g })).toBeTruthy();
   fireEvent.click(panel().getByRole('checkbox', { name: 'Gridlines' }));
   expect(document.querySelector('.odx-gridlines')).not.toBeNull();
   expect(panel().getByRole('checkbox', { name: 'Snap to grid' })).toBeTruthy();
@@ -77,6 +77,6 @@ test('selectionPaneHidesAndShowsAVisual', () => {
   fireEvent.click(pane().getByRole('button', { name: /^Show Text box/ }));
   expect(onCanvas()).toBe(1);
   openTab('Home');
-  fireEvent.click(panel().getByRole('button', { name: 'Undo' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   expect(onCanvas()).toBe(0);
 });

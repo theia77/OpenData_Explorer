@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { MoreHorizontal, Pencil, Plus, Trash2 } from '../icons';
+import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from '../icons';
 import type { Page } from '../../report/types';
 import { IconButton, Menu } from '../kit';
 
@@ -9,6 +9,7 @@ export interface PageEditing {
   /** True when the name was taken (a refusal is shown by the owner and the field stays open). */
   onRename: (index: number, name: string) => boolean;
   onDelete: (index: number) => void;
+  onDuplicate: (index: number) => void;
 }
 
 interface Props {
@@ -140,6 +141,7 @@ export function PageTabs({ pages, current, onSelect, editing }: Props) {
             align="end"
             items={[
               { label: 'Rename page', icon: <Pencil size={16} aria-hidden="true" />, onSelect: () => setRenaming(current) },
+              { label: 'Duplicate page', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => editing.onDuplicate(current) },
               {
                 label: 'Delete page', icon: <Trash2 size={16} aria-hidden="true" />, disabled: pages.length < 2,
                 onSelect: () => editing.onDelete(current),

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SqlEvaluator, type Evaluator, type QueryResult } from '../../dax/evaluator';
 import { findColumn, findMeasure } from '../../model/load';
 import type { Model } from '../../model/types';
@@ -10,6 +10,7 @@ import {
   displayUnitFromPbi, formatValue, formatWithUnits, type DisplayUnit, type Grouping as NumberGrouping,
 } from '../../format/format';
 import { useReportToExport } from '../exportState';
+import { PAUSED_MESSAGE } from './paused';
 import type { VisualProps } from './registry';
 
 /** Overrides the evaluator visuals use (tests); by default each project gets a SqlEvaluator on its engine. */
@@ -29,6 +30,12 @@ function projectEvaluator(p: LoadedProject): Evaluator {
 export function useEvaluator(project: LoadedProject): Evaluator {
   return useContext(EvaluatorContext) ?? projectEvaluator(project);
 }
+
+/**
+ * The Optimize tab's switches. `paused`: a visual whose query changes says so and does not run. `refresh`: another number
+ * runs every query again, paused or not.
+ */
+export const QueryRunContext = createContext<{ paused: boolean; refresh: number }>({ paused: false, refresh: 0 });
 
 export type ReadyData = Extract<VisualData, { status: 'ready' }>;
 
@@ -66,12 +73,23 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
     () => planQueries({ project, page, visual, state }, chart),
     [project.layoutOnly, project.layoutOnlyReason, project.report, project.model, page, visual, state, chart],
   );
-  const key = planKey(plan);
+  const now = planKey(plan);
+  // What was last let through to the engine: while paused, that stays as it is until a refresh.
+  const { paused, refresh } = useContext(QueryRunContext);
+  const ran = useRef<{ key: string; plan: Plan; evaluator: Evaluator; refresh: number }>();
+  if (!paused || !ran.current || ran.current.refresh !== refresh) {
+    if (!ran.current || ran.current.key !== now || ran.current.evaluator !== evaluator || ran.current.refresh !== refresh) {
+      ran.current = { key: now, plan, evaluator, refresh };
+    }
+  }
+  const run = ran.current;
+  const held = run.key !== now || run.evaluator !== evaluator;
 
   useEffect(() => {
     let live = true;
     const done = (d: VisualData) => { if (live) setData(d); };
     setData({ status: 'loading' });
+    const { plan, evaluator } = run;
     (async () => {
       if ('reason' in plan) return done({ status: 'unsupported', reason: plan.reason });
       const { spec } = plan;
@@ -94,13 +112,14 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
       done({ ...base, highlighted });
     })().catch((e) => done({ status: 'unsupported', reason: message(e) }));
     return () => { live = false; };
-    // `key` stands for `plan`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, evaluator]);
+  }, [run]);
 
-  useReportToExport(visual.name, data);
-  return data;
+  const shown = held ? PAUSED : data;
+  useReportToExport(visual.name, shown);
+  return shown;
 }
+
+const PAUSED: VisualData = { status: 'unsupported', reason: PAUSED_MESSAGE };
 
 type Plan =
   | { reason: string }

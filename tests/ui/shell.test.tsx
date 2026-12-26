@@ -225,31 +225,22 @@ test('leavingAnImportedDatasetAsksFirst', async () => {
 test('aReadOnlyProjectHasOnlyFileAndViewInItsRibbon', () => {
   render(<ReportView project={makeProject().project} grouping="indian" />);
   const readOnly = within(screen.getByRole('tablist', { name: 'Ribbon' }));
-  expect(readOnly.getAllByRole('tab').map((t) => t.textContent)).toEqual(['View']);
+  expect(readOnly.getAllByRole('tab').map((t) => t.textContent)).toEqual(['View', 'Optimize', 'Help']);
   expect(screen.getByRole('button', { name: 'File' })).toBeTruthy();
   expect(screen.queryByRole('checkbox', { name: 'Snap to grid' })).toBeNull();
   cleanup();
   render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={() => {}} />);
   const ribbon = screen.getByRole('tablist', { name: 'Ribbon' });
-  expect(within(ribbon).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Home', 'Insert', 'Modeling', 'Design', 'View']);
+  expect(within(ribbon).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Home', 'Insert', 'Modeling', 'Design', 'View', 'Optimize', 'Help']);
   const panel = screen.getByRole('tabpanel', { name: 'Home' });
-  expect(within(panel).getByRole('button', { name: 'Add data' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'Get data' })).toBeTruthy();
   expect(within(panel).getByRole('button', { name: 'Export' })).toBeTruthy();
-  expect(within(panel).getByRole('button', { name: 'Start page' })).toBeTruthy();
-  fireEvent.click(within(ribbon).getByRole('tab', { name: 'View' }));
-  const theme = within(screen.getByRole('tabpanel', { name: 'View' })).getByRole('group', { name: 'Theme' });
-  expect(within(theme).getAllByRole('button').map((b) => b.textContent)).toEqual(['Light', 'Dark', 'Match system']);
-  fireEvent.click(within(theme).getByRole('button', { name: 'Dark' }));
-  expect(document.documentElement.dataset.theme).toBe('dark');
-  expect(within(theme).getByRole('button', { name: 'Dark' }).getAttribute('aria-pressed')).toBe('true');
-  // The header's theme menu follows the ribbon's choice.
-  expect(screen.getByRole('button', { name: /^Theme: Dark,/ })).toBeTruthy();
 });
 
-test('ribbonStartPageAsksBeforeLeavingADataset', async () => {
+test('homeAsksBeforeLeavingADataset', async () => {
   const onHome = vi.fn();
   render(<ReportView project={makeDatasetProject().project} grouping="indian" onHome={onHome} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Start page' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
   const dialog = await screen.findByRole('dialog', { name: 'Leave this project?' });
   await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' })); });
   expect(onHome).toHaveBeenCalledTimes(1);

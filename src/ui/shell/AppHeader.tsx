@@ -13,6 +13,10 @@ interface Props {
   badge?: string;
   /** Screen-specific actions, shown before the help buttons. */
   actions?: ReactNode;
+  /** Save, Undo and Redo, before the project's name. */
+  quick?: ReactNode;
+  /** The search box in the middle. */
+  search?: ReactNode;
   /** Makes the brand a Home button and shows a Home button: both leave the current project for the start page. */
   onHome?: () => void;
 }
@@ -38,7 +42,7 @@ export function BrandMark({ size = 28 }: { size?: number }) {
  * The bar across the top. Left: the brand (a Home button inside a project), then the project's name and its state.
  * Right, in groups: help (install, how to use), then you (theme, account), then Home.
  */
-export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
+export function AppHeader({ title, subtitle, badge, quick, search, actions, onHome }: Props) {
   const brand = (
     <>
       <BrandMark />
@@ -55,6 +59,7 @@ export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
             </button>
           )
           : <span className="odx-appheader__static">{brand}</span>}
+        {quick && <span className="odx-titletools">{quick}</span>}
         {subtitle && (
           <>
             <span className="odx-appheader__sep" aria-hidden="true" />
@@ -63,6 +68,7 @@ export function AppHeader({ title, subtitle, badge, actions, onHome }: Props) {
           </>
         )}
       </div>
+      {search}
       <div className="odx-appheader__actions">
         {actions}
         {!onHome && <InstallApp />}
