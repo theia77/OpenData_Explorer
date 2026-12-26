@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { designTab, ThemeDialog } from './view/designTab';
-import { CalendarClock, CalendarDays, CircleHelp,
+import { designTab, ThemeDialog, type ThemePart } from './view/designTab';
+import { helpTab, optimizeTab } from './view/moreTabs';
+import { PerformancePane } from './view/PerformancePane';
+import { duplicatePage, paintFormat, pasteVisual } from '../builder/clipboard';
+import { importTheme, themeFile } from '../builder/themeFile';
+import { QuickMeasureDialog } from './builder/QuickMeasureDialog';
+import { EnterDataDialog } from './data/EnterDataDialog';
+import { CommandSearch, commandsOf } from './shell/CommandSearch';
+import { ShortcutsDialog } from './shell/ShortcutsDialog';
+import { QueryRunContext } from './visuals/useVisualData';
+import { ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, CloudUpload, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -42,16 +51,16 @@ import { datasetModel } from '../data/dataset';
 import type { CanvasEditing } from './Canvas';
 import { messageOf, type LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
-import { exportNodePng, exportReportPdf } from '../export/export';
+import { downloadBlob, exportNodePng, exportReportPdf } from '../export/export';
 import { Canvas } from './Canvas';
 import { DataView } from './data/DataView';
-import { createExportTracker, type ExportTracker } from './exportState';
+import { createExportTracker, createTimedTracker, type ExportTracker } from './exportState';
 import { FilterPane } from './FilterPane';
 import { emptyInteractionState, reduceInteraction } from './interaction';
 import type { InteractionState } from '../query/visualQuery';
 import type { Page } from '../report/types';
 import { outspaceColor, strProp } from './theme';
-import { Banner, Button, confirmDialog, Dialog, Spinner, useThemeMode, type MenuItem } from './kit';
+import { Banner, Button, confirmDialog, Dialog, IconButton, Spinner, type MenuItem } from './kit';
 import { AppHeader } from './shell/AppHeader';
 import { Ribbon, type RibbonTab } from './shell/Ribbon';
 import { useImport } from './data/ImportFlow';
@@ -176,7 +185,16 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const [view, setView] = useState<ViewId>(project.resume?.view ?? 'report');
   const [sql, setSql] = useState<SqlState>(() => initialSql(project));
   const [queryDialog, setQueryDialog] = useState<'merge' | 'append'>();
-  const [themeOpen, setThemeOpen] = useState(false);
+  const [themePart, setThemePart] = useState<ThemePart>();
+  const themeInput = useRef<HTMLInputElement>(null);
+  const [enterOpen, setEnterOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  /** The Optimize tab: for this session only, never saved. */
+  const [queries, setQueries] = useState({ paused: false, refresh: 0 });
+  const refreshVisuals = () => setQueries((q) => ({ ...q, refresh: q.refresh + 1 }));
+  const liveTracker = useMemo(() => createTimedTracker(), []);
+  const [performancePane, setPerformancePane] = useState<'off' | 'open' | 'collapsed'>('off');
   /** Asks the Model view to open New relationship (the ribbon's command); a new number asks again. */
   const [relationshipRequest, setRelationshipRequest] = useState(0);
   const [dataStatus, setDataStatus] = useState<string>();
@@ -200,7 +218,6 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const [vizOpen, setVizOpen] = useState(() => project.resume?.vizOpen ?? !isNarrow());
   const [dataOpen, setDataOpen] = useState(() => project.resume?.dataOpen ?? !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
-  const [themeMode, setThemeMode] = useThemeMode();
   const [viewPrefs, setViewPrefs] = useViewPrefs();
   /** A size chosen with the zoom control; undefined while the page view decides. */
   const [zoom, setZoom] = useState(project.resume?.zoom);
@@ -352,10 +369,11 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     setReveal(undefined);
     setView(id === 'data' ? 'data' : id === 'model' ? 'model' : id === 'sql' && ds ? 'sql' : 'report');
   };
-  /** A table made by Merge or Append opens in the Data view, selected. */
+  /** A table made by Merge, Append or Enter data opens in the Data view, selected. */
   const showNewTable = (table: string) => {
     if (!ds) return;
     setQueryDialog(undefined);
+    setEnterOpen(false);
     onProjectChange?.(datasetProject(ds, project.project.name));
     setHandoff(false);
     setView('data');
@@ -536,6 +554,28 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     });
     if (copy) selectVisual(copy, true);
   };
+  // The clipboard holds a visual of this report, not of the computer: other programs can't use one.
+  const [copied, setCopied] = useState<Visual>();
+  /** Format painter: the visual whose look the next one chosen gets. */
+  const [painter, setPainter] = useState<Visual>();
+  const copyVisual = () => { if (editable && builderVisual) { setCopied(builderVisual); say('success', `${describe(builderVisual)} copied`); } };
+  const cutVisual = () => { if (editable && builderVisual) { setCopied(builderVisual); removeVisualNamed(builderVisual.name); } };
+  const pasteCopied = () => {
+    if (!editable || !copied) return;
+    const name = run((r) => {
+      const out = pasteVisual(r, page.name, copied);
+      return { report: out.report, value: out.visual };
+    });
+    if (name) selectVisual(name, true);
+  };
+  const chooseVisual = (name: string | undefined) => {
+    if (painter && name && name !== painter.name) {
+      const target = findVisual(project.report, name)?.visual;
+      if (target && edit((r) => paintFormat(r, painter, name))) say('success', `${describe(target)} now looks like ${describe(painter)}`);
+      setPainter(undefined);
+    }
+    selectVisual(name);
+  };
   const canvasEditing: CanvasEditing | undefined = editable ? {
     onRect: (name, rect) => edit((r) => moveResize(r, name, rect)),
     onRemove: removeVisualNamed,
@@ -584,8 +624,19 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     const i = list.findIndex((p) => p.name === name);
     if (i >= 0) selectPage(i, list);
   };
+  const duplicatePageAt = (i: number) => {
+    if (!ds || !pages[i]) return;
+    const name = run((r) => {
+      const out = duplicatePage(r, pages[i].name);
+      return { report: out.report, value: out.page };
+    });
+    const list = ds.report.pages;
+    const at = list.findIndex((p) => p.name === name);
+    if (at >= 0) selectPage(at, list);
+  };
   const pageEditing = editable ? {
     onAdd: addNewPage,
+    onDuplicate: duplicatePageAt,
     onRename: (i: number, name: string) => edit((r) => renamePage(r, pages[i].name, name)),
     onDelete: async (i: number) => {
       const p = pages[i];
@@ -649,8 +700,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
 
   // Undo and redo from the keyboard, anywhere but in a text field or a dialog.
   // Escape anywhere outside a text field, menu or dialog lets go of the selected visual.
-  const undoRedo = useRef({ undo: editor.undo, redo: editor.redo, on: false, deselect: () => {} });
-  undoRedo.current = { undo: editor.undo, redo: editor.redo, on: (ds !== undefined || folder !== undefined) && !offReport, deselect: () => setSelected(undefined) };
+  const undoRedo = useRef({ undo: editor.undo, redo: editor.redo, on: false, deselect: () => {}, copy: () => {}, cut: () => {}, paste: () => {} });
+  undoRedo.current = { undo: editor.undo, redo: editor.redo, on: (ds !== undefined || folder !== undefined) && !offReport, deselect: () => { setSelected(undefined); setPainter(undefined); }, copy: copyVisual, cut: cutVisual, paste: pasteCopied };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const u = undoRedo.current;
@@ -658,6 +709,9 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       if (e.key === 'Escape' && !e.defaultPrevented) { u.deselect(); return; }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
+      // Text marked on the page is copied as text.
+      if (!e.shiftKey && (k === 'c' || k === 'x') && !window.getSelection()?.toString()) { if (k === 'c') u.copy(); else u.cut(); return; }
+      if (!e.shiftKey && k === 'v') { u.paste(); return; }
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); u.undo(); }
       else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); u.redo(); }
     };
@@ -686,6 +740,10 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   });
   const newVisualMenu: MenuItem[] = VISUAL_TYPES.filter((t) => t.type !== 'textbox')
     .map(({ type, label }) => ({ label, icon: icon(type, 16), onSelect: () => insert(type) }));
+  const quickMeasureCommand = {
+    id: 'quick-measure', label: 'Quick measure', icon: <QuickMeasure size={20} aria-hidden="true" />,
+    title: 'Choose a common calculation; the app writes the formula', onSelect: () => setQuickOpen(true),
+  };
   const measureCommand = {
     id: 'new-measure', label: 'New measure', icon: <SquareFunction size={20} aria-hidden="true" />,
     title: 'Write a DAX formula that computes a value, such as a total or a ratio', onSelect: () => newMeasure(),
@@ -694,14 +752,23 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     id: 'export', label: 'Export', icon: <Download size={20} aria-hidden="true" />, title: exportTitle, menu: exportItems,
     disabled: !page || offReport, busy, busyLabel: 'Exporting',
   };
-  const startPageCommand = {
-    id: 'start-page', label: 'Start page', icon: <House size={20} aria-hidden="true" />,
-    title: 'Close this project and go back to the start page', onSelect: () => void goHome(),
-  };
-  const editCommands = [
-    { id: 'undo', label: 'Undo', size: 'small' as const, icon: <Undo2 size={16} aria-hidden="true" />, title: 'Undo (Ctrl+Z)', disabled: !editor.canUndo || offReport, onSelect: editor.undo },
-    { id: 'redo', label: 'Redo', size: 'small' as const, icon: <Redo2 size={16} aria-hidden="true" />, title: 'Redo (Ctrl+Y)', disabled: !editor.canRedo || offReport, onSelect: editor.redo },
-  ];
+  const saveNow = () => void (folder ? saveFolder() : save());
+  const quick = (ds || folder) && (
+    <>
+      <IconButton
+        className="odx-titletools__save" label={saving ? 'Saving' : 'Save'} icon={saving ? <Spinner size={16} label="Saving" /> : <Save size={20} aria-hidden="true" />}
+        title={folder ? 'Save into the project folder (Ctrl+S)' : linked ? 'Save to your account (Ctrl+S)' : 'Save this report and its data to a file (Ctrl+S)'}
+        aria-busy={saving || undefined} disabled={folder !== undefined && !folderUnsaved} onClick={() => { if (!saving) saveNow(); }}
+      />
+      <IconButton label="Undo" icon={<Undo2 size={20} aria-hidden="true" />} title="Undo (Ctrl+Z)" disabled={!editor.canUndo || offReport} onClick={editor.undo} />
+      <IconButton label="Redo" icon={<Redo2 size={20} aria-hidden="true" />} title="Redo (Ctrl+Y)" disabled={!editor.canRedo || offReport} onClick={editor.redo} />
+    </>
+  );
+  const performancePaneToggle = { shown: performancePane !== 'off', toggle: () => setPerformancePane((s) => (s === 'off' ? 'open' : 'off')) };
+  const optimize = optimizeTab({
+    paused: queries.paused, setPaused: (paused) => setQueries((q) => ({ ...q, paused })), refresh: refreshVisuals, performance: performancePaneToggle, offReport,
+  });
+  const help = helpTab({ shortcuts: () => setShortcutsOpen(true) });
   const fileMenu: MenuItem[] = [
     { label: 'Show the guide', icon: <CircleHelp size={16} aria-hidden="true" />, onSelect: () => window.dispatchEvent(new Event('odx-guide')) },
     ...(onHome ? [{ label: 'Start page', icon: <House size={16} aria-hidden="true" />, onSelect: () => void goHome() }] : []),
@@ -715,37 +782,67 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   ];
   const view_ = viewTab({
     prefs: viewPrefs, setPrefs: setViewPrefs, setPageView, movable: ds !== undefined || folder !== undefined, offReport,
-    themeMode, setThemeMode,
     panes: {
       filters: { shown: filtersOpen, toggle: () => setFiltersOpen((o) => !o) },
       viz: ds ? { shown: vizOpen, toggle: () => setVizOpen((o) => !o) } : undefined,
       data: ds ? { shown: dataOpen, toggle: () => setDataOpen((o) => !o) } : undefined,
       selection: { shown: selectionPane !== 'off', toggle: () => setSelectionPane((s) => (s === 'off' ? 'open' : 'off')) },
+      performance: performancePaneToggle,
     },
   });
-  const design = designTab({ report: project.report, page, edit: editor.edit, offReport, customise: () => setThemeOpen(true) });
+  const design = designTab({ report: project.report, page, edit: editor.edit, offReport, customise: setThemePart, importFile: () => themeInput.current?.click(),
+    download: () => void downloadBlob(new Blob([themeFile(project.report.theme)], { type: 'application/json' }), `${reportName} theme.json`)
+      .catch((e) => say('error', `Could not save the theme: ${messageOf(e)}`)),
+  });
+  const useThemeFile = async (file: File) => {
+    const text = await file.text();
+    const done = run((r) => {
+      const out = importTheme(r, text, file.name);
+      return { report: out.report, value: out };
+    });
+    if (done) say('success', `Theme ${done.name} applied.${done.note ? ` ${done.note}` : ''}`);
+  };
   const datasetTabs: RibbonTab[] = [
     {
       id: 'home', label: 'Home', groups: [
         {
+          id: 'clipboard', label: 'Clipboard', commands: [
+            { id: 'paste', label: 'Paste', icon: <ClipboardPaste size={20} aria-hidden="true" />, title: 'Paste the copied visual on this page (Ctrl+V)', disabled: !copied || !editable, onSelect: pasteCopied },
+            { id: 'cut', label: 'Cut', size: 'small', icon: <Cut size={16} aria-hidden="true" />, title: 'Cut the selected visual (Ctrl+X)', disabled: !builderVisual || !editable, onSelect: cutVisual },
+            { id: 'copy', label: 'Copy', size: 'small', icon: <Copy size={16} aria-hidden="true" />, title: 'Copy the selected visual (Ctrl+C)', disabled: !builderVisual || !editable, onSelect: copyVisual },
+            {
+              id: 'format-painter', label: 'Format painter', size: 'small', icon: <FormatPainter size={16} aria-hidden="true" />, pressed: painter !== undefined,
+              title: "Copy the selected visual's look, then click the visual to give it to", disabled: (!builderVisual && !painter) || !editable,
+              onSelect: () => { setPainter(painter ? undefined : builderVisual); if (!painter) say('success', 'Now click the visual that should get this look.'); },
+            },
+          ],
+        },
+        {
           id: 'data', label: 'Data', commands: [{
-            id: 'add-data', label: 'Add data', icon: <FilePlus2 size={20} aria-hidden="true" />,
+            id: 'add-data', label: 'Get data', icon: <FilePlus2 size={20} aria-hidden="true" />,
             title: 'Add tables from Excel or CSV files', busy: imp.status !== '', busyLabel: 'Adding data',
             onSelect: () => addPicker.current?.click(),
+          }, {
+            id: 'enter-data', label: 'Enter data', icon: <EnterData size={20} aria-hidden="true" />,
+            title: 'Type a small table, or paste one from Excel', onSelect: () => setEnterOpen(true),
           }],
         },
         {
           id: 'queries', label: 'Queries', commands: [
             {
-              id: 'merge-queries', label: 'Merge queries', icon: <Merge size={20} aria-hidden="true" />,
+              id: 'transform-data', label: 'Transform data', icon: <Transform size={20} aria-hidden="true" />,
+              title: 'Clean and shape your tables in the Data view', onSelect: () => selectView('data'),
+            },
+            {
+              id: 'merge-queries', label: 'Merge queries', size: 'small', icon: <Merge size={16} aria-hidden="true" />,
               title: 'Join two tables on matching key columns into a new table', onSelect: () => setQueryDialog('merge'),
             },
             {
-              id: 'append-queries', label: 'Append queries', icon: <BetweenHorizontalEnd size={20} aria-hidden="true" />,
+              id: 'append-queries', label: 'Append queries', size: 'small', icon: <BetweenHorizontalEnd size={16} aria-hidden="true" />,
               title: 'Stack the rows of two or more tables into a new table', onSelect: () => setQueryDialog('append'),
             },
             {
-              id: 'sql-query', label: 'SQL query', icon: <SquareTerminal size={20} aria-hidden="true" />,
+              id: 'sql-query', label: 'SQL query', size: 'small', icon: <SquareTerminal size={16} aria-hidden="true" />,
               title: 'Query your tables with SQL in the SQL view', onSelect: () => selectView('sql'),
             },
           ],
@@ -756,31 +853,35 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
             { id: 'text-box', label: 'Text box', icon: <Type size={20} aria-hidden="true" />, title: 'Add a text box to the page', onSelect: () => insert('textbox') },
           ],
         },
-        { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
+        { id: 'calculations', label: 'Calculations', commands: [measureCommand, quickMeasureCommand] },
         ...(account?.ask ? [{
           id: 'ai', label: 'AI', commands: [{
             id: 'ask-ai', label: 'Ask AI', icon: <MessageSquare size={20} aria-hidden="true" />,
             title: 'Describe the charts you want in your own words', disabled: !page, onSelect: () => setAskOpen(true),
           }],
         }] : []),
-        { id: 'edit', label: 'Edit', commands: editCommands },
-        { id: 'export', label: 'Export', commands: [exportCommand] },
         {
-          id: 'project', label: 'Project', commands: [{
-            id: 'save', label: 'Save', icon: <Save size={20} aria-hidden="true" />, busy: saving, busyLabel: 'Saving',
-            title: linked ? 'Save to your account (Ctrl+S)' : 'Save this report and its data to a file (Ctrl+S)', onSelect: () => void save(),
-          }, ...(account && !linked ? [{
+          id: 'share', label: 'Share', commands: [exportCommand, ...(account && !linked ? [{
             id: 'save-account', label: 'Save to account', icon: <CloudUpload size={20} aria-hidden="true" />,
             title: 'Keep this report in your account, to open it on your other devices', onSelect: () => void saveToAccount(),
           }] : []), ...(canShare ? [{
             id: 'share', label: 'Share', icon: <Share2 size={20} aria-hidden="true" />,
             title: 'Let other people view or edit this report', onSelect: () => setShareOpen(true),
-          }] : []), startPageCommand],
+          }] : [])],
         },
       ],
     },
     {
       id: 'insert', label: 'Insert', groups: [
+        {
+          id: 'pages', label: 'Pages', commands: [{
+            id: 'new-page', label: 'New page', icon: <Plus size={20} aria-hidden="true" />, title: 'Add a page to the report',
+            menu: [
+              { label: 'Blank page', icon: <Plus size={16} aria-hidden="true" />, onSelect: () => { setView('report'); addNewPage(); } },
+              { label: 'Duplicate this page', icon: <Copy size={16} aria-hidden="true" />, disabled: !page, onSelect: () => { setView('report'); duplicatePageAt(pageIndex); } },
+            ],
+          }],
+        },
         {
           id: 'charts', label: 'Charts', commands: [
             visualCommand('clusteredColumnChart', 'large'), visualCommand('clusteredBarChart', 'large'), visualCommand('lineChart', 'large'),
@@ -790,28 +891,25 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
             visualCommand('scatterChart', 'small'),
           ],
         },
-        { id: 'figures', label: 'Data', commands: [visualCommand('card', 'large'), visualCommand('kpi', 'large'), visualCommand('tableEx', 'large'), visualCommand('pivotTable', 'large'), visualCommand('slicer', 'large')] },
+        { id: 'figures', label: 'Data', commands: [visualCommand('tableEx', 'large'), visualCommand('pivotTable', 'large'), visualCommand('card', 'small'), visualCommand('kpi', 'small'), visualCommand('slicer', 'small')] },
         { id: 'elements', label: 'Elements', commands: [visualCommand('textbox', 'large')] },
-        {
-          id: 'pages', label: 'Pages', commands: [{
-            id: 'new-page', label: 'New page', icon: <Plus size={20} aria-hidden="true" />, title: 'Add a page to the report',
-            onSelect: () => { setView('report'); addNewPage(); },
-          }],
-        },
       ],
     },
     {
       id: 'modeling', label: 'Modeling', groups: [
         {
           id: 'relationships', label: 'Relationships', commands: [{
+            id: 'manage-relationships', label: 'Manage relationships', icon: <ListTree size={20} aria-hidden="true" />,
+            title: 'See, change and delete relationships in the Model view', onSelect: () => selectView('model'),
+          }, {
             id: 'new-relationship', label: 'New relationship', icon: <Network size={20} aria-hidden="true" />,
             title: 'Relate a column of one table to the matching column of another, in the Model view',
             onSelect: () => { selectView('model'); setRelationshipRequest((n) => n + 1); },
           }],
         },
-        { id: 'calculations', label: 'Calculations', commands: [measureCommand] },
+        { id: 'calculations', label: 'Calculations', commands: [measureCommand, quickMeasureCommand] },
         {
-          id: 'time', label: 'Time', commands: [{
+          id: 'time', label: 'Calendars', commands: [{
             id: 'date-table', label: 'Date table', icon: <CalendarDays size={20} aria-hidden="true" />,
             title: 'Make a table of every day with its year, quarter and month, related to your dates', onSelect: () => setDateDialog('table'),
           }, {
@@ -823,23 +921,24 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     },
     design,
     view_,
+    optimize,
+    help,
   ];
   const folderTabs: RibbonTab[] = [
     {
       id: 'home', label: 'Home', groups: [
-        { id: 'edit', label: 'Edit', commands: editCommands },
-        {
-          id: 'project', label: 'Project', commands: [{
-            id: 'save', label: 'Save', icon: <Save size={20} aria-hidden="true" />, busy: saving, busyLabel: 'Saving',
-            title: 'Save into the project folder (Ctrl+S)', disabled: !folderUnsaved, onSelect: () => void saveFolder(),
-          }, ...(onHome ? [startPageCommand] : [])],
-        },
-        { id: 'export', label: 'Export', commands: [exportCommand] },
+        { id: 'share', label: 'Share', commands: [exportCommand] },
       ],
     },
     view_,
+    optimize,
+    help,
   ];
-  const ribbon = ds ? datasetTabs : folder ? folderTabs : [view_];
+  const ribbon = ds ? datasetTabs : folder ? folderTabs : [view_, optimize, help];
+  const searchable = () => [
+    ...commandsOf(ribbon),
+    ...pages.map((p, i) => ({ id: `page-${p.name}`, label: p.displayName, where: 'Page', run: () => { setView('report'); selectPage(i); } })),
+  ];
   const relCount = project.model.relationships.length;
   const modelStatus = `${project.model.tables.length} ${project.model.tables.length === 1 ? 'table' : 'tables'}, ${relCount} ${relCount === 1 ? 'relationship' : 'relationships'}`;
   const issueCount = `${project.issues.length} issue${project.issues.length === 1 ? '' : 's'} while loading`;
@@ -849,6 +948,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       <AppHeader
         title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : viewOnly ? 'View only' : linked ? 'Saved to account' : 'Saved') : folder ? (folderUnsaved ? 'Not saved' : 'Layout editing') : 'Read-only'}
         onHome={onHome ? () => void goHome() : undefined}
+        quick={quick} search={<CommandSearch items={searchable} />}
         actions={cloud.others.length > 0 ? <OthersHere others={cloud.others} /> : undefined}
       />
       <Ribbon
@@ -863,6 +963,16 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';
               void addData(picked);
+            }}
+          />
+      )}
+      {ds && (
+          <input
+            ref={themeInput} type="file" hidden accept={pickerTypes('.json')} aria-label="Theme file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void useThemeFile(file);
             }}
           />
       )}
@@ -937,15 +1047,17 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               >
                 {page
                   ? (
-                    <Canvas
+                    <QueryRunContext.Provider value={queries}>
+                    <Canvas tracker={liveTracker}
                       key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
-                      selected={selected} onSelect={(n) => selectVisual(n)} menus canvasRef={liveCanvas}
+                      selected={selected} onSelect={chooseVisual} menus canvasRef={liveCanvas}
                       editing={canvasEditing ?? layoutEditing} renderEmpty={renderEmpty}
                       view={{
                         gridlines: viewPrefs.gridlines, snap: viewPrefs.snap, lock: viewPrefs.lock,
                         fit: viewPrefs.pageView, zoom, onScale: setScale,
                       }}
                     />
+                    </QueryRunContext.Provider>
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}
                 {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} onSuggest={() => void suggestCharts()} onTemplate={setTemplateId} onAddData={model.tables.length === 0 ? () => addPicker.current?.click() : undefined} />}
@@ -965,6 +1077,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               onToggleHidden={editable ? hideVisual : undefined}
               onMove={editable ? (n, to) => edit((r) => moveOrder(r, n, to)) : undefined}
             />
+          </SidePane>
+        )}
+        {page && !offReport && performancePane !== 'off' && (
+          <SidePane
+            title="Performance analyzer" open={performancePane === 'open'} className="odx-sidepane--selection"
+            onToggle={() => setPerformancePane((x) => (x === 'open' ? 'collapsed' : 'open'))}
+          >
+            <PerformancePane page={page} tracker={liveTracker} describe={describe} selected={visual?.name} onSelect={(n) => selectVisual(n)} onRefresh={refreshVisuals} />
           </SidePane>
         )}
         {page && !offReport && (
@@ -1005,9 +1125,15 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
         right={offReport ? undefined : ds ? (visual ? `${describe(visual)} \u00b7 ${visual.width} \u00d7 ${visual.height} at ${visual.x}, ${visual.y}` : undefined) : visualTitle}
       />
       {imp.dialog}
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {ds && (
         <>
-          <ThemeDialog open={themeOpen} report={project.report} page={page} edit={editor.edit} onClose={() => setThemeOpen(false)} />
+          <EnterDataDialog open={enterOpen} ds={ds} onClose={() => setEnterOpen(false)} onDone={showNewTable} />
+          <QuickMeasureDialog
+            open={quickOpen} ds={ds} onClose={() => setQuickOpen(false)}
+            onDone={(name, table) => { setQuickOpen(false); refreshModel(); say('success', `Measure ${name} created. Find it in the Data pane under ${table}.`); }}
+          />
+          <ThemeDialog part={themePart} report={project.report} page={page} edit={editor.edit} onClose={() => setThemePart(undefined)} />
           <MergeDialog open={queryDialog === 'merge'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
           <AppendDialog open={queryDialog === 'append'} ds={ds} onClose={() => setQueryDialog(undefined)} onDone={showNewTable} />
         </>

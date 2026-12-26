@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CirclePlay } from '../icons';
 import { Button, Dialog } from '../kit';
 import chapters from './demoChapters.json';
@@ -14,6 +14,12 @@ export function HowToUse() {
   const video = useRef<HTMLVideoElement>(null);
   const current = chapters.filter((c) => c.at <= time).length - 1;
   const start = () => { setFailed(false); setTime(0); };
+  // Help, Watch the video (the ribbon) opens it too.
+  useEffect(() => {
+    const show = () => { start(); setOpen(true); };
+    window.addEventListener('odx-video', show);
+    return () => window.removeEventListener('odx-video', show);
+  }, []);
   const goTo = (at: number) => {
     video.current!.currentTime = at;
     setTime(at);

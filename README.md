@@ -45,18 +45,23 @@ Press **Download the apps** at the top of the website's start page, or go to the
 
 A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load; each sheet becomes a table. The file is read in your browser and is not uploaded unless you save its report to your account. Older `.xls` files and password-protected workbooks can't be opened; save them as `.xlsx` first.
 
-Imported data opens in the Report view, ready to build on. It gets a ribbon under the header with a **File** menu and four tabs:
+Imported data opens in the Report view, ready to build on. The title bar has **Save**, **Undo**, **Redo** and a search box that finds any command or page by name (Alt+Q). Under it is the ribbon, with a **File** menu and seven tabs:
 
-- **Home**: **Add data** (imports more files into the same set of tables), **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure**; **Undo** and **Redo**; **Export**; **Save** and **Start page**.
-- **Insert**: each visual type, and **New page**.
-- **Modeling**: **New relationship** and **New measure**.
+- **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export**.
+- **Insert**: **New page** (blank, or a copy of this page) and each visual type.
+- **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **Date table** and **Time comparison**.
+- **Design**: the themes side by side, **Customise theme**, **Download theme**, **Import theme**, **Page size**, **Page background** and **Wallpaper**.
 - **View**: see [The ribbon and the View tab](#the-ribbon-and-the-view-tab).
+- **Optimize**: **Pause visuals**, **Refresh visuals** and **Performance analyzer**.
+- **Help**: **Show the guide**, **Watch the video** and **Keyboard shortcuts**.
+
+**Format painter** gives the look of the selected visual to the next one you click; its title words, fields and colour rules stay its own. Copied visuals can be pasted on any page of the same report, not into other programs. **Quick measure** writes an ordinary formula you can edit later. A theme file is Power BI's own `.json` format: the colours are used, but not its fonts or its styles for single visual types. While visuals are paused, one whose numbers would be out of date says so instead of showing the old ones.
 
 ### The ribbon and the View tab
 
 Every open report has the ribbon. **File** holds Start page, Save and the two exports; `.pbip` and `.pbix` projects get fewer tabs, with only what works for them. The arrow at the right of the tabs collapses the ribbon.
 
-On the **View** tab: **Page view** (Fit to page, Fit to width, Actual size), **Gridlines**, **Snap to grid** (mouse moves and resizes land on a 10-pixel grid; arrow keys still move one pixel), **Lock objects**, the panes, and the theme. The zoom control at the bottom right goes from 25% to 400%. These are your own viewing choices, kept in this browser; they are not part of the report, and exports ignore them.
+On the **View** tab: **Page view** (Fit to page, Fit to width, Actual size), **Gridlines**, **Snap to grid** (mouse moves and resizes land on a 10-pixel grid; arrow keys still move one pixel), **Lock objects**, and the panes. The zoom control at the bottom right goes from 25% to 400%. These are your own viewing choices, kept in this browser; they are not part of the report, and exports ignore them.
 
 The **Selection** pane lists the page's visuals from front to back. For imported data you can also hide, show and reorder them there, with undo.
 

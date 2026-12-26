@@ -138,7 +138,7 @@ export function ModelView({ project, onChange, newRequest }: Props) {
             {ds
               ? canRelate
                 ? 'Drag a column onto the matching column of another table to relate them, or choose a column to open New relationship.'
-                : 'Add another table (Home, Add data) to relate it to this one.'
+                : 'Add another table (Home, Get data) to relate it to this one.'
               : 'This model comes from the project and is read-only.'}
           </p>
         </div>

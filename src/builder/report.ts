@@ -394,7 +394,7 @@ export function newBuiltReport(): Report {
   return { pages: [newPage('page1', 'Page 1')], filters: [], theme: BUILT_THEME };
 }
 
-const nextNumber = (names: string[], re: RegExp) =>
+export const nextNumber = (names: string[], re: RegExp) =>
   names.reduce((n, x) => Math.max(n, Number(re.exec(x)?.[1] ?? 0)), 0) + 1;
 
 /** Adds a page at the end, named "Page N" with the first free N. */
@@ -450,7 +450,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 /** The page with every visual moved and shrunk, if need be, to lie on it. */
 export const clampPage = (page: Page): Page => ({ ...page, visuals: page.visuals.map((v) => ({ ...v, ...clampRect(page, v) })) });
 
-function clampRect(page: Page, r: Rect): Rect {
+export function clampRect(page: Page, r: Rect): Rect {
   const width = clamp(Math.round(r.width), Math.min(MIN_WIDTH, page.width), page.width);
   const height = clamp(Math.round(r.height), Math.min(MIN_HEIGHT, page.height), page.height);
   return {
@@ -649,7 +649,7 @@ export function textboxText(v: Visual): string {
 /** Where a filter applies: the whole report, one page, or one visual. */
 export type FilterScope = 'report' | { page: string } | { visual: string };
 
-const allFilters = (r: Report): FilterDef[] =>
+export const allFilters = (r: Report): FilterDef[] =>
   [...r.filters, ...r.pages.flatMap((p) => [...p.filters, ...p.visuals.flatMap((v) => v.filters)])];
 
 /**

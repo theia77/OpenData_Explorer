@@ -1,6 +1,6 @@
 import { Database, Filter, LayoutGrid, ListTree, Scan } from '../icons';
 import type { RibbonCommand, RibbonTab } from '../shell/Ribbon';
-import { THEME_ICONS, THEME_MODES, type ThemeMode } from '../kit';
+import { performanceCommand } from './moreTabs';
 import type { PageView, ViewPrefs } from './prefs';
 
 const PAGE_VIEWS: { id: PageView; label: string }[] = [
@@ -19,19 +19,17 @@ interface Options {
   movable: boolean;
   /** Away from the Report view: nothing on the page to look at. */
   offReport: boolean;
-  panes: { filters: PaneToggle; viz?: PaneToggle; data?: PaneToggle; selection: PaneToggle };
-  themeMode: ThemeMode;
-  setThemeMode: (mode: ThemeMode) => void;
+  panes: { filters: PaneToggle; viz?: PaneToggle; data?: PaneToggle; selection: PaneToggle; performance: PaneToggle };
 }
 
 /** The ribbon's View tab. */
-export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, panes, themeMode, setThemeMode }: Options): RibbonTab {
+export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, panes }: Options): RibbonTab {
   const tick = (id: 'gridlines' | 'snap' | 'lock', label: string, title: string): RibbonCommand => ({
     id, label, title, size: 'small', icon: null, checked: prefs[id], disabled: offReport,
     onSelect: () => setPrefs({ [id]: !prefs[id] }),
   });
   const pane = (id: string, label: string, icon: RibbonCommand['icon'], p: PaneToggle): RibbonCommand => ({
-    id: `pane-${id}`, label, icon, size: 'small', pressed: p.shown, onSelect: p.toggle, disabled: offReport,
+    id: `pane-${id}`, label, icon, pressed: p.shown, onSelect: p.toggle, disabled: offReport,
   });
   return {
     id: 'view', label: 'View', groups: [
@@ -52,21 +50,12 @@ export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, pane
       },
       {
         id: 'panes', label: 'Show panes', commands: [
-          pane('filters', 'Filters', <Filter size={16} aria-hidden="true" />, panes.filters),
-          ...(panes.viz ? [pane('viz', 'Visualizations', <LayoutGrid size={16} aria-hidden="true" />, panes.viz)] : []),
-          ...(panes.data ? [pane('data', 'Data', <Database size={16} aria-hidden="true" />, panes.data)] : []),
-          pane('selection', 'Selection', <ListTree size={16} aria-hidden="true" />, panes.selection),
+          pane('filters', 'Filters', <Filter size={20} aria-hidden="true" />, panes.filters),
+          ...(panes.viz ? [pane('viz', 'Visualizations', <LayoutGrid size={20} aria-hidden="true" />, panes.viz)] : []),
+          ...(panes.data ? [pane('data', 'Data', <Database size={20} aria-hidden="true" />, panes.data)] : []),
+          pane('selection', 'Selection', <ListTree size={20} aria-hidden="true" />, panes.selection),
+          performanceCommand(panes.performance, offReport),
         ],
-      },
-      {
-        id: 'theme', label: 'Theme', commands: THEME_MODES.map(({ mode, label }) => {
-          const Icon = THEME_ICONS[mode];
-          return {
-            id: `theme-${mode}`, label, size: 'small' as const, icon: <Icon size={16} aria-hidden="true" />,
-            title: mode === 'system' ? 'Follow the system theme' : `${label} theme`,
-            pressed: themeMode === mode, onSelect: () => setThemeMode(mode),
-          };
-        }),
       },
     ],
   };

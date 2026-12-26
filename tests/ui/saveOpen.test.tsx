@@ -61,7 +61,7 @@ test('savingClearsTheNotSavedStateUntilTheNextChange', async () => {
   view.rerender(<ReportView project={datasetProject(ds, 'sales')} grouping="indian" onHome={onHome} />);
   expect(badge()).toBe('Not saved');
   expect(asksOnUnload()).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Start page' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
   const dialog = await screen.findByRole('dialog', { name: 'Leave this project?' });
   await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' })); });
   expect(onHome).not.toHaveBeenCalled();
@@ -72,7 +72,7 @@ test('leavingASavedReportDoesNotAsk', async () => {
   const project = { ...datasetProject(createDataset(engine), 'sales'), saved: { slicers: [], filters: [] } };
   render(<ReportView project={project} grouping="indian" onHome={onHome} />);
   expect(badge()).toBe('Saved');
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start page' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Home' })); });
   expect(onHome).toHaveBeenCalledTimes(1);
 });
 

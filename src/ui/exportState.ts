@@ -54,6 +54,36 @@ export function createExportTracker(): ExportTracker {
   };
 }
 
+/** A tracker that also keeps how long each visual last took to load, in milliseconds. */
+export interface TimedTracker extends ExportTracker {
+  times: () => ReadonlyMap<string, number>;
+  subscribeTimes: (fn: () => void) => () => void;
+}
+
+export function createTimedTracker(now: () => number = () => performance.now()): TimedTracker {
+  const inner = createExportTracker();
+  const started = new Map<string, number>();
+  const listeners = new Set<() => void>();
+  let times: ReadonlyMap<string, number> = new Map();
+  return {
+    ...inner,
+    report(id, data) {
+      const from = started.get(id);
+      if (data.status === 'loading') {
+        if (from === undefined) started.set(id, now());
+      } else if (from !== undefined) {
+        started.delete(id);
+        times = new Map([...times, [id, now() - from]]);
+        for (const l of [...listeners]) l();
+      }
+      inner.report(id, data);
+    },
+    remove(id) { started.delete(id); inner.remove(id); },
+    times: () => times,
+    subscribeTimes(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+  };
+}
+
 export const ExportTrackerContext = createContext<ExportTracker | null>(null);
 
 /** Called by a visual's data hook: publishes its loading state and CSV data to the canvas's tracker. */

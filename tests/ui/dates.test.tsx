@@ -10,7 +10,7 @@ import { datasetProject } from '../../src/data/workspace';
 const chart = vi.hoisted(() => ({ click: undefined as ((e: unknown) => void) | undefined }));
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
-  init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), on: vi.fn((name: string, fn: (e: unknown) => void) => { if (name === 'click') chart.click = fn; }) })),
+  init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(() => { chart.click = undefined; }), on: vi.fn((name: string, fn: (e: unknown) => void) => { if (name === 'click') chart.click = fn; }) })),
 }));
 vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
@@ -144,8 +144,9 @@ test('aChartDrillsByItsButtonsAndByAClick', async () => {
 
   // By a click on the second column: 2025, in time order.
   fireEvent.click(drill().getByRole('button', { name: 'Drill down by clicking' }));
+  // A chart that is loading is gone from the page: wait for the one that takes its place.
   await waitFor(() => expect(chart.click).toBeDefined());
-  await act(async () => { await new Promise((r) => setTimeout(r, 100)); chart.click!({ dataIndex: 1, seriesIndex: 0, event: { event: {} } }); });
+  await act(async () => { chart.click!({ dataIndex: 1, seriesIndex: 0, event: { event: {} } }); });
   await waitFor(() => expect(document.querySelector('.odx-drillpath')?.textContent).toBe('2025'));
   expect(text()).toContain('Sum of amount by Quarter');
   // Another field on the axis: where it stood no longer means anything.

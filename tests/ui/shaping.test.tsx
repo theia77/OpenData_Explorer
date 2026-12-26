@@ -207,7 +207,7 @@ test('addDataAddsTable', async () => {
   await shop();
   const file = new File(['a,b\n1,x\n'], 'other.csv');
   Object.defineProperty(file, 'arrayBuffer', { value: async () => enc('a,b\n1,x\n').buffer });
-  expect(screen.getByRole('button', { name: 'Add data' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Get data' })).toBeTruthy();
   const input = document.querySelector('input[type=file]') as HTMLInputElement;
   fireEvent.change(input, { target: { files: [file] } });
   const other = await screen.findByRole('button', { name: 'other' }, { timeout: 5000 }); // an import; slow when the whole suite runs
@@ -244,7 +244,7 @@ test('pbipHasNoShaping', async () => {
   await waitFor(() => expect(region.querySelectorAll('.odx-grid__row .odx-grid__cell:nth-child(2)')[0]?.textContent).toBeTruthy());
   expect(screen.queryByRole('button', { name: /Column options/ })).toBeNull();
   expect(screen.queryByText('Applied steps')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Add data' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Get data' })).toBeNull();
 });
 
 test('secondActionWhileOneRunsIsIgnored', async () => {
