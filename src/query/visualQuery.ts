@@ -3,6 +3,7 @@ import type { DaxExpr } from '../dax/ast';
 import { compileQuery, type VisualQuery } from '../dax/compile';
 import { UnsupportedError, type ColFilter, type ColKey, type Unsupported } from '../dax/context';
 import { findColumn, findMeasure } from '../model/load';
+import { objectProp } from '../report/load';
 import type { DataType, Model } from '../model/types';
 import type { Condition, FieldRef, FilterDef, Literal, Page, Projection, Report, Visual } from '../report/types';
 
@@ -21,7 +22,15 @@ export interface RoleItem { key: string; field: FieldRef; displayName: string }
  * `categoryQuery` (charts with a legend): the categories in display order, each with its own label and its value of
  * the Y measure at category level; `query` then gives the value per category and series (see src/query/series.ts).
  */
-export interface VisualSpec { query: VisualQuery; roles: Record<string, RoleItem[]>; categoryQuery?: VisualQuery }
+export interface VisualSpec {
+  query: VisualQuery;
+  roles: Record<string, RoleItem[]>;
+  categoryQuery?: VisualQuery;
+  /** A matrix: the query of every subtotal level (`query` is the innermost one); see src/query/matrix.ts. */
+  matrix?: { levels: MatrixLevel[] };
+}
+/** Grouped by the first `rows` row fields, and by the column field too when `cols`. */
+export interface MatrixLevel { rows: number; cols: boolean; query: VisualQuery }
 
 /** What a value compared by a condition is: a model column's type, or a measure's value. */
 export type ValueKind = DataType | 'measure';
@@ -32,6 +41,7 @@ const fail = (reason: string): never => { throw new UnsupportedError(reason); };
 const CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart']);
 export type RoleUse = 'group' | 'measure' | 'auto';
 const CHART_ROLES: Record<string, RoleUse> = { Category: 'group', Series: 'group', Y: 'measure' };
+const COMBO_ROLES: Record<string, RoleUse> = { ...CHART_ROLES, Y2: 'measure' };
 const PIE_ROLES: Record<string, RoleUse> = { Category: 'group', Y: 'measure' };
 /** The roles each visual type accepts, in grouping order; 'auto' puts columns in groups and the rest in measures. */
 export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleUse>>>> = {
@@ -39,19 +49,33 @@ export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleU
   slicer: { Values: 'group' },
   clusteredBarChart: CHART_ROLES,
   clusteredColumnChart: CHART_ROLES,
+  barChart: CHART_ROLES,
+  columnChart: CHART_ROLES,
+  hundredPercentStackedBarChart: CHART_ROLES,
+  hundredPercentStackedColumnChart: CHART_ROLES,
+  lineClusteredColumnComboChart: COMBO_ROLES,
+  lineStackedColumnComboChart: COMBO_ROLES,
   lineChart: CHART_ROLES,
   areaChart: CHART_ROLES,
   pieChart: PIE_ROLES,
   donutChart: PIE_ROLES,
   scatterChart: { Category: 'group', X: 'measure', Y: 'measure' },
   tableEx: { Values: 'auto' },
+  pivotTable: { Rows: 'group', Columns: 'group', Values: 'measure' },
+  kpi: { TrendLine: 'group', Indicator: 'measure', Goal: 'measure' },
 };
 /** Charts whose Series (legend) role splits their one Y measure into series. */
-const LEGEND_CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart']);
+const LEGEND_CHARTS = new Set([
+  'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart',
+  'hundredPercentStackedColumnChart', 'lineClusteredColumnComboChart', 'lineStackedColumnComboChart', 'lineChart', 'areaChart',
+]);
 /** Types that take at most one field per role. */
-const SINGLE_FIELD = new Set(['card', 'slicer', 'pieChart', 'donutChart', 'scatterChart']);
+const SINGLE_FIELD = new Set(['card', 'slicer', 'pieChart', 'donutChart', 'scatterChart', 'kpi']);
 /** Types sorted by their first measure, descending, by default (Power BI's default for bars, columns and pies). */
-const SORT_BY_VALUE = new Set(['clusteredBarChart', 'clusteredColumnChart', 'pieChart', 'donutChart']);
+const SORT_BY_VALUE = new Set([
+  'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart',
+  'hundredPercentStackedColumnChart', 'lineClusteredColumnComboChart', 'lineStackedColumnComboChart', 'pieChart', 'donutChart',
+]);
 
 const AGG_DAX: Record<string, string> = {
   sum: 'SUM', avg: 'AVERAGE', average: 'AVERAGE', median: 'MEDIAN', count: 'COUNT', min: 'MIN', max: 'MAX', distinctcount: 'DISTINCTCOUNT',
@@ -228,6 +252,48 @@ function topNFilter(model: Model, b: Builder, f: FieldRef, c: Extract<Condition,
   };
 }
 
+type Sort = { key: string; dir: 'asc' | 'desc'; field: FieldRef };
+
+/** One query per level of a matrix: each row field added to the ones before it, with and without the column field. */
+function matrixQueries(
+  b: Builder, visual: Visual, roles: Record<string, RoleItem[]>, sort: Sort[], check: (q: VisualQuery) => VisualQuery,
+): Pick<VisualSpec, 'query' | 'matrix'> {
+  const rows = roles.Rows ?? [];
+  const columns = roles.Columns ?? [];
+  if (!roles.Values?.length) fail('matrix without values');
+  if (columns.length > 1) fail('matrix with several column fields');
+  if (b.measureFilters.length) fail('visual filter on a measure in a matrix');
+  if (objectProp(visual.objects, 'values', 'valuesOnRow') === true) fail('matrix with its values on rows');
+  for (const g of [...rows, ...columns]) {
+    const by = b.column(g.field).sortByColumn;
+    if (by) fail(`field ${g.field.name}, which is sorted by column ${by}`);
+  }
+  const byValue = sort.find((x) => !/^g\d+$/.test(x.key));
+  const order = (key: string, dir: 'asc' | 'desc') => ({ key, dir, nulls: dir === 'asc' ? 'first' as const : 'last' as const });
+  const level = (depth: number, cols: boolean): VisualQuery => {
+    // The innermost field of the level sets the order: headers are listed under their parent in this order.
+    const last = cols ? columns[0] : rows[depth - 1];
+    const own = last && sort.find((x) => x.key === last.key);
+    const key = `g${cols ? depth : depth - 1}`;
+    return check({
+      groupBy: [...b.groupBy.slice(0, depth), ...(cols ? [b.groupBy[rows.length]] : [])],
+      measures: b.measures, filters: b.filters, measureFilters: [],
+      orderBy: !last ? [] : !cols && byValue ? [order(byValue.key, byValue.dir)] : [order(key, own?.dir ?? 'asc')],
+    });
+  };
+  const hasColumns = columns.length > 0;
+  const levels: MatrixLevel[] = [];
+  for (let depth = 0; depth <= rows.length; depth++) {
+    for (const cols of hasColumns ? [false, true] : [false]) {
+      if (depth < rows.length || cols !== hasColumns) levels.push({ rows: depth, cols, query: level(depth, cols) });
+    }
+  }
+  // The innermost level is also what "Export data" writes, so it is listed under its outer headers, in their order.
+  const inner = level(rows.length, hasColumns);
+  const outer = b.groupBy.slice(0, -1).map((_, i) => order(`g${i}`, sort.find((x) => x.key === `g${i}`)?.dir ?? 'asc'));
+  return { query: check({ ...inner, orderBy: [...outer, ...inner.orderBy] }), matrix: { levels } };
+}
+
 function build(report: Report, page: Page, visual: Visual, model: Model, s: InteractionState, ignoreHighlight: boolean): VisualSpec | null {
   if (visual.type === 'textbox') return null;
   const roleUses = VISUAL_ROLES[visual.type] ?? fail(`visual type ${visual.type}`);
@@ -316,7 +382,7 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
   if (highlightFilter) b.filters.push(highlightFilter);
 
   // Sort: the visual's, else the default; BLANK first ascending and last descending, as in Power BI.
-  let sort: { key: string; dir: 'asc' | 'desc'; field: FieldRef }[] = visual.sort.map((x) => {
+  let sort: Sort[] = visual.sort.map((x) => {
     const hit = b.fieldKeys.find((k) => sameField(k.field, x.field)) ?? fail(`sort by ${x.field.name}, which is not in the visual`);
     return { key: hit.key, dir: x.dir, field: x.field };
   });
@@ -347,14 +413,16 @@ function build(report: Report, page: Page, visual: Visual, model: Model, s: Inte
     // category's total); the values per category and series are listed by series, then category.
     if (b.measureFilters.length) fail('visual filter on a measure in a chart with a legend');
     if (sort.some((x) => x.key === roles.Series[0].key)) fail('sort by the legend field');
-    const y = b.measures.find((m) => m.key === roles.Y[0].key)!;
-    const categoryQuery = check({ groupBy: [b.groupBy[0]], measures: [y], filters: b.filters, measureFilters: [], orderBy });
+    // The line of a combo chart is not split by the legend, so its values come from the category level too.
+    const shown = new Set([...roles.Y, ...(roles.Y2 ?? [])].map((x) => x.key));
+    const categoryQuery = check({ groupBy: [b.groupBy[0]], measures: b.measures.filter((m) => shown.has(m.key)), filters: b.filters, measureFilters: [], orderBy });
     const query = check({
       groupBy: b.groupBy, measures: b.measures, filters: b.filters, measureFilters: [],
       orderBy: [{ key: roles.Series[0].key, dir: 'asc', nulls: 'first' }, { key: roles.Category[0].key, dir: 'asc', nulls: 'first' }],
     });
     return { query, roles, categoryQuery };
   }
+  if (visual.type === 'pivotTable') return { ...matrixQueries(b, visual, roles, sort, check), roles };
   const query = check({
     groupBy: b.groupBy,
     measures: b.measures,

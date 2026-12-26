@@ -14,7 +14,7 @@ export interface SeriesPivot {
 }
 
 /** Text groups ignore case, as the queries group them; the JSON form keeps null, numbers and text apart. */
-const groupKey = (v: Literal) => JSON.stringify(typeof v === 'string' ? v.toLowerCase() : v);
+export const groupKey = (v: Literal) => JSON.stringify(typeof v === 'string' ? v.toLowerCase() : v);
 const cellKey = (c: Literal, s: Literal) => `${groupKey(c)}\u0000${groupKey(s)}`;
 
 function keysOf(spec: VisualSpec) {
@@ -22,7 +22,7 @@ function keysOf(spec: VisualSpec) {
   const ser = spec.roles.Series?.[0]?.key;
   const y = spec.roles.Y?.[0]?.key;
   if (cat === undefined || ser === undefined || y === undefined) throw new Error('not a legend chart spec');
-  return { cat, ser, y };
+  return { cat, ser, y, line: (spec.roles.Y2?.length ?? 0) > 0 };
 }
 
 /**
@@ -31,7 +31,7 @@ function keysOf(spec: VisualSpec) {
  * more than MAX_SERIES series, makes the chart unsupported rather than drop or misplace a value.
  */
 export function pivotSeries(spec: VisualSpec, result: QueryResult, categories: QueryResult): SeriesPivot | { unsupported: string } {
-  const { cat, ser, y } = keysOf(spec);
+  const { cat, ser, y, line } = keysOf(spec);
   const cats = categories.rows.map((r) => r[cat] ?? null);
   const catIndex = new Map(cats.map((c, i) => [groupKey(c), i]));
   const seen = new Set<string>();
@@ -43,6 +43,8 @@ export function pivotSeries(spec: VisualSpec, result: QueryResult, categories: Q
     const ci = catIndex.get(groupKey(c));
     if (ci === undefined) return { unsupported: 'the categories of the legend values differ from the categories of the totals' };
     seen.add(groupKey(c));
+    // A row can be there for the line's value alone; it makes no column.
+    if (line && (r[y] ?? null) === null) continue;
     let si = seriesIndex.get(groupKey(s));
     if (si === undefined) {
       si = series.length;

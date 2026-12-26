@@ -1,21 +1,30 @@
 import {
   CalendarDays, CaseSensitive, ChartArea, ChartBarBig, ChartColumnBig, ChartLine, ChartPie, ChartScatter, Donut, Hash,
-  ListFilter, Sigma, SquareFunction, Table2, ToggleLeft, Type, type AppIcon,
+  ListFilter, Sigma, SquareFunction, Table2, TableMatrix, Target, ToggleLeft, Type, type AppIcon,
 } from '../icons';
 import type { BuilderVisualType } from '../../builder/report';
 import type { DataType } from '../../model/types';
+import { FullBars, FullColumns, LineAndColumns, LineAndStack, StackedBars, StackedColumns } from './chartIcons';
 
 /** The icon of each visual type, as the Visualizations pane, ribbon and empty visuals show it. */
 export const VISUAL_ICONS: Record<BuilderVisualType, AppIcon> = {
   clusteredBarChart: ChartBarBig,
   clusteredColumnChart: ChartColumnBig,
+  barChart: StackedBars,
+  columnChart: StackedColumns,
+  hundredPercentStackedBarChart: FullBars,
+  hundredPercentStackedColumnChart: FullColumns,
+  lineClusteredColumnComboChart: LineAndColumns,
+  lineStackedColumnComboChart: LineAndStack,
   lineChart: ChartLine,
   areaChart: ChartArea,
   pieChart: ChartPie,
   donutChart: Donut,
   scatterChart: ChartScatter,
   card: Hash,
+  kpi: Target,
   tableEx: Table2,
+  pivotTable: TableMatrix,
   slicer: ListFilter,
   textbox: Type,
 };

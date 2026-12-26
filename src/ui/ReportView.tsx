@@ -781,11 +781,13 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
         {
           id: 'charts', label: 'Charts', commands: [
             visualCommand('clusteredColumnChart', 'large'), visualCommand('clusteredBarChart', 'large'), visualCommand('lineChart', 'large'),
+            visualCommand('columnChart', 'small'), visualCommand('barChart', 'small'), visualCommand('lineClusteredColumnComboChart', 'small'),
+            visualCommand('hundredPercentStackedColumnChart', 'small'), visualCommand('hundredPercentStackedBarChart', 'small'), visualCommand('lineStackedColumnComboChart', 'small'),
             visualCommand('areaChart', 'small'), visualCommand('pieChart', 'small'), visualCommand('donutChart', 'small'),
             visualCommand('scatterChart', 'small'),
           ],
         },
-        { id: 'figures', label: 'Data', commands: [visualCommand('card', 'large'), visualCommand('tableEx', 'large'), visualCommand('slicer', 'large')] },
+        { id: 'figures', label: 'Data', commands: [visualCommand('card', 'large'), visualCommand('kpi', 'large'), visualCommand('tableEx', 'large'), visualCommand('pivotTable', 'large'), visualCommand('slicer', 'large')] },
         { id: 'elements', label: 'Elements', commands: [visualCommand('textbox', 'large')] },
         {
           id: 'pages', label: 'Pages', commands: [{

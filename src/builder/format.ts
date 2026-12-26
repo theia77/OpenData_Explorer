@@ -6,8 +6,9 @@ import { objectProp } from '../report/load';
 import type { Literal, Report, Theme, Visual } from '../report/types';
 import { literalValue, lit, propsOf, solid, withProp } from './pbir';
 import { BuilderError, clampPage, mapVisual, pageOf } from './report';
+import { LEGEND_CHARTS } from './roles';
 
-export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis';
+export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis' | 'rowHeaders' | 'subTotals' | 'indicator' | 'status';
 
 interface Setting { kind: 'bool' | 'colour' | 'number' | 'choice'; min?: number; max?: number; choices?: string[] }
 
@@ -23,12 +24,17 @@ const SETTINGS: Record<Card, Record<string, Setting>> = {
   border: { show: bool, color: colour, width: number(1, 10), radius: number(0, 40) },
   labels: { color: colour, fontSize: textSize },
   legend: { show: bool, position: { kind: 'choice', choices: ['Top', 'Bottom', 'Right'] } },
-  valueAxis: { show: bool, gridlineShow: bool, fontSize: textSize },
+  valueAxis: { show: bool, gridlineShow: bool, fontSize: textSize, secShow: bool },
   categoryAxis: { fontSize: textSize },
+  /** `expandAll` is this app's own: every row level starts open. */
+  rowHeaders: { expandAll: bool },
+  subTotals: { rowSubtotals: bool, columnSubtotals: bool },
+  indicator: { fontSize: textSize },
+  status: { direction: { kind: 'choice', choices: ['Positive', 'Negative'] } },
 };
 const FRAME: ReadonlySet<Card> = new Set(['title', 'background', 'border']);
 
-const AXIS_TYPES = ['clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart'];
+const AXIS_TYPES = [...LEGEND_CHARTS];
 const PIE_TYPES = ['pieChart', 'donutChart'];
 /** The visual types whose drawing honours each card. */
 const TAKES: Partial<Record<Card, ReadonlySet<string>>> = {
@@ -36,6 +42,10 @@ const TAKES: Partial<Record<Card, ReadonlySet<string>>> = {
   legend: new Set([...AXIS_TYPES, ...PIE_TYPES]),
   valueAxis: new Set(AXIS_TYPES),
   categoryAxis: new Set(AXIS_TYPES),
+  rowHeaders: new Set(['pivotTable']),
+  subTotals: new Set(['pivotTable']),
+  indicator: new Set(['kpi']),
+  status: new Set(['kpi']),
 };
 
 export const takes = (type: string, card: Card) => TAKES[card]?.has(type) ?? true;

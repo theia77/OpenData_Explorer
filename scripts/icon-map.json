@@ -84,6 +84,8 @@
   "SwatchBook": "color_fill",
   "Table": "table",
   "Table2": "table",
+  "TableMatrix": "table_freeze_column_and_row",
+  "Target": "target_arrow",
   "ToggleLeft": "toggle_left",
   "Trash2": "delete",
   "TriangleAlert": "warning",

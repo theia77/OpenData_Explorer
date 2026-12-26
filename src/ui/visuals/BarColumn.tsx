@@ -11,6 +11,7 @@ import { cellText } from '../data/cell';
 import { literalKey, sameLiteral } from '../interaction';
 import { withChartDefaults } from './chartDefaults';
 import { seriesColorOf, type SeriesKey } from '../../builder/format';
+import { STACKED_CHARTS } from '../../builder/roles';
 import type { FieldRef } from '../../report/types';
 import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
@@ -53,6 +54,9 @@ export function EChart({ option, onClick }: { option: echarts.EChartsCoreOption;
 export interface ChartModel {
   categories: Literal[];
   categoryText: string[];
+  /** The lines of a line-and-column chart, and the labels of their axis. */
+  lines?: ChartModel['series'];
+  lineAxisLabel?: (v: number) => string;
   series: {
     name: string; values: Literal[]; color: string; formatString?: string; label: (v: Literal) => string;
     /** What this series' own colour is stored under. */
@@ -137,12 +141,31 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
       };
     });
   }
-  const axisMax = Math.max(0, ...series.map((s) => scaleMaxOf(s.values)));
+  // A line-and-column chart's lines: never split by the legend, so with one they come from the category totals.
+  const lineRows = ser ? data.categories!.rows : result.rows;
+  const lines: ChartModel['series'] = roleItems(spec, 'Y2').map((y, i) => {
+    const values = lineRows.map((r) => r[y.key] ?? null);
+    const fs = fieldFormat(project.model, y.field);
+    const scaleMax = scaleMaxOf(values);
+    const key = { measure: measureKey(y.field) };
+    return {
+      name: y.displayName, values, key, color: seriesColorOf(objs, key) ?? themeColor(theme, series.length + i), formatString: fs,
+      label: (v: Literal) => fmt(v, fs, scaleMax),
+    };
+  });
+  const lineMax = Math.max(0, ...lines.map((s) => scaleMaxOf(s.values)));
+  // Stacked series share one scale that reaches the height of the whole stack.
+  const stackMax = () => Math.max(0, ...categories.map((_, i) => series.reduce((t, s) => {
+    const v = s.values[i];
+    return t + (typeof v === 'number' ? Math.abs(v) : 0);
+  }, 0)));
+  const axisMax = STACKED_CHARTS.has(visual.type) ? stackMax() : Math.max(0, ...series.map((s) => scaleMaxOf(s.values)));
   const axisFs = series[0]?.formatString ?? fieldFormat(project.model, ys[0].field);
   // Labels are formatted later, inside the chart: a format that cannot be honoured (it depends on the series'
   // display unit, not on the value) fails the whole chart now.
   try {
-    for (const s of series) s.label(scaleMaxOf(s.values));
+    for (const s of [...series, ...lines]) s.label(scaleMaxOf(s.values));
+    if (lines.length) formatWithUnits(lineMax, lines[0].formatString, 'auto', undefined, grouping, lineMax);
     formatWithUnits(axisMax, axisFs, 'auto', undefined, grouping, axisMax);
   } catch (e) {
     return { unsupported: e instanceof Error ? e.message : String(e) };
@@ -154,7 +177,14 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
     ...(selected ? { selected: categories.map((c) => selected.some((v) => sameLiteral(v, c))) } : {}),
     valueAxisLabel: (v) => formatWithUnits(v, axisFs, 'auto', undefined, grouping, axisMax),
     ...(ser ? { legend: { title: ser.displayName } } : {}),
+    ...(lines.length ? { lines, lineAxisLabel: (v: number) => formatWithUnits(v, lines[0].formatString, 'auto', undefined, grouping, lineMax) } : {}),
   };
+}
+
+/** The legend of a chart with more than one series, or with a legend field; undefined when there is nothing to tell apart. */
+export function chartLegend(props: VisualProps, m: ChartModel) {
+  const names = [...m.series, ...(m.lines ?? [])].map((s) => s.name);
+  return m.legend || names.length > 1 ? legendOption(props, names) : undefined;
 }
 
 /** The ECharts legend of a chart with a legend (series named by the legend field's values), or undefined. */
@@ -167,6 +197,8 @@ export function legendOption(props: VisualProps, names: string[]) {
   return {
     show: true, type: 'scroll', ...place, data: names, selectedMode: false,
     textStyle: { color: label.color, fontSize: px(label.fontSize) },
+    // The arrows of a legend too long for its chart.
+    pageTextStyle: { color: label.color }, pageIconColor: label.color, pageIconInactiveColor: '#8A8886',
   };
 }
 
@@ -265,7 +297,7 @@ export function BarColumn(props: VisualProps) {
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
     ...onAxis(1),
   }));
-  const legend = m.legend && legendOption(props, m.series.map((s) => s.name));
+  const legend = chartLegend(props, m);
   const top = horizontal ? 4 : 20;
   const option = {
     grid: legendGrid(props, legend, { left: 4, right: horizontal ? 48 : 8, top, bottom: 4 }),

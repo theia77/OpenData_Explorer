@@ -6,10 +6,13 @@ import type { Page, Visual } from '../../report/types';
 import type { InteractionAction } from '../interaction';
 import { BarColumn } from './BarColumn';
 import { Card } from './Card';
+import { Kpi } from './Kpi';
 import { Line } from './Line';
+import { Matrix } from './Matrix';
 import { Pie } from './Pie';
 import { Scatter } from './Scatter';
 import { Slicer } from './Slicer';
+import { Stacked } from './Stacked';
 import { TableEx } from './TableEx';
 import { Textbox } from './Textbox';
 
@@ -28,11 +31,19 @@ export const visualRegistry: Record<string, FC<VisualProps>> = {
   slicer: Slicer,
   clusteredBarChart: BarColumn,
   clusteredColumnChart: BarColumn,
+  barChart: Stacked,
+  columnChart: Stacked,
+  hundredPercentStackedBarChart: Stacked,
+  hundredPercentStackedColumnChart: Stacked,
+  lineClusteredColumnComboChart: Stacked,
+  lineStackedColumnComboChart: Stacked,
   lineChart: Line,
   areaChart: Line,
   pieChart: Pie,
   donutChart: Pie,
   scatterChart: Scatter,
+  kpi: Kpi,
   tableEx: TableEx,
+  pivotTable: Matrix,
   textbox: Textbox,
 };

@@ -10,13 +10,21 @@ import { VISUAL_ICONS } from './icons';
 const REQUIRED: Partial<Record<BuilderVisualType, string[]>> = {
   clusteredBarChart: ['Category', 'Y'],
   clusteredColumnChart: ['Category', 'Y'],
+  barChart: ['Category', 'Y'],
+  columnChart: ['Category', 'Y'],
+  hundredPercentStackedBarChart: ['Category', 'Y'],
+  hundredPercentStackedColumnChart: ['Category', 'Y'],
+  lineClusteredColumnComboChart: ['Category', 'Y', 'Y2'],
+  lineStackedColumnComboChart: ['Category', 'Y', 'Y2'],
   lineChart: ['Category', 'Y'],
   areaChart: ['Category', 'Y'],
   pieChart: ['Category', 'Y'],
   donutChart: ['Category', 'Y'],
   scatterChart: ['X', 'Y'],
   card: ['Values'],
+  kpi: ['Indicator'],
   tableEx: ['Values'],
+  pivotTable: ['Rows', 'Values'],
   slicer: ['Values'],
 };
 const joinLabels = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
