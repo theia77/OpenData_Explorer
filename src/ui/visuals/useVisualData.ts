@@ -4,7 +4,7 @@ import { findColumn, findMeasure } from '../../model/load';
 import type { Model } from '../../model/types';
 import { buildVisualQuery, type RoleItem, type VisualSpec } from '../../query/visualQuery';
 import type { LoadedProject } from '../../app/loadProject';
-import type { FieldRef, Literal } from '../../report/types';
+import type { FieldRef, Literal, Visual } from '../../report/types';
 import { objectProp } from '../../report/load';
 import {
   displayUnitFromPbi, formatValue, formatWithUnits, type DisplayUnit, type Grouping as NumberGrouping,
@@ -119,6 +119,52 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
   return shown;
 }
 
+export type ManyVisualData = { status: 'loading' } | { status: 'unsupported'; reason: string } | { status: 'ready'; all: ReadyData[] };
+
+/**
+ * Runs several queries for one visual, each described as a visual of its own (a decomposition tree's columns). Nothing
+ * shows until all are in, and one that can't run stops the lot. "Export data" writes the last one's rows.
+ */
+export function useManyVisualData({ project, page, visual, state }: VisualProps, visuals: Visual[]): ManyVisualData {
+  const evaluator = useEvaluator(project);
+  const [data, setData] = useState<{ of: string; is: ManyVisualData }>({ of: '', is: { status: 'loading' } });
+  const plans = useMemo(
+    () => visuals.map((v) => planQueries({ project, page, visual: v, state })),
+    [project.layoutOnly, project.layoutOnlyReason, project.report, project.model, page, visuals, state],
+  );
+  const now = planKey(plans);
+  const { paused, refresh } = useContext(QueryRunContext);
+  const ran = useRef<{ key: string; plans: Plan[]; evaluator: Evaluator; refresh: number }>();
+  if (!ran.current || ran.current.refresh !== refresh || (!paused && (ran.current.key !== now || ran.current.evaluator !== evaluator))) {
+    ran.current = { key: now, plans, evaluator, refresh };
+  }
+  const run = ran.current;
+  useEffect(() => {
+    let live = true;
+    const done = (is: ManyVisualData) => { if (live) setData({ of: run.key, is }); };
+    setData({ of: run.key, is: { status: 'loading' } });
+    (async () => {
+      const all: ReadyData[] = [];
+      for (const plan of run.plans) {
+        if ('reason' in plan) return done({ status: 'unsupported', reason: plan.reason });
+        const result = await run.evaluator.evaluate(plan.spec.query);
+        if (!live) return undefined;
+        if ('unsupported' in result) return done({ status: 'unsupported', reason: result.reason });
+        all.push({ status: 'ready', spec: plan.spec, result });
+      }
+      return done({ status: 'ready', all });
+    })().catch((e) => done({ status: 'unsupported', reason: message(e) }));
+    return () => { live = false; };
+  }, [run]);
+  const held = run.key !== now || run.evaluator !== evaluator;
+  // An answer to other questions than the ones asked now is no answer.
+  const shown: ManyVisualData = held ? PAUSED as ManyVisualData : data.of === run.key ? data.is : LOADING;
+  const reported = useMemo<VisualData>(() => (shown.status === 'ready' ? shown.all[shown.all.length - 1] ?? LOADING : shown), [shown]);
+  useReportToExport(visual.name, reported);
+  return shown;
+}
+
+const LOADING = { status: 'loading' as const };
 const PAUSED: VisualData = { status: 'unsupported', reason: PAUSED_MESSAGE };
 
 type Plan =

@@ -42,16 +42,16 @@ const AXIS_TYPES = [...LEGEND_CHARTS];
 const PIE_TYPES = ['pieChart', 'donutChart'];
 /** The visual types whose drawing honours each card. */
 const TAKES: Partial<Record<Card, ReadonlySet<string>>> = {
-  labels: new Set([...AXIS_TYPES, ...PIE_TYPES, 'scatterChart', 'card']),
+  labels: new Set([...AXIS_TYPES, ...PIE_TYPES, 'scatterChart', 'card', 'waterfallChart', 'funnel']),
   legend: new Set([...AXIS_TYPES, ...PIE_TYPES]),
-  valueAxis: new Set(AXIS_TYPES),
-  categoryAxis: new Set(AXIS_TYPES),
+  valueAxis: new Set([...AXIS_TYPES, 'waterfallChart']),
+  categoryAxis: new Set([...AXIS_TYPES, 'waterfallChart']),
   rowHeaders: new Set(['pivotTable']),
   subTotals: new Set(['pivotTable']),
   indicator: new Set(['kpi']),
   data: new Set(['slicer']),
   general: new Set(['slicer']),
-  header: new Set(['slicer']),
+  header: new Set(['slicer', 'advancedSlicerVisual', 'listSlicer', 'textSlicer']),
   status: new Set(['kpi']),
 };
 

@@ -23,7 +23,7 @@ vi.mock('echarts/core', () => ({
   use: vi.fn(),
   init: vi.fn(),
 }));
-vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
+vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {}, CustomChart: {} }));
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 

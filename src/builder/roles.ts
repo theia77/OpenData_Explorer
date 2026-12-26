@@ -4,7 +4,10 @@ export type BuilderVisualType =
   | 'barChart' | 'columnChart' | 'hundredPercentStackedBarChart' | 'hundredPercentStackedColumnChart'
   | 'lineClusteredColumnComboChart' | 'lineStackedColumnComboChart'
   | 'pieChart' | 'donutChart' | 'scatterChart'
-  | 'card' | 'kpi' | 'tableEx' | 'pivotTable' | 'slicer' | 'textbox'
+  | 'stackedAreaChart' | 'hundredPercentStackedAreaChart' | 'ribbonChart' | 'waterfallChart' | 'funnel' | 'treemap' | 'gauge'
+  | 'card' | 'cardVisual' | 'multiRowCard' | 'kpi' | 'tableEx' | 'pivotTable'
+  | 'slicer' | 'advancedSlicerVisual' | 'listSlicer' | 'textSlicer'
+  | 'keyDriversVisual' | 'decompositionTreeVisual' | 'aiNarratives' | 'textbox'
   | ElementType;
 
 /** What a page holds besides data (src/builder/elements.ts). */
@@ -36,6 +39,8 @@ const PIE: RoleSpec[] = [
   { role: 'Y', label: 'Values', accepts: 'value', max: 1 },
 ];
 
+const SLICER: RoleSpec[] = [{ role: 'Values', label: 'Field', accepts: 'column', max: 1 }];
+
 /** Which field may go in which well, per visual type, in the order the wells are shown. */
 export const ROLE_SPEC: Record<BuilderVisualType, RoleSpec[]> = {
   clusteredBarChart: CHART,
@@ -55,7 +60,31 @@ export const ROLE_SPEC: Record<BuilderVisualType, RoleSpec[]> = {
     { role: 'Y', label: 'Y axis', accepts: 'value', max: 1 },
     { role: 'Category', label: 'Details', accepts: 'column', max: 1 },
   ],
+  stackedAreaChart: CHART,
+  hundredPercentStackedAreaChart: CHART,
+  ribbonChart: CHART,
+  waterfallChart: [
+    { role: 'Category', label: 'Category', accepts: 'column', max: DRILL_LEVELS },
+    { role: 'Y', label: 'Y axis', accepts: 'value', max: 1 },
+  ],
+  funnel: [
+    { role: 'Category', label: 'Category', accepts: 'column', max: DRILL_LEVELS },
+    { role: 'Y', label: 'Values', accepts: 'value', max: 1 },
+  ],
+  treemap: [
+    { role: 'Group', label: 'Category', accepts: 'column', max: 1 },
+    { role: 'Details', label: 'Details', accepts: 'column', max: 1 },
+    { role: 'Values', label: 'Values', accepts: 'value', max: 1 },
+  ],
+  gauge: [
+    { role: 'Y', label: 'Value', accepts: 'value', max: 1 },
+    { role: 'MinValue', label: 'Minimum value', accepts: 'value', max: 1 },
+    { role: 'MaxValue', label: 'Maximum value', accepts: 'value', max: 1 },
+    { role: 'TargetValue', label: 'Target value', accepts: 'value', max: 1 },
+  ],
   card: [{ role: 'Values', label: 'Value', accepts: 'value', max: 1 }],
+  cardVisual: [{ role: 'Data', label: 'Values', accepts: 'value' }],
+  multiRowCard: [{ role: 'Values', label: 'Fields', accepts: 'any' }],
   kpi: [
     { role: 'Indicator', label: 'Value', accepts: 'value', max: 1 },
     { role: 'Goal', label: 'Target', accepts: 'value', max: 1 },
@@ -67,7 +96,22 @@ export const ROLE_SPEC: Record<BuilderVisualType, RoleSpec[]> = {
     { role: 'Values', label: 'Values', accepts: 'value' },
   ],
   tableEx: [{ role: 'Values', label: 'Columns', accepts: 'any' }],
-  slicer: [{ role: 'Values', label: 'Field', accepts: 'column', max: 1 }],
+  slicer: SLICER,
+  advancedSlicerVisual: SLICER,
+  listSlicer: SLICER,
+  textSlicer: SLICER,
+  keyDriversVisual: [
+    { role: 'Target', label: 'Analyze', accepts: 'column', max: 1 },
+    { role: 'ExplainBy', label: 'Explain by', accepts: 'column', max: 10 },
+  ],
+  decompositionTreeVisual: [
+    { role: 'Analyze', label: 'Analyze', accepts: 'value', max: 1 },
+    { role: 'ExplainBy', label: 'Explain by', accepts: 'column', max: 10 },
+  ],
+  aiNarratives: [
+    { role: 'Category', label: 'Category', accepts: 'column', max: 1 },
+    { role: 'Y', label: 'Value', accepts: 'value', max: 1 },
+  ],
   textbox: [],
   shape: [],
   image: [],
@@ -76,26 +120,49 @@ export const ROLE_SPEC: Record<BuilderVisualType, RoleSpec[]> = {
 
 /** The types in the order the Visualizations pane lists them, with their names. */
 export const VISUAL_TYPES: { type: BuilderVisualType; label: string }[] = [
-  { type: 'clusteredBarChart', label: 'Bar chart' },
-  { type: 'clusteredColumnChart', label: 'Column chart' },
   { type: 'barChart', label: 'Stacked bar chart' },
   { type: 'columnChart', label: 'Stacked column chart' },
+  { type: 'clusteredBarChart', label: 'Bar chart' },
+  { type: 'clusteredColumnChart', label: 'Column chart' },
   { type: 'hundredPercentStackedBarChart', label: '100% stacked bar chart' },
   { type: 'hundredPercentStackedColumnChart', label: '100% stacked column chart' },
   { type: 'lineChart', label: 'Line chart' },
   { type: 'areaChart', label: 'Area chart' },
-  { type: 'lineClusteredColumnComboChart', label: 'Line and column chart' },
+  { type: 'stackedAreaChart', label: 'Stacked area chart' },
+  { type: 'hundredPercentStackedAreaChart', label: '100% stacked area chart' },
   { type: 'lineStackedColumnComboChart', label: 'Line and stacked column chart' },
+  { type: 'lineClusteredColumnComboChart', label: 'Line and column chart' },
+  { type: 'ribbonChart', label: 'Ribbon chart' },
+  { type: 'waterfallChart', label: 'Waterfall chart' },
+  { type: 'funnel', label: 'Funnel chart' },
+  { type: 'scatterChart', label: 'Scatter chart' },
   { type: 'pieChart', label: 'Pie chart' },
   { type: 'donutChart', label: 'Donut chart' },
-  { type: 'scatterChart', label: 'Scatter chart' },
+  { type: 'treemap', label: 'Treemap' },
+  { type: 'gauge', label: 'Gauge' },
   { type: 'card', label: 'Card' },
+  { type: 'cardVisual', label: 'Multi-value card' },
+  { type: 'multiRowCard', label: 'Multi-row card' },
   { type: 'kpi', label: 'KPI' },
+  { type: 'slicer', label: 'Slicer' },
+  { type: 'advancedSlicerVisual', label: 'Button slicer' },
+  { type: 'listSlicer', label: 'List slicer' },
+  { type: 'textSlicer', label: 'Text slicer' },
   { type: 'tableEx', label: 'Table' },
   { type: 'pivotTable', label: 'Matrix' },
-  { type: 'slicer', label: 'Slicer' },
+  { type: 'keyDriversVisual', label: 'Key influencers' },
+  { type: 'decompositionTreeVisual', label: 'Decomposition tree' },
+  { type: 'aiNarratives', label: 'Narrative' },
   { type: 'textbox', label: 'Text box' },
 ];
+/** The slicers: what is picked in one filters the page. */
+const SLICERS: ReadonlySet<string> = new Set(['slicer', 'advancedSlicerVisual', 'listSlicer', 'textSlicer']);
+export const isSlicer = (t: string): boolean => SLICERS.has(t);
+/** Types that came with save version 8: an older app would leave out what a new slicer filters. */
+export const NEW_IN_8: ReadonlySet<string> = new Set([
+  'stackedAreaChart', 'hundredPercentStackedAreaChart', 'ribbonChart', 'waterfallChart', 'funnel', 'treemap', 'gauge', 'cardVisual', 'multiRowCard',
+  'advancedSlicerVisual', 'listSlicer', 'textSlicer', 'keyDriversVisual', 'decompositionTreeVisual', 'aiNarratives',
+]);
 /** Added from the ribbon's Insert tab only: a chart can't be turned into one, nor one into a chart. */
 export const ELEMENT_TYPES: { type: ElementType; label: string }[] = [
   { type: 'shape', label: 'Shape' }, { type: 'image', label: 'Image' }, { type: 'actionButton', label: 'Button' },
@@ -105,6 +172,7 @@ export const labelOfType = (t: string): string => [...VISUAL_TYPES, ...ELEMENT_T
 
 /** Which Format options apply to a type. */
 export interface FormatSpec { title: boolean; dataLabels: boolean; color: boolean; sort: boolean }
+const plain: FormatSpec = { title: true, dataLabels: false, color: false, sort: false };
 const chartFormat: FormatSpec = { title: true, dataLabels: true, color: true, sort: true };
 export const FORMAT_SPEC: Record<BuilderVisualType, FormatSpec> = {
   clusteredBarChart: chartFormat,
@@ -120,11 +188,26 @@ export const FORMAT_SPEC: Record<BuilderVisualType, FormatSpec> = {
   pieChart: { title: true, dataLabels: true, color: false, sort: true },
   donutChart: { title: true, dataLabels: true, color: false, sort: true },
   scatterChart: { title: true, dataLabels: true, color: true, sort: false },
-  card: { title: true, dataLabels: false, color: false, sort: false },
+  stackedAreaChart: chartFormat,
+  hundredPercentStackedAreaChart: chartFormat,
+  ribbonChart: chartFormat,
+  waterfallChart: { title: true, dataLabels: true, color: false, sort: true },
+  funnel: chartFormat,
+  treemap: plain,
+  gauge: { title: true, dataLabels: false, color: true, sort: false },
+  card: plain,
+  cardVisual: plain,
+  multiRowCard: { title: true, dataLabels: false, color: false, sort: true },
   kpi: { title: true, dataLabels: false, color: false, sort: false },
   pivotTable: { title: true, dataLabels: false, color: false, sort: true },
   tableEx: { title: true, dataLabels: false, color: false, sort: true },
-  slicer: { title: true, dataLabels: false, color: false, sort: false },
+  slicer: plain,
+  advancedSlicerVisual: plain,
+  listSlicer: plain,
+  textSlicer: plain,
+  keyDriversVisual: plain,
+  decompositionTreeVisual: plain,
+  aiNarratives: plain,
   textbox: { title: false, dataLabels: false, color: false, sort: false },
   shape: { title: false, dataLabels: false, color: false, sort: false },
   image: { title: false, dataLabels: false, color: false, sort: false },
@@ -137,7 +220,10 @@ export const isBuilderType = (t: string): t is BuilderVisualType => Object.proto
 export const LEGEND_CHARTS: ReadonlySet<string> = new Set([
   'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart',
   'hundredPercentStackedColumnChart', 'lineClusteredColumnComboChart', 'lineStackedColumnComboChart', 'lineChart', 'areaChart',
+  'stackedAreaChart', 'hundredPercentStackedAreaChart', 'ribbonChart',
 ]);
+/** Area charts whose series stand on top of each other. */
+export const STACKED_AREAS: ReadonlySet<string> = new Set(['stackedAreaChart', 'hundredPercentStackedAreaChart']);
 /** Charts whose columns or bars stand on top of each other. */
 export const STACKED_CHARTS: ReadonlySet<string> = new Set([
   'barChart', 'columnChart', 'hundredPercentStackedBarChart', 'hundredPercentStackedColumnChart', 'lineStackedColumnComboChart',

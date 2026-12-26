@@ -102,7 +102,7 @@ In browsers that can write into a folder (Chrome and Edge), you can move, resize
 
 An empty page offers **Build your first visual** with a few quick starts. The Report view has three panes:
 
-- **Visualizations**: the 19 visual types (column and bar charts side by side, stacked or 100% stacked; line, area, line and column, pie, donut and scatter charts; card, KPI, table, matrix, slicer and text box) and the selected visual's wells, such as **X axis**, **Y axis** and **Legend** for a chart. A number in a well can be summarised as Sum, Average, Min, Max, Count or Count (Distinct). The pane also sets the title, data labels, colour and sort.
+- **Visualizations**: the 34 visual types (column and bar charts side by side, stacked or 100% stacked; line and area charts, areas stacked or 100% stacked; line and column, ribbon, waterfall, funnel, pie, donut and scatter charts; treemap and gauge; card, multi-value card, multi-row card and KPI; table and matrix; four slicers; key influencers, decomposition tree, narrative and text box) and the selected visual's wells, such as **X axis**, **Y axis** and **Legend** for a chart. A number in a well can be summarised as Sum, Average, Min, Max, Count or Count (Distinct). The pane also sets the title, data labels, colour and sort.
 - **Data**: every table's columns and measures. Tick a field to add it to the selected visual (or to a new one), drag it onto a well, the canvas or the Filters pane, or use its menu: **Add to visual filters**, **Add to page filters**, **Add to report filters**, and **Edit measure** or **Delete measure** for a measure.
 - **Filters**: filters on this visual, on this page and on all pages, each with its values to tick. A visual with any of them in force has a small filter icon at its top right; point at it to see the filters. In a report you build here the icon always shows, also in pictures and PDFs (the filters themselves are not written there). Slicer selections are not listed. A filter on a visual's column can also be set to **Top N**: keep the highest or lowest few by one of the visual's values or by a measure. A visual can have one such filter.
 - **Themes**, on the **Design** tab: eleven looks shown side by side, each as a small page in its own colours. A click recolours the whole report; colours you chose by hand stay. **Customise** changes single colours.
@@ -116,6 +116,13 @@ Some visuals need a word more:
 - **Matrix**: fields in **Rows** nest, and the arrow beside a row opens it. **Columns** takes one field. Every subtotal is worked out from the data itself, so the total of an average is the real average. Under Format you can open all rows and turn the totals off.
 - **KPI**: a value against its **Target**. With a **Trend axis** (usually a date) it shows the value at the last point of the trend, not the total, with the trend below it. Green means the target is met; choose under Format whether high or low is good.
 - **Line and column chart**: the line has its own scale on the right unless you turn that off, and a **Legend** splits the columns only.
+
+- **Waterfall chart**: each value starts where the last one ended, and the last bar is their total. It takes sums, counts and measures, not averages, which don't add up. It has no breakdown field.
+- **Gauge**: without a **Maximum value** the scale ends at twice the value, as in Power BI, so the dial then only means something with a target or a maximum of your own.
+- **Button slicer**, **List slicer** and **Text slicer**: tiles to press, a list where each click switches a value on or off, and a box that keeps the rows whose text contains what you type (press Enter).
+- **Decomposition tree**: press + beside a value to choose the field that splits it, then pick one of its parts and split that. How far it is opened isn't saved.
+- **Key influencers**: compares each group with all other rows, one field at a time. For a text target it lists the groups where a value is more likely, leaving out differences that chance could explain; for a number, where the average is higher or lower. Groups under 10 rows are left out. Power BI uses a different method, so its figures differ. It shows what goes together, not what causes it.
+- **Narrative**: the total, the highest and lowest values and, for dates, the change from first to last, in sentences. It is worked out on your device, without AI.
 
 To drill down, put several fields on a chart's axis, such as Year, Quarter and Month: it shows one at a time. The buttons at its top right go up a level (**Drill up**), show everything by the next field, or turn on **Drill down by clicking**, where a click on a column opens it. The values picked stand under the title. Where a chart stands isn't saved, and drilling it doesn't filter the other visuals.
 
@@ -205,10 +212,10 @@ To set it up in your own Supabase project:
 
 This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts`, `src/m/toSql.ts`). It applies to imported data and to `.pbip` projects alike.
 
-**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `barChart`, `columnChart` (stacked), `hundredPercentStackedBarChart`, `hundredPercentStackedColumnChart`, `lineClusteredColumnComboChart`, `lineStackedColumnComboChart`, `lineChart`, `areaChart`, `pieChart`, `donutChart`, `scatterChart`, `tableEx` (table), `pivotTable` (matrix, with one column field), `kpi`, `textbox`.
+**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `barChart`, `columnChart` (stacked), `hundredPercentStackedBarChart`, `hundredPercentStackedColumnChart`, `lineClusteredColumnComboChart`, `lineStackedColumnComboChart`, `lineChart`, `areaChart`, `pieChart`, `donutChart`, `scatterChart`, `stackedAreaChart`, `hundredPercentStackedAreaChart`, `ribbonChart`, `waterfallChart` (without a breakdown), `funnel`, `treemap`, `gauge`, `cardVisual`, `multiRowCard`, `advancedSlicerVisual`, `listSlicer`, `textSlicer`, `keyDriversVisual`, `decompositionTreeVisual`, `aiNarratives`, `tableEx` (table), `pivotTable` (matrix, with one column field), `kpi`, `textbox`.
 
 **DAX:**
-- Aggregates: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTROWS`, `DISTINCTCOUNT`.
+- Aggregates: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTROWS`, `DISTINCTCOUNT`.
 - Iterators: `SUMX`, `AVERAGEX`, `MINX`, `MAXX`, `COUNTX`.
 - Filter context: `CALCULATE` (with `ALL`, `REMOVEFILTERS`, `ALLEXCEPT`, `KEEPFILTERS` and column comparisons), `FILTER`, `VALUES`, `RELATED`, `SELECTEDVALUE`, `RANKX`.
 - Time: `TOTALYTD`, `TOTALQTD`, `TOTALMTD`, `DATESYTD`, `DATESQTD`, `DATESMTD`, `SAMEPERIODLASTYEAR` and `DATEADD`, over the date column of a related date table. Years that end in another month than December are not supported.

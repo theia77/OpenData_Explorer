@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts/core';
-import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
+import { BarChart, CustomChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import { formatValue, formatWithUnits } from '../../format/format';
@@ -13,14 +13,14 @@ import { withChartDefaults } from './chartDefaults';
 import { seriesColorOf, type SeriesKey } from '../../builder/format';
 import { colourFor, paintOf, paintsBars, rangeOfValues } from '../../builder/conditional';
 import { sameFieldRef } from '../../builder/report';
-import { STACKED_CHARTS } from '../../builder/roles';
+import { STACKED_AREAS, STACKED_CHARTS } from '../../builder/roles';
 import type { FieldRef } from '../../report/types';
 import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
 
-echarts.use([BarChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
+echarts.use([BarChart, CustomChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
 
 /** Points (Power BI font sizes) to CSS pixels, as ECharts takes them. */
 export const px = (ptSize: number | undefined) => (ptSize === undefined ? undefined : (ptSize * 4) / 3);
@@ -168,7 +168,7 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
     const v = s.values[i];
     return t + (typeof v === 'number' ? Math.abs(v) : 0);
   }, 0)));
-  const axisMax = STACKED_CHARTS.has(visual.type) ? stackMax() : Math.max(0, ...series.map((s) => scaleMaxOf(s.values)));
+  const axisMax = STACKED_CHARTS.has(visual.type) || STACKED_AREAS.has(visual.type) || visual.type === 'ribbonChart' ? stackMax() : Math.max(0, ...series.map((s) => scaleMaxOf(s.values)));
   const axisFs = series[0]?.formatString ?? fieldFormat(project.model, ys[0].field);
   // Labels are formatted later, inside the chart: a format that cannot be honoured (it depends on the series'
   // display unit, not on the value) fails the whole chart now.

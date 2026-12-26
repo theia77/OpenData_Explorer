@@ -3,6 +3,7 @@ import { drillFields } from '../query/drill';
 import { slicerKey } from '../query/slicer';
 import type { InteractionState } from '../query/visualQuery';
 import type { Bookmark, Condition, FieldRef, Literal, Report } from '../report/types';
+import { isSlicer } from './roles';
 import { allFilters, BuilderError, forgetTarget, nextNumber, sameFieldRef, setHidden } from './report';
 
 // Bookmarks: a page as it was looked at (what is picked and filtered, which visuals show), to come back to.
@@ -10,7 +11,7 @@ import { allFilters, BuilderError, forgetTarget, nextNumber, sameFieldRef, setHi
 const hidden = (v: { raw: unknown }) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
 const slicersOf = (r: Report) => r.pages.flatMap((p) => p.visuals).flatMap((v) => {
   const ps = v.roles.Values ?? [];
-  return v.type === 'slicer' && ps.length === 1 && !ps[0].unsupported ? [{ visual: v.name, field: ps[0].field }] : [];
+  return isSlicer(v.type) && ps.length === 1 && !ps[0].unsupported ? [{ visual: v.name, field: ps[0].field }] : [];
 });
 
 /** How the report looks now. Each choice is kept with the field it was made on, so it never lands on another. */

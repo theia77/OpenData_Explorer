@@ -42,8 +42,11 @@ export function Menu({ trigger, items, align = 'start', fixed = false, header }:
     const w = listRef.current?.offsetWidth ?? 0;
     if (!t) return;
     const below = t.bottom + 4 + h <= window.innerHeight || t.top - 4 - h < 0;
+    // Too long for the window either way: it scrolls.
+    const room = window.innerHeight - t.bottom - 12;
+    const tall = below && h > room;
     const left = Math.max(4, Math.min(align === 'end' ? t.right - w : t.left, window.innerWidth - w - 4));
-    setPlace({ position: 'fixed', left, top: below ? t.bottom + 4 : t.top - 4 - h, right: 'auto', marginTop: 0 });
+    setPlace({ position: 'fixed', left, top: below ? t.bottom + 4 : t.top - 4 - h, right: 'auto', marginTop: 0, ...(tall ? { maxHeight: Math.max(120, room), overflowY: 'auto' } : {}) });
   }, [open, fixed, align]);
 
   // Focus the chosen item, else the first enabled one, once the list is in place.

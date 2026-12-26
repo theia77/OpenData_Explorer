@@ -48,6 +48,7 @@ export function describeCondition(c: Condition | null): string {
     case 'and':
     case 'or': return `(${describeCondition(c.left)}) ${c.op} (${describeCondition(c.right)})`;
     case 'relative': return c.dir === 'this' ? `is in this ${c.unit}` : `is in the ${c.dir} ${c.n} ${c.unit}s`;
+    case 'contains': return `contains "${c.value}"`;
     case 'topn': return `${c.dir === 'top' ? 'top' : 'bottom'} ${c.n} by ${fieldName(c.by)}`;
   }
 }

@@ -1,4 +1,5 @@
 import { joinPath, type ProjectFiles } from '../project/files';
+import { isSlicer } from '../builder/roles';
 import { isRange } from '../query/slicer';
 import type {
   AggFn, Condition, FieldRef, FilterDef, Literal, Page, Projection, Report, Theme, Visual,
@@ -248,7 +249,7 @@ function savedSelection(v: Visual): { values: Literal[] } | { range: Condition }
 function applySavedSelections(pages: Page[]): void {
   for (const page of pages) {
     for (const v of page.visuals) {
-      if (v.type !== 'slicer') continue;
+      if (!isSlicer(v.type)) continue;
       const r = savedSelection(v);
       if (r === undefined) continue;
       if ('values' in r) {
@@ -261,7 +262,7 @@ function applySavedSelections(pages: Page[]): void {
       }
       v.unsupported ??= `${SAVED_SLICER_SELECTION}: ${r.reason}`;
       const affected = pages.filter((p) => p === page
-        || (v.syncGroup !== undefined && p.visuals.some((x) => x.type === 'slicer' && x.syncGroup === v.syncGroup)));
+        || (v.syncGroup !== undefined && p.visuals.some((x) => isSlicer(x.type) && x.syncGroup === v.syncGroup)));
       for (const p of affected) {
         for (const x of p.visuals) if (x.type !== 'textbox' && x.type !== 'visualGroup') x.unsupported ??= SAVED_SLICER_SELECTION;
       }

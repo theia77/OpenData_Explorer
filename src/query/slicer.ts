@@ -4,7 +4,7 @@ import type { Condition, Literal, Visual } from '../report/types';
 import type { InteractionState } from './visualQuery';
 
 /** How a slicer is picked from: values in a list, or a range or relative period kept as a condition. */
-export type SlicerStyle = 'list' | 'dropdown' | 'range' | 'relative';
+export type SlicerStyle = 'list' | 'dropdown' | 'range' | 'relative' | 'buttons' | 'text';
 export type Relative = Extract<Condition, { op: 'relative' }>;
 
 const NUMBERS: DataType[] = ['int64', 'double', 'decimal'];
@@ -12,6 +12,9 @@ const RANGES = ['Between', 'Before', 'After'];
 
 /** The style the report asks for (Power BI's `data.mode`), or a list where the column's type can't take it. */
 export function slicerStyle(v: Visual, type: DataType | undefined): SlicerStyle {
+  if (v.type === 'advancedSlicerVisual') return 'buttons';
+  if (v.type === 'textSlicer') return 'text';
+  if (v.type === 'listSlicer') return 'list';
   const mode = objectProp(v.objects, 'data', 'mode');
   if (mode === 'Dropdown') return 'dropdown';
   if (RANGES.includes(String(mode)) && type && (type === 'dateTime' || NUMBERS.includes(type))) return 'range';
@@ -26,9 +29,10 @@ export const slicerOfKey = (key: string) => (key.startsWith('slicer:') ? key.sli
 /** What a slicer filters its column by now, whatever its style; null for everything. */
 export function slicerCondition(v: Visual, type: DataType | undefined, s: Pick<InteractionState, 'slicers' | 'filterOverrides'>): Condition | null {
   const style = slicerStyle(v, type);
-  if (style === 'range' || style === 'relative') {
+  if (style === 'range' || style === 'relative' || style === 'text') {
     const c = s.filterOverrides.get(slicerKey(v.name)) ?? null;
-    return c === null || (c.op === 'relative') !== (style === 'relative') ? null : c;
+    const made = c?.op === 'relative' ? 'relative' : c?.op === 'contains' ? 'text' : 'range';
+    return c === null || made !== style || (style === 'text' && type !== 'string') ? null : c;
   }
   const values = s.slicers.get(v.name) ?? [];
   return values.length ? { op: 'in', values } : null;

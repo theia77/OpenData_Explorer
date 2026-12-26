@@ -22,7 +22,7 @@ vi.mock('echarts/core', () => ({
   use: vi.fn(),
   init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), on: vi.fn() })),
 }));
-vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
+vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {}, CustomChart: {} }));
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 
@@ -167,14 +167,14 @@ describe('visuals', () => {
   });
 
   test('unknownTypeUsesPlaceholder', async () => {
-    const pie: Visual = { ...visualOf(overview, 'overview_kpi_operated'), name: 'pie', type: 'treemap' };
+    const pie: Visual = { ...visualOf(overview, 'overview_kpi_operated'), name: 'pie', type: 'azureMap' };
     const page: Page = { ...overview, visuals: [pie] };
     render(
       <EvaluatorContext.Provider value={stub(() => { throw new Error('an unknown visual runs no query'); })}>
         <Canvas project={project} page={page} state={emptyInteractionState()} dispatch={() => {}} grouping="indian" />
       </EvaluatorContext.Provider>,
     );
-    expect(screen.getByText('Not supported yet: visual type treemap')).toBeTruthy();
+    expect(screen.getByText('Not supported yet: visual type azureMap')).toBeTruthy();
   });
 });
 

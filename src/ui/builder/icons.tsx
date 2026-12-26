@@ -1,10 +1,11 @@
 import {
+  Funnel, Waterfall, Treemap, GaugeDial, CardUi, RowCards, ButtonTiles, ListTiles, TextFind, KeyValues, TreeSplit, SlideText,
   ButtonIcon, CalendarDays, CaseSensitive, ChartArea, ChartBarBig, ChartColumnBig, ChartLine, ChartPie, ChartScatter, Donut, Hash,
   Image, ListFilter, Shapes, Sigma, SquareFunction, Table2, TableMatrix, Target, ToggleLeft, Type, type AppIcon,
 } from '../icons';
 import type { BuilderVisualType } from '../../builder/report';
 import type { DataType } from '../../model/types';
-import { FullBars, FullColumns, LineAndColumns, LineAndStack, StackedBars, StackedColumns } from './chartIcons';
+import { FullAreas, Ribbons, StackedAreas, FullBars, FullColumns, LineAndColumns, LineAndStack, StackedBars, StackedColumns } from './chartIcons';
 
 /** The icon of each visual type, as the Visualizations pane, ribbon and empty visuals show it. */
 export const VISUAL_ICONS: Record<BuilderVisualType, AppIcon> = {
@@ -27,6 +28,21 @@ export const VISUAL_ICONS: Record<BuilderVisualType, AppIcon> = {
   pivotTable: TableMatrix,
   slicer: ListFilter,
   textbox: Type,
+  stackedAreaChart: StackedAreas,
+  hundredPercentStackedAreaChart: FullAreas,
+  ribbonChart: Ribbons,
+  waterfallChart: Waterfall,
+  funnel: Funnel,
+  treemap: Treemap,
+  gauge: GaugeDial,
+  cardVisual: CardUi,
+  multiRowCard: RowCards,
+  advancedSlicerVisual: ButtonTiles,
+  listSlicer: ListTiles,
+  textSlicer: TextFind,
+  keyDriversVisual: KeyValues,
+  decompositionTreeVisual: TreeSplit,
+  aiNarratives: SlideText,
   shape: Shapes,
   image: Image,
   actionButton: ButtonIcon,

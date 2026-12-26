@@ -31,6 +31,9 @@ const FULL: Box[] = [
 ];
 const LINE = 'M2.5 7.5 7.5 4l5 2.5 5-4';
 
+export const StackedAreas = make('StackedAreas', [], 'M2.5 17.5h15v-13l-5 3-5-2-5 4zM2.5 13.5l5-3 5 2 5-4');
+export const FullAreas = make('FullAreas', [], 'M2.5 2.5h15v15h-15zM2.5 12l5-3 5 2 5-4');
+export const Ribbons = make('Ribbons', [[2.5, 9, 3.5, 8.5, true], [2.5, 3.5, 3.5, 5.5], [14, 11.5, 3.5, 6], [14, 2.5, 3.5, 9, true]], 'M6 9c4 0 4-6.500 8-6.500M6 17.500c4 0 4-6 8-6');
 export const StackedColumns = make('StackedColumns', STACK);
 export const StackedBars = make('StackedBars', flip(STACK));
 export const FullColumns = make('FullColumns', FULL);

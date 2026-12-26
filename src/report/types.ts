@@ -23,6 +23,8 @@ export type Condition =
   | { op: 'cmp'; cmp: '=' | '>' | '>=' | '<' | '<='; value: Literal }
   | { op: 'and' | 'or'; left: Condition; right: Condition }
   | { op: 'topn'; n: number; by: FieldRef; dir: 'top' | 'bottom' }
+  /** Text with this in it, whatever its capitals: a text slicer. */
+  | { op: 'contains'; value: string }
   /** Days counted from today, as a relative date slicer picks them; `n` is 1 for "this". */
   | { op: 'relative'; dir: 'last' | 'this' | 'next'; n: number; unit: 'day' | 'week' | 'month' | 'year' };
 

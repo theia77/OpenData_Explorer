@@ -1,5 +1,6 @@
 import type { Drill } from '../query/drill';
 import type { Restore } from '../builder/bookmarks';
+import { isSlicer } from '../builder/roles';
 import { slicerKey, slicerOfKey } from '../query/slicer';
 import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, Literal, Report } from '../report/types';
@@ -44,7 +45,7 @@ function syncPeers(report: Report): Map<string, string[]> {
   for (const page of report.pages) {
     for (const v of page.visuals) {
       const ps = v.roles.Values ?? [];
-      if (v.type !== 'slicer' || v.syncGroup === undefined || ps.length !== 1) continue;
+      if (!isSlicer(v.type) || v.syncGroup === undefined || ps.length !== 1) continue;
       const key = `${v.syncGroup}\u0000${fieldKey(ps[0].field)}`;
       groups.set(key, [...(groups.get(key) ?? []), v.name]);
     }
@@ -63,7 +64,7 @@ export function emptyInteractionState(report?: Report): InteractionState {
   const filterOverrides = new Map<string, Condition | null>();
   for (const page of report?.pages ?? []) {
     for (const v of page.visuals) {
-      if (v.type !== 'slicer') continue;
+      if (!isSlicer(v.type)) continue;
       if (v.savedSelection) slicers.set(v.name, v.savedSelection);
       if (v.savedRange) filterOverrides.set(slicerKey(v.name), v.savedRange);
     }

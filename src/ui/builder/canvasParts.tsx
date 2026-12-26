@@ -28,6 +28,21 @@ const REQUIRED: Partial<Record<BuilderVisualType, string[]>> = {
   tableEx: ['Values'],
   pivotTable: ['Rows', 'Values'],
   slicer: ['Values'],
+  advancedSlicerVisual: ['Values'],
+  listSlicer: ['Values'],
+  textSlicer: ['Values'],
+  stackedAreaChart: ['Category', 'Y'],
+  hundredPercentStackedAreaChart: ['Category', 'Y'],
+  ribbonChart: ['Category', 'Y'],
+  waterfallChart: ['Category', 'Y'],
+  funnel: ['Category', 'Y'],
+  aiNarratives: ['Category', 'Y'],
+  treemap: ['Group', 'Values'],
+  gauge: ['Y'],
+  cardVisual: ['Data'],
+  multiRowCard: ['Values'],
+  keyDriversVisual: ['Target', 'ExplainBy'],
+  decompositionTreeVisual: ['Analyze', 'ExplainBy'],
 };
 const joinLabels = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
