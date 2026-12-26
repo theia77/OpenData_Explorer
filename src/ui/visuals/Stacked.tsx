@@ -2,7 +2,7 @@ import type { Literal } from '../../report/types';
 import { STACKED_CHARTS } from '../../builder/roles';
 import { boolProp, strProp } from '../theme';
 import {
-  axisStyle, chartLegend, chartModel, EChart, escapeHtml, highlightOnClick, legendGrid, SELECTED_BORDER, type ChartModel,
+  axisStyle, barItem, chartLegend, chartModel, EChart, escapeHtml, highlightOnClick, legendGrid, type ChartModel,
 } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
@@ -73,7 +73,8 @@ export function Stacked(props: VisualProps) {
     ...(stacked ? { stack: 'all' } : {}),
     data: s.values.map((v, i) => {
       const value = (parts ? parts[k][i] : v) ?? '-';
-      return m.selected?.[i] ? { value, itemStyle: SELECTED_BORDER } : value;
+      const own = s.colors?.[i];
+      return barItem(value, own, m.selected?.[i], stacked && own ? { label: { color: ownLabelColour ?? onColour(own) } } : {});
     }),
     itemStyle: { color: s.color },
     label: {

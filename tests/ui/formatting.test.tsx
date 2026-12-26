@@ -172,3 +172,46 @@ test('gridlinesFollowTheTheme', async () => {
   fireEvent.click(screen.getByRole('menuitemradio', { name: /Night/ }));
   await waitFor(() => expect(drawn().yAxis.splitLine.lineStyle.color).toBe('#3A3A3A'));
 });
+
+test('barsAreColouredByRulesAndByAScale', async () => {
+  await chart(false); // Coffee 300, Tea 300
+  fireEvent.change(input('Bar colour by value'), { target: { value: 'rules' } });
+  const value = input('Bar colour rule 1: value');
+  fireEvent.change(input('Bar colour rule 1: compare'), { target: { value: '>=' } });
+  fireEvent.change(value, { target: { value: '300' } });
+  fireEvent.blur(value);
+  await waitFor(() => expect(drawn().series[0].data.map((d: any) => d.itemStyle?.color)).toEqual(['#D64550', '#D64550']));
+  fireEvent.change(input('Bar colour by value'), { target: { value: '' } });
+  await waitFor(() => expect(drawn().series[0].data).toEqual([300, 300]));
+});
+
+test('aTablesCellsFollowTheirValuesButItsTotalDoesNot', async () => {
+  const ds = await open();
+  fireEvent.click(viz().getByRole('button', { name: 'Table' }));
+  await waitFor(() => expect(visuals()).toHaveLength(1));
+  for (const f of ['region', 'amount', 'qty']) {
+    fireEvent.click(fieldBox(f));
+    await waitFor(() => expect((fieldBox(f) as HTMLInputElement).checked).toBe(true));
+  }
+  fireEvent.click(viz().getByRole('tab', { name: 'Format' }));
+  const cells = (column: number) => Array.from(visuals()[0].querySelectorAll('tr'), (tr) => tr.children[column] as HTMLElement).slice(1);
+  await waitFor(() => expect(cells(1).map((c) => c.textContent)).toEqual(['400', '200', '600']));
+  fireEvent.change(input('Background by value'), { target: { value: 'scale' } });
+  fireEvent.change(input('Lowest'), { target: { value: '#ffffff' } });
+  fireEvent.change(input('Highest'), { target: { value: '#000000' } });
+  await waitFor(() => expect(cells(1).map((c) => c.style.backgroundColor)).toEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)', '']));
+  // The text turns light where the cell is dark.
+  expect(cells(1).map((c) => c.style.color)).toEqual(['rgb(255, 255, 255)', 'rgb(37, 36, 35)', '']);
+  expect(cells(2).every((c) => c.style.backgroundColor === '')).toBe(true);
+  fireEvent.click(input('Data bars'));
+  await waitFor(() => expect(visualsOf(ds)[0].objects.columnFormatting).toBeDefined());
+  // Text of the first column by the numbers of the second.
+  fireEvent.change(input('Text by value'), { target: { value: 'rules' } });
+  fireEvent.change(input('Text based on'), { target: { value: '1' } });
+  fireEvent.change(input('Text rule 1: compare'), { target: { value: '>=' } });
+  const value = input('Text rule 1: value');
+  fireEvent.change(value, { target: { value: '4' } });
+  fireEvent.blur(value);
+  await waitFor(() => expect(cells(1)[0].style.color).toBe('rgb(214, 69, 80)'));
+  expect(cells(1)[1].style.color).toBe('rgb(37, 36, 35)');
+});

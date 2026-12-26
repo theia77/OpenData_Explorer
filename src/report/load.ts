@@ -7,7 +7,7 @@ import type {
 type Json = any; // PBIR JSON is schema-less here; shapes are validated by the mappers below.
 
 /** Returns undefined for an unrecognised literal form. */
-function parseLiteralStrict(s: string): { value: Literal } | undefined {
+export function parseLiteralStrict(s: string): { value: Literal } | undefined {
   const t = s.trim();
   if (t === 'null') return { value: null };
   if (t === 'true') return { value: true };
@@ -44,7 +44,7 @@ const CMP: Record<number, '=' | '>' | '>=' | '<' | '<='> = { 0: '=', 1: '>', 2: 
 type Aliases = Record<string, string>;
 
 /** Maps a PBIR field expression to a FieldRef; returns null when the shape is not recognized. */
-function parseField(f: Json, aliases: Aliases = {}): { ref: FieldRef; unsupported?: string } | null {
+export function parseField(f: Json, aliases: Aliases = {}): { ref: FieldRef; unsupported?: string } | null {
   const entity = (e: Json): string | undefined => {
     const sr = e?.Expression?.SourceRef;
     return sr?.Entity ?? (sr?.Source !== undefined ? aliases[sr.Source] ?? sr.Source : undefined);
