@@ -4,8 +4,9 @@ import { SqlEvaluator } from '../src/dax/evaluator';
 import { datasetModel } from '../src/data/dataset';
 import { openOdx, type SavedView } from '../src/data/odx';
 import type { Row } from '../src/engine/engine';
-import { findMeasure } from '../src/model/load';
+import { findColumn, findMeasure } from '../src/model/load';
 import type { Model } from '../src/model/types';
+import { slicerCondition } from '../src/query/slicer';
 import { buildVisualQuery, type InteractionState, type RoleItem } from '../src/query/visualQuery';
 import type { AggFn, Condition, FilterDef, Page, Report, Visual } from '../src/report/types';
 import { createCliEngine } from './engine';
@@ -57,12 +58,13 @@ function conditionText(c: Condition): string {
     case 'not': return `not (${conditionText(c.of)})`;
     case 'cmp': return `${c.cmp} ${c.value ?? '(Blank)'}`;
     case 'and': case 'or': return `${conditionText(c.left)} ${c.op} ${conditionText(c.right)}`;
+    case 'relative': return `is in ${c.dir === 'this' ? `this ${c.unit}` : `the ${c.dir} ${c.n} ${c.unit}s`}`;
     case 'topn': return `is in the ${c.dir} ${c.n} by ${c.by.name}`;
   }
 }
 
 /** The filters and slicer selections that narrow a visual, as the saved report has them. */
-function appliedFilters(report: Report, page: Page, visual: Visual, view: SavedView): { text: string[]; topN: boolean } {
+function appliedFilters(report: Report, page: Page, visual: Visual, view: SavedView, model: Model): { text: string[]; topN: boolean } {
   const overrides = new Map(view.filters);
   let topN = false;
   const of = (f: FilterDef) => {
@@ -72,10 +74,11 @@ function appliedFilters(report: Report, page: Page, visual: Visual, view: SavedV
     return [`${f.field.name} ${conditionText(c)}`];
   };
   const text = [...report.filters, ...page.filters, ...visual.filters].flatMap(of);
-  for (const [name, values] of view.slicers) {
-    const slicer = page.visuals.find((v) => v.name === name);
-    const field = slicer && Object.values(slicer.roles)[0]?.[0]?.field;
-    if (field) text.push(`${field.name} ${conditionText({ op: 'in', values })}`);
+  const state = { slicers: new Map(view.slicers), filterOverrides: overrides };
+  for (const slicer of page.visuals.filter((v) => v.type === 'slicer')) {
+    const field = Object.values(slicer.roles)[0]?.[0]?.field;
+    const picked = field && slicerCondition(slicer, findColumn(model, field.table, field.name)?.dataType, state);
+    if (picked) text.push(`${field.name} ${conditionText(picked)}`);
   }
   return { text, topN };
 }
@@ -135,7 +138,7 @@ export async function read(folder: Folder, request: { file: string }): Promise<R
     };
 
     const readVisual = async (page: Page, visual: Visual): Promise<ReadVisual> => {
-      const applied = appliedFilters(ds.report, page, visual, view);
+      const applied = appliedFilters(ds.report, page, visual, view, model);
       const fields = Object.values(visual.roles).flat().map((p) => p.field);
       const grouping = fields.filter((f) => f.kind === 'column');
       const summed = Object.values(visual.roles).flat().filter((p) => p.field.kind !== 'column')

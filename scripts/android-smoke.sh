@@ -10,7 +10,12 @@ adb shell settings put global hide_error_dialogs 1
 adb install out/*x86_64.apk || exit 1
 printf 'region,sales\nNorth,100\nSouth,50\nNorth,25\n' > sample.csv
 adb push sample.csv /sdcard/Download/sample.csv
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.csv > /dev/null
+# The file chooser shows only what Android has listed, which just after a start can take a while.
+for _ in $(seq 1 30); do
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.csv > /dev/null
+  adb shell content query --uri content://media/external/file --projection _display_name | grep -q "sample.csv" && break
+  sleep 2
+done
 adb shell am start -W -n "$app/.MainActivity"
 find "=Skip" 12 > /dev/null; skip_tour; shot start
 press "CSV file" && shot chooser

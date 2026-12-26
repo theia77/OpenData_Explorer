@@ -1424,3 +1424,36 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-kpi__value { font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .odx-kpi__mark { margin-left: 0.25em; font-size: 0.6em; }
 .odx-kpi__goal { white-space: nowrap; }
+
+/* Slicers. Text and paper colours come from the report's theme; everything else is mixed from the text colour. */
+.odx-slicer { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+/* The clear button stays beside the name: the visual's own menu button covers the right corner. */
+.odx-slicer__header { display: flex; align-items: center; gap: 4px; min-height: 20px; white-space: nowrap; }
+.odx-slicer__clear { display: inline-flex; padding: 3px; border: 0; border-radius: 3px; background: transparent; color: inherit; cursor: pointer; }
+.odx-slicer__clear:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.odx-slicer__body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.odx-slicer__box {
+  box-sizing: border-box; min-width: 0; padding: 3px 6px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px;
+  background: transparent; color: inherit; font: inherit;
+}
+.odx-slicer select.odx-slicer__box option { background: Canvas; color: CanvasText; }
+.odx-slicer__search { width: 100%; flex: none; margin: 2px 0 4px; }
+.odx-slicer__list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 45%, transparent) transparent; }
+.odx-slicer__list li { padding: 1px 4px; border-radius: 3px; white-space: nowrap; cursor: pointer; }
+.odx-slicer__list li:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.odx-slicer__list li[aria-selected="true"] { background: color-mix(in srgb, currentColor 12%, transparent); }
+.odx-slicer__list input { margin: 0 6px 0 0; vertical-align: middle; cursor: pointer; accent-color: var(--odx-accent); }
+.odx-slicer .odx-slicer__note { padding: 3px 4px; font-style: italic; opacity: 0.75; cursor: default; background: none; }
+.odx-slicer__drop { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; margin-top: 2px; text-align: left; cursor: pointer; }
+.odx-slicer__drop span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odx-slicer__panel { position: fixed; z-index: 80; box-sizing: border-box; height: auto; padding: 6px; border: 1px solid var(--odx-border); border-radius: 6px; box-shadow: var(--odx-shadow-2); }
+.odx-slicer__range { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
+.odx-slicer__ends { display: flex; gap: 6px; }
+.odx-slicer__ends > * { flex: 1 1 0; }
+.odx-slicer__ends > .odx-slicer__count { flex: 0 1 48px; }
+.odx-slicer__track { position: relative; height: 24px; margin: 0 8px; }
+.odx-slicer__line { position: absolute; top: 11px; left: 0; right: 0; height: 2px; border-radius: 1px; background: color-mix(in srgb, currentColor 30%, transparent); }
+.odx-slicer__line--on { background: var(--odx-accent); }
+.odx-slicer__slide { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 24px; margin: 0; background: none; appearance: none; pointer-events: none; }
+.odx-slicer__slide::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 2px solid var(--odx-accent); border-radius: 50%; background: Canvas; pointer-events: auto; cursor: pointer; }
+.odx-slicer__slide::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 2px solid var(--odx-accent); border-radius: 50%; background: Canvas; pointer-events: auto; cursor: pointer; }

@@ -8,7 +8,7 @@ import { literalValue, lit, propsOf, solid, withProp } from './pbir';
 import { BuilderError, clampPage, mapVisual, pageOf } from './report';
 import { LEGEND_CHARTS } from './roles';
 
-export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis' | 'rowHeaders' | 'subTotals' | 'indicator' | 'status';
+export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis' | 'rowHeaders' | 'subTotals' | 'indicator' | 'status' | 'data' | 'general' | 'header';
 
 interface Setting { kind: 'bool' | 'colour' | 'number' | 'choice'; min?: number; max?: number; choices?: string[] }
 
@@ -30,6 +30,10 @@ const SETTINGS: Record<Card, Record<string, Setting>> = {
   rowHeaders: { expandAll: bool },
   subTotals: { rowSubtotals: bool, columnSubtotals: bool },
   indicator: { fontSize: textSize },
+  /** A slicer's style, its search box and its heading. */
+  data: { mode: { kind: 'choice', choices: ['Basic', 'Dropdown', 'Between', 'Relative'] } },
+  general: { selfFilterEnabled: bool },
+  header: { show: bool },
   status: { direction: { kind: 'choice', choices: ['Positive', 'Negative'] } },
 };
 const FRAME: ReadonlySet<Card> = new Set(['title', 'background', 'border']);
@@ -45,6 +49,9 @@ const TAKES: Partial<Record<Card, ReadonlySet<string>>> = {
   rowHeaders: new Set(['pivotTable']),
   subTotals: new Set(['pivotTable']),
   indicator: new Set(['kpi']),
+  data: new Set(['slicer']),
+  general: new Set(['slicer']),
+  header: new Set(['slicer']),
   status: new Set(['kpi']),
 };
 

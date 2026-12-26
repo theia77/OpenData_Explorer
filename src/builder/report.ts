@@ -275,7 +275,10 @@ function addToVisual(v: Visual, role: string, field: FieldRef, model: Model): Vi
   const spec = roleSpec(v.type, role);
   const p = projectionFor(normalizeFor(spec, field, model));
   const cur = v.roles[role] ?? [];
-  return withRoles(v, { ...v.roles, [role]: spec.max === 1 ? [p] : [...cur, p] });
+  // Dates are picked as a range until another style is chosen, as in Power BI.
+  const dates = v.type === 'slicer' && columnType(model, p.field) === 'dateTime' && objectProp(v.objects, 'data', 'mode') === undefined;
+  const styled = dates ? { ...v, objects: withProp(v.objects, 'data', 'mode', lit('Between')) } : v;
+  return withRoles(styled, { ...v.roles, [role]: spec.max === 1 ? [p] : [...cur, p] });
 }
 
 /** Adds a field to a well (a full single-field well is replaced); see RoleSpec for how the field is stored. */
@@ -470,7 +473,8 @@ export function addVisual(r: Report, page: string, type: BuilderVisualType, at: 
   const name = nextVisualName(r);
   const visual: Visual = {
     name, type, z: topZ(p), ...clampRect(p, { ...spot, width, height }),
-    roles: {}, sort: [], filters: [], objects: {}, vcObjects: containerObjects(type, r.theme), raw: {},
+    roles: {}, sort: [], filters: [],
+    objects: type === 'slicer' ? withProp({}, 'general', 'selfFilterEnabled', lit(true)) : {}, vcObjects: containerObjects(type, r.theme), raw: {},
   };
   return { report: { ...r, pages: r.pages.map((x) => (x === p ? { ...x, visuals: [...x.visuals, visual] } : x)) }, visual: name };
 }
@@ -661,6 +665,23 @@ export function addFilter(
     return { report: { ...counted, pages: r.pages.map((x) => (x === p ? { ...x, filters: add(x.filters) } : x)) }, name };
   }
   return { report: mapVisual(counted, scope.visual, (v) => ({ ...v, filters: add(v.filters) })), name };
+}
+
+/** Sets what a filter keeps, wherever it is: chosen values, or the top or bottom few by a value (visual filters only). */
+export function setFilterCondition(r: Report, name: string, condition: Condition | null): Report {
+  if (!allFilters(r).some((f) => f.name === name)) fail(`There is no filter ${name}`);
+  if (condition?.op === 'topn') {
+    if (!Number.isInteger(condition.n) || condition.n < 1) fail('Choose how many to keep: a whole number from 1');
+    const own = r.pages.flatMap((p) => p.visuals).find((v) => v.filters.some((f) => f.name === name));
+    if (!own) fail('Only a filter on a visual can keep the top few');
+    if (own!.filters.some((f) => f.name !== name && f.condition?.op === 'topn')) fail('This visual already keeps a top or bottom few');
+  }
+  const set = (fs: FilterDef[]) => (fs.some((f) => f.name === name) ? fs.map((f) => (f.name === name ? { ...f, condition } : f)) : fs);
+  return {
+    ...r,
+    filters: set(r.filters),
+    pages: r.pages.map((p) => ({ ...p, filters: set(p.filters), visuals: p.visuals.map((v) => ({ ...v, filters: set(v.filters) })) })),
+  };
 }
 
 /** Removes the filter with this name, wherever it is. */

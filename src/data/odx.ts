@@ -7,6 +7,7 @@ import { messageOf } from '../app/loadProject';
 import { freeName } from './order';
 import { DATE_PARTS, type DataColumn } from './steps';
 import type { Measure, Relationship } from '../model/types';
+import { slicerOfKey } from '../query/slicer';
 import type { Condition, Literal, Report } from '../report/types';
 
 /**
@@ -15,7 +16,7 @@ import type { Condition, Literal, Report } from '../report/types';
  * forbids fetching it.)
  */
 /** The newest file format this app reads. Version 2 adds date steps; a file without one is still written as 1. */
-export const ODX_VERSION = 2;
+export const ODX_VERSION = 3;
 const FORMAT = 'opendata-explorer-report';
 
 /** What the user picked on the report: slicer selections and filter-card conditions. */
@@ -55,7 +56,8 @@ const byName = <T>(entries: [string, T][]) => [...entries].sort((a, b) => a[0].l
 function snapshot(ds: Dataset, view: SavedView) {
   return {
     format: FORMAT,
-    version: ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
+    // The oldest version that reads it right: one that doesn't know a slicer's range would show every row instead.
+    version: view.filters.some(([name, c]) => c !== null && slicerOfKey(name) !== undefined) ? 3 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
     tables: ds.tables.map((t, i) => ({
       name: t.name,
       source: t.source,

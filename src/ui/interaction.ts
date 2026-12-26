@@ -1,3 +1,4 @@
+import { slicerKey, slicerOfKey } from '../query/slicer';
 import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, Literal, Report } from '../report/types';
 
@@ -8,7 +9,7 @@ export type InteractionAction =
   /** A data point clicked in a chart: the same single value again clears; `additive` (Ctrl-click) toggles it in the selection. */
   | { type: 'highlight'; source: string; field: FieldRef; value: Literal; additive: boolean }
   | { type: 'clearHighlight' }
-  /** Replaces a report, page or visual filter's condition by filter name; null clears it. */
+  /** Replaces a report, page or visual filter's condition by filter name, or a slicer's range (slicerKey); null clears it. */
   | { type: 'filter'; name: string; condition: Condition | null }
   /** Forgets the condition picked for a filter that is gone or now means something else; its own condition applies. */
   | { type: 'forgetFilter'; name: string }
@@ -47,10 +48,15 @@ function syncPeers(report: Report): Map<string, string[]> {
  */
 export function emptyInteractionState(report?: Report): InteractionState {
   const slicers = new Map<string, Literal[]>();
+  const filterOverrides = new Map<string, Condition | null>();
   for (const page of report?.pages ?? []) {
-    for (const v of page.visuals) if (v.type === 'slicer' && v.savedSelection) slicers.set(v.name, v.savedSelection);
+    for (const v of page.visuals) {
+      if (v.type !== 'slicer') continue;
+      if (v.savedSelection) slicers.set(v.name, v.savedSelection);
+      if (v.savedRange) filterOverrides.set(slicerKey(v.name), v.savedRange);
+    }
   }
-  return { slicers, filterOverrides: new Map(), ...(report ? { syncPeers: syncPeers(report) } : {}) };
+  return { slicers, filterOverrides, ...(report ? { syncPeers: syncPeers(report) } : {}) };
 }
 
 function withoutHighlight(s: InteractionState): InteractionState {
@@ -81,8 +87,14 @@ export function reduceInteraction(s: InteractionState, a: InteractionAction): In
     case 'clearHighlight':
     case 'page':
       return withoutHighlight(s);
-    case 'filter':
-      return { ...s, filterOverrides: new Map(s.filterOverrides).set(a.name, a.condition) };
+    case 'filter': {
+      const filterOverrides = new Map(s.filterOverrides);
+      const slicer = slicerOfKey(a.name);
+      // A slicer's range is shared with its sync group, as its selection is.
+      const names = slicer === undefined ? [a.name] : (s.syncPeers?.get(slicer) ?? [slicer]).map(slicerKey);
+      for (const name of names) filterOverrides.set(name, a.condition);
+      return { ...s, filterOverrides };
+    }
     case 'forgetFilter': {
       if (!s.filterOverrides.has(a.name)) return s;
       const filterOverrides = new Map(s.filterOverrides);

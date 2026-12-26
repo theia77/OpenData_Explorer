@@ -6,7 +6,7 @@ import { CircleHelp,
 } from './icons';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
-  isBuilderType, moveOrder, moveResize, removeField, removeFilter, replaceField, removeVisual, renamePage, setHidden, suggestRole, titleState, VISUAL_TYPES,
+  isBuilderType, moveOrder, moveResize, removeField, removeFilter, replaceField, removeVisual, renamePage, setFilterCondition, setHidden, suggestRole, titleState, VISUAL_TYPES,
   visualTypeForField, type BuilderVisualType, type Rect,
 } from '../builder/report';
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
@@ -960,6 +960,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
             <FilterPane
               project={project} page={page} visual={visual} state={state} dispatch={dispatch} grouping={grouping}
               editing={editable ? {
+                onCondition: (name, condition) => { if (edit((r) => setFilterCondition(r, name, condition))) dispatch({ type: 'forgetFilter', name }); },
                 onRemove: (name) => { dispatch({ type: 'filter', name, condition: null }); edit((r) => removeFilter(r, name)); },
                 onDrop: (drag, scope) => addFilterOn(drag.field, scope),
               } : undefined}

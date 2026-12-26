@@ -147,7 +147,7 @@ test('otherFilesAreRefused', async () => {
   await refuse(await other.generateAsync({ type: 'uint8array' }), NOT_A_REPORT);
   const good = await tampered(() => {});
   await refuse(good.slice(0, good.length - 40), NOT_A_REPORT);
-  await refuse(await tampered((m) => { m.version = 3; }), /made by a newer version/);
+  await refuse(await tampered((m) => { m.version = 4; }), /made by a newer version/);
   await refuse(await tampered((m) => { m.tables[0].raw[0].type = 'int64); DROP TABLE x; --'; }), NOT_A_REPORT);
   await refuse(await tampered((m) => { delete m.report; }), NOT_A_REPORT);
 });
@@ -190,4 +190,15 @@ test('tablesMadeByAQueryAndLoneLineBreaksSaveAndReopen', async () => {
     [['a\rb', '\r'], ['\n', 'tab\there'], ['"', ',']], []);
   const { ds: back } = await reopen(ds);
   for (const name of ['t', 'totals', 'breaks']) expect(await values(back, name)).toEqual(await values(ds, name));
+});
+
+// An app from before ranges would leave the range out and show every row: it has to refuse the file.
+test('aSlicersRangeComesBackAndMarksTheFileAsNewer', async () => {
+  const ds = await dataset();
+  await importCsv(ds, 'a.csv', enc('n\n1\n2\n'));
+  const versionOf = (view: SavedView) => (JSON.parse(savedSignature(ds, view)) as { version: number }).version;
+  const view: SavedView = { slicers: [], filters: [['slicer:v1', { op: 'cmp', cmp: '>=', value: 2 }]] };
+  expect((await reopen(ds, view)).view).toEqual(view);
+  expect(versionOf(view)).toBe(3);
+  expect(versionOf({ slicers: [], filters: [['slicer:v1', null], ['f1', { op: 'in', values: [1] }]] })).toBe(1);
 });

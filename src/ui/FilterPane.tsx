@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Eraser, X } from './icons';
 import type { LoadedProject } from '../app/loadProject';
 import { formatValue, type Grouping } from '../format/format';
+import { projectionName, sameFieldRef } from '../builder/report';
 import { findColumn } from '../model/load';
 import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, FilterDef, Literal, Page, Visual } from '../report/types';
@@ -25,6 +26,8 @@ interface Props {
 export interface FilterEditing {
   onRemove: (name: string) => void;
   onDrop: (drag: FieldDrag, scope: 'visual' | 'page' | 'report') => void;
+  /** Changes what the report's filter itself keeps (a top few); see setFilterCondition. */
+  onCondition: (name: string, condition: Condition | null) => void;
 }
 
 type Cmp = Extract<Condition, { op: 'cmp' }>['cmp'];
@@ -44,6 +47,7 @@ export function describeCondition(c: Condition | null): string {
     case 'cmp': return `${CMP_TEXT[c.cmp]} ${lit(c.value)}`;
     case 'and':
     case 'or': return `(${describeCondition(c.left)}) ${c.op} (${describeCondition(c.right)})`;
+    case 'relative': return c.dir === 'this' ? `is in this ${c.unit}` : `is in the ${c.dir} ${c.n} ${c.unit}s`;
     case 'topn': return `${c.dir === 'top' ? 'top' : 'bottom'} ${c.n} by ${fieldName(c.by)}`;
   }
 }
@@ -167,11 +171,47 @@ function CmpEditor({ filter, current, valueType, dispatch }: {
   );
 }
 
-function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { filter: FilterDef }) {
+type TopN = Extract<Condition, { op: 'topn' }>;
+
+/** Keeps a visual's highest or lowest few by one of its values or by a measure. */
+function TopNEditor({ visual, project, current, onApply }: { visual: Visual; project: LoadedProject; current?: TopN; onApply: (c: TopN) => void }) {
+  const own = Object.values(visual.roles).flat().filter((p) => p.field.kind !== 'column' && !p.unsupported).map((p) => ({ field: p.field, name: projectionName(p) }));
+  const options = [...own];
+  const add = (field: FieldRef, name: string) => { if (!options.some((o) => sameFieldRef(o.field, field))) options.push({ field, name }); };
+  if (current) add(current.by, fieldName(current.by));
+  for (const t of project.model.tables) for (const m of t.measures) add({ kind: 'measure', table: t.name, name: m.name }, m.name);
+  const at = current ? options.findIndex((o) => sameFieldRef(o.field, current.by)) : 0;
+  const [dir, setDir] = useState(current?.dir ?? 'top');
+  const [n, setN] = useState(String(current?.n ?? 5));
+  const [by, setBy] = useState(at);
+  if (options.length === 0) return <div className="odx-muted">Add a value to the visual first: there is nothing to rank by.</div>;
+  const count = /^\d{1,6}$/.test(n.trim()) && Number(n) > 0 ? Number(n) : undefined;
+  return (
+    <form className="odx-filter__cmp" onSubmit={(e) => { e.preventDefault(); if (count !== undefined) onApply({ op: 'topn', n: count, dir, by: options[by].field }); }}>
+      <select className="odx-input" aria-label="Top or bottom" value={dir} onChange={(e) => setDir(e.target.value as TopN['dir'])}>
+        <option value="top">Top</option>
+        <option value="bottom">Bottom</option>
+      </select>
+      <input className="odx-input" aria-label="How many" inputMode="numeric" size={4} value={n} aria-invalid={count === undefined} onChange={(e) => setN(e.target.value)} />
+      <select className="odx-input" aria-label="By value" value={by} onChange={(e) => setBy(Number(e.target.value))}>
+        {options.map((o, i) => <option key={i} value={i}>by {o.name}</option>)}
+      </select>
+      <button type="submit" className="odx-btn odx-btn--primary odx-btn--sm" disabled={count === undefined}>Apply</button>
+    </form>
+  );
+}
+
+function FilterCard({ filter, visual, ...props }: Omit<Props, 'page'> & { filter: FilterDef }) {
   const { editing } = props;
   const { state } = props;
   const current = state.filterOverrides.has(filter.name) ? state.filterOverrides.get(filter.name)! : filter.condition;
-  const editor = editorFor(filter);
+  // A visual's own filter on a column can keep the top few instead of chosen values.
+  const ranks = editing && visual && filter.field.kind === 'column' && !filter.unsupported ? visual : undefined;
+  const top = current?.op === 'topn' ? current : undefined;
+  const [kind, setKind] = useState<'values' | 'topn'>(top ? 'topn' : 'values');
+  const topKey = JSON.stringify(top);
+  useEffect(() => { setKind(topKey ? 'topn' : 'values'); }, [topKey]);
+  const editor: Editor = ranks && filter.condition?.op === 'topn' ? { kind: 'list', inverted: false } : editorFor(filter);
   const [collapsed, setCollapsed] = useState(false);
   const bodyId = `odx-filter-body-${useId().replace(/:/g, '')}`; // filter names can repeat and contain spaces
   return (
@@ -199,7 +239,23 @@ function FilterCard({ filter, ...props }: Omit<Props, 'page' | 'visual'> & { fil
         <div data-role="condition" className="odx-filter__condition">
           {filter.unsupported ? `Not supported yet: ${filter.unsupported}` : describeCondition(current)}
         </div>
-        {editor.kind === 'list' && (
+        {ranks && (
+          <select
+            className="odx-input" aria-label={`Filter type for ${fieldName(filter.field)}`} value={kind}
+            onChange={(e) => {
+              const next = e.target.value as 'values' | 'topn';
+              setKind(next);
+              if (next === 'values' && top) editing!.onCondition(filter.name, null);
+            }}
+          >
+            <option value="values">Chosen values</option>
+            <option value="topn">Top N</option>
+          </select>
+        )}
+        {ranks && kind === 'topn' && (
+          <TopNEditor key={topKey} visual={ranks} project={props.project} current={top} onApply={(c) => editing!.onCondition(filter.name, c)} />
+        )}
+        {editor.kind === 'list' && kind === 'values' && !top && (
           <ListEditor project={props.project} filter={filter} current={current} inverted={editor.inverted} dispatch={props.dispatch} grouping={props.grouping} />
         )}
         {editor.kind === 'cmp' && (
@@ -223,7 +279,7 @@ export function FilterPane({ page, visual, ...props }: Props) {
         <FilterSection key={title} title={title} scope={scope} editing={props.editing}>
           {filters.length === 0 ? (!props.editing && <div className="odx-muted">None</div>) : (
             <ul className="odx-filter-list">
-              {filters.map((f) => <FilterCard key={f.name} filter={f} {...props} />)}
+              {filters.map((f) => <FilterCard key={f.name} filter={f} visual={scope === 'visual' ? visual : undefined} {...props} />)}
             </ul>
           )}
         </FilterSection>
