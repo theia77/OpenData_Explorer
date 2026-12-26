@@ -1,0 +1,7 @@
+{
+  "identifier": "windows",
+  "description": "Look for a newer version signed with the owner's key, and install it.",
+  "platforms": ["windows"],
+  "windows": ["main"],
+  "permissions": ["updater:allow-check", "updater:allow-download", "updater:allow-install"]
+}

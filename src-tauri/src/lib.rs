@@ -16,6 +16,10 @@ pub fn run() {
         }
     }));
 
+    // Installs a newer version when the person asks for it. Android has its own way (android/MainActivity.kt).
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())

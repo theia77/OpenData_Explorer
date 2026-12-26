@@ -1,0 +1,145 @@
+import { isAndroidApp, isNative } from './native';
+
+/**
+ * New versions of the Windows and Android apps. At the start the app asks GitHub which version is the newest; nothing
+ * is downloaded before someone presses Update. The website, and the app installed from it, update themselves.
+ */
+export const RELEASES = 'https://github.com/theia77/OpenData_Explorer/releases/latest';
+
+export type UpdateState = { version?: string } & (
+  | { step: 'idle' | 'checking' | 'newest' | 'unknown' }
+  | { step: 'offered' | 'ready' | 'failed'; next: string }
+  | { step: 'downloading'; next: string; percent?: number });
+
+/** Put on the page by src-tauri/android/MainActivity.kt. */
+interface AndroidUpdate {
+  check(): void;
+  /** Empty while it is asking, then the newest version or 'failed'. */
+  newest(): string;
+  download(version: string): void;
+  /** How far the download is: a number up to 99, 'ready' or 'failed'. */
+  state(): string;
+  install(version: string): void;
+}
+
+let state: UpdateState = { step: 'idle' };
+let install: (() => Promise<void>) | undefined;
+let onStartPage = false;
+const listeners = new Set<() => void>();
+const set = (next: UpdateState) => { state = { version: state.version, ...next }; for (const l of listeners) l(); };
+
+export const updateState = () => state;
+export const watchUpdate = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+/** Whether `a` is a later version than `b`; false for anything not written like 1.2.3. */
+export function isNewer(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => (/^\d+\.\d+\.\d+$/.test(v) ? v.split('.').map(Number) : undefined));
+  if (!x || !y) return false;
+  const i = x.findIndex((n, k) => n !== y[k]);
+  return i >= 0 && x[i] > y[i];
+}
+
+const pause = (ms: number) => new Promise((ok) => { setTimeout(ok, ms); });
+const phone = () => (window as unknown as { OdxUpdate?: AndroidUpdate }).OdxUpdate;
+
+/**
+ * The newest version, or `own` when there is none newer. The program asks, not the page: a page can only use GitHub's
+ * API, which answers 60 times an hour for everyone behind the same address, as phones on one mobile network often are.
+ */
+async function newestVersion(own: string): Promise<string> {
+  if (!isAndroidApp()) {
+    const { check } = await import('@tauri-apps/plugin-updater');
+    return (await check({ timeout: 15_000 }))?.version ?? own;
+  }
+  const p = phone();
+  if (!p) return own;
+  p.check();
+  while (p.newest() === '') await pause(200);
+  if (p.newest() === 'failed') throw new Error('GitHub did not answer');
+  return p.newest();
+}
+
+/** Asks GitHub for the newest version. At the start (`quiet`) a failure goes unmentioned: the app works offline. */
+export async function checkForUpdate(quiet = false): Promise<void> {
+  if (!isNative() || state.step === 'checking' || state.step === 'downloading') return;
+  set({ step: 'checking' });
+  try {
+    const { getVersion } = await import('@tauri-apps/api/app');
+    const version = await getVersion();
+    set({ step: 'checking', version });
+    const next = await newestVersion(version);
+    set(isNewer(next, version) ? { step: 'offered', next } : { step: quiet ? 'idle' : 'newest' });
+  } catch {
+    set({ step: quiet ? 'idle' : 'unknown' });
+  }
+}
+
+/** Until the next start of the app, or Check for updates. */
+export const laterUpdate = () => set({ step: 'idle' });
+
+/** Windows: the updater takes the new version only if it is signed with the owner's key (tauri.windows.conf.json). */
+async function downloadWindows(percent: (n: number) => void): Promise<() => Promise<void>> {
+  const { check } = await import('@tauri-apps/plugin-updater');
+  const update = await check();
+  if (!update) throw new Error('No update for Windows in the newest version');
+  let [size, got] = [0, 0];
+  await update.download((e) => {
+    if (e.event === 'Started') size = e.data.contentLength ?? 0;
+    if (e.event === 'Progress') got += e.data.chunkLength;
+    if (size > 0) percent(Math.min(99, Math.floor((got / size) * 100)));
+  });
+  return () => update.install(); // closes the app, and starts the new version
+}
+
+/** Android: the phone itself refuses an app signed with another key than the one installed. */
+async function downloadAndroid(next: string, percent: (n: number) => void): Promise<() => Promise<void>> {
+  const p = phone();
+  if (!p) throw new Error('This version of the app cannot update itself');
+  p.download(next);
+  for (;;) {
+    const at = p.state();
+    if (at === 'ready') return async () => p.install(next);
+    if (at === 'failed') throw new Error('The download failed');
+    percent(Number(at));
+    await pause(300);
+  }
+}
+
+export async function downloadUpdate(): Promise<void> {
+  if (state.step !== 'offered' && state.step !== 'failed') return;
+  const { next } = state;
+  set({ step: 'downloading', next });
+  const percent = (n: number) => {
+    if (state.step === 'downloading' && state.percent !== n) set({ step: 'downloading', next, percent: n });
+  };
+  try {
+    install = await (isAndroidApp() ? downloadAndroid(next, percent) : downloadWindows(percent));
+  } catch {
+    set({ step: 'failed', next });
+    return;
+  }
+  set({ step: 'ready', next });
+  // Installing closes the app. In an open report that could lose work, so there it waits for the start page.
+  if (onStartPage) await installUpdate();
+}
+
+export async function installUpdate(): Promise<void> {
+  if (state.step !== 'ready' || !install) return;
+  const { next } = state;
+  try {
+    await install();
+  } catch {
+    set({ step: 'failed', next });
+  }
+}
+
+let checked = false;
+/** The start page is open: the only place where an update is offered and installed. Returns what to do when it closes. */
+export function startPageOpened(): () => void {
+  onStartPage = true;
+  if (!checked && isNative()) {
+    checked = true;
+    void checkForUpdate(true);
+  }
+  return () => { onStartPage = false; };
+}

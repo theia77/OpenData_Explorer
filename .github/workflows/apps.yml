@@ -2,7 +2,7 @@ name: Windows and Android apps
 
 on:
   push:
-    branches: [main, native-apps]
+    branches: [main, native-apps, app-updates]
   workflow_dispatch:
 
 permissions:
@@ -24,10 +24,41 @@ jobs:
         with: { workspaces: src-tauri, cache-on-failure: true }
       - run: npm ci
       - run: npx tauri build
+      # With a throwaway key and an old version number, so that it needs neither the owner's key nor a published version.
+      - name: Update an old version to this one
+        shell: bash
+        run: |
+          mkdir installer
+          cp src-tauri/target/release/bundle/nsis/*.exe installer/
+          version="$(node -p "require('./package.json').version")"
+          export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=test
+          npx tauri signer generate --ci -p test -w "$RUNNER_TEMP/test.key" > /dev/null
+          mkdir new && cp installer/*.exe new/new.exe
+          npx tauri signer sign -f "$RUNNER_TEMP/test.key" --app-version "$version" new/new.exe > /dev/null
+          PUBLIC="$(cat "$RUNNER_TEMP/test.key.pub")" node -e '
+            const updater = { endpoints: ["http://localhost:8765/latest.json"], pubkey: process.env.PUBLIC.trim(), dangerousInsecureTransportProtocol: true };
+            // The port lets the test press buttons in it. The first part is what Tauri gives by itself.
+            const args = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222";
+            const windows = require("./src-tauri/tauri.conf.json").app.windows.map((w) => ({ ...w, additionalBrowserArgs: args }));
+            require("fs").writeFileSync("old.json", JSON.stringify({ version: "0.1.9", build: { beforeBuildCommand: null }, app: { windows }, plugins: { updater } }));'
+          npx tauri build --config old.json
+          node scripts/windows-update.mjs src-tauri/target/release/bundle/nsis/*_0.1.9_*.exe new/new.exe new/new.exe.sig "$version"
+      # The apps already installed accept an update only with the owner's signature.
+      - name: Sign for updates
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npx tauri signer sign --app-version "$(node -p "require('./package.json').version")" installer/*.exe
+          else
+            echo "No signing key: this installer can't be released."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          path: installer/
           if-no-files-found: error
 
   android:
@@ -49,10 +80,21 @@ jobs:
           echo "NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
           npx tauri android init --ci
           cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/io/github/theia77/opendataexplorer/MainActivity.kt
+          # So that the app may ask Android to install its own updates.
+          manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          sed -i 's|^\( *\)<uses-permission android:name="android.permission.INTERNET" />|&\n\1<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' "$manifest"
+          grep -q REQUEST_INSTALL_PACKAGES "$manifest"
           npx tauri icon public/icons/icon-512.png
           git checkout -- src-tauri/icons
       # arm64 is every current phone; x86_64 is only for the emulator below.
       - run: npx tauri android build --apk --split-per-abi --target aarch64 --target x86_64 --ci
+      # The same app with an old version number, to try an update on the emulator.
+      - name: Build an old version
+        run: |
+          mkdir raw
+          for abi in arm64 x86_64; do cp "$(find src-tauri/gen/android/app/build/outputs/apk -name "*$abi*unsigned.apk")" "raw/$abi.apk"; done
+          npx tauri android build --apk --split-per-abi --target x86_64 --ci --config '{"version":"0.1.9","build":{"beforeBuildCommand":null}}'
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -name "*x86_64*unsigned.apk")" raw/old.apk
       - name: Sign
         env:
           KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
@@ -70,14 +112,15 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Test build"
             kind=test
           fi
-          mkdir out
-          for abi in arm64 x86_64; do
-            apk="$(find src-tauri/gen/android/app/build/outputs/apk -name "*$abi*unsigned.apk")"
-            "$tools/zipalign" -P 16 -f 4 "$apk" aligned.apk
-            "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASSWORD --out "out/OpenData-Explorer-$kind-$abi.apk" aligned.apk
-            "$tools/apksigner" verify --verbose "out/OpenData-Explorer-$kind-$abi.apk"
+          mkdir out old
+          for abi in arm64 x86_64 old; do
+            to="out/OpenData-Explorer-$kind-$abi.apk"
+            if [ "$abi" = old ]; then to="old/$kind.apk"; fi
+            "$tools/zipalign" -P 16 -f 4 "raw/$abi.apk" aligned.apk
+            "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASSWORD --out "$to" aligned.apk
+            "$tools/apksigner" verify --verbose "$to"
           done
-          rm -f "$key" out/*.idsig
+          rm -f "$key" out/*.idsig old/*.idsig
           "$tools/aapt2" dump badging out/*arm64.apk | grep -E "^package|sdkVersion|permission"
           ls -la out
       - uses: actions/upload-artifact@v4
@@ -97,7 +140,12 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash scripts/android-smoke.sh
+          # An update needs the owner's key: the published version is signed with it.
+          script: |
+            bash scripts/android-smoke.sh
+            if [ -f old/release.apk ]; then bash scripts/android-update.sh; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
