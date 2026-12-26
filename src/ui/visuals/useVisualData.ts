@@ -9,7 +9,7 @@ import { objectProp } from '../../report/load';
 import {
   displayUnitFromPbi, formatValue, formatWithUnits, type DisplayUnit, type Grouping as NumberGrouping,
 } from '../../format/format';
-import { useReportToExport } from '../exportState';
+import { useReportToExport, type CsvSource } from '../exportState';
 import { PAUSED_MESSAGE } from './paused';
 import type { VisualProps } from './registry';
 
@@ -115,7 +115,7 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
   }, [run]);
 
   const shown = held ? PAUSED : data;
-  useReportToExport(visual.name, shown);
+  useReportToExport(visual.name, shown, project.model);
   return shown;
 }
 
@@ -123,9 +123,9 @@ export type ManyVisualData = { status: 'loading' } | { status: 'unsupported'; re
 
 /**
  * Runs several queries for one visual, each described as a visual of its own (a decomposition tree's columns). Nothing
- * shows until all are in, and one that can't run stops the lot. "Export data" writes the last one's rows.
+ * shows until all are in, and one that can't run stops the lot. "Export data" writes what `exported` makes of them all.
  */
-export function useManyVisualData({ project, page, visual, state }: VisualProps, visuals: Visual[]): ManyVisualData {
+export function useManyVisualData({ project, page, visual, state }: VisualProps, visuals: Visual[], exported: (all: ReadyData[]) => CsvSource): ManyVisualData {
   const evaluator = useEvaluator(project);
   const [data, setData] = useState<{ of: string; is: ManyVisualData }>({ of: '', is: { status: 'loading' } });
   const plans = useMemo(
@@ -160,7 +160,9 @@ export function useManyVisualData({ project, page, visual, state }: VisualProps,
   // An answer to other questions than the ones asked now is no answer.
   const shown: ManyVisualData = held ? PAUSED as ManyVisualData : data.of === run.key ? data.is : LOADING;
   const reported = useMemo<VisualData>(() => (shown.status === 'ready' ? shown.all[shown.all.length - 1] ?? LOADING : shown), [shown]);
-  useReportToExport(visual.name, reported);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const csv = useMemo(() => (shown.status === 'ready' && shown.all.length > 0 ? exported(shown.all) : undefined), [shown]);
+  useReportToExport(visual.name, reported, project.model, csv);
   return shown;
 }
 

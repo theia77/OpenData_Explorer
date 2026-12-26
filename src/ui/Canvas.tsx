@@ -109,7 +109,8 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   const vc = visual.vcObjects;
   const rect = live ?? visual;
   const style: CSSProperties = {
-    position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: visual.z,
+    position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height,
+    zIndex: menuOpen ? 2_147_483_647 : visual.z, // an open menu reaches over the visuals next to it
     boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
     overflow: isSlicer(visual.type) || isElement(visual.type) || menuOpen ? 'visible' : 'hidden',
     paddingTop: numProp(vc, 'padding', 'top'), paddingBottom: numProp(vc, 'padding', 'bottom'),

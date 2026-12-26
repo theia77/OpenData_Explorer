@@ -75,7 +75,7 @@ test('visualMenuOpensFromMoreOptions', () => {
   expect(screen.queryByRole('menu')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'More options' }));
   const menu = screen.getByRole('menu');
-  expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Export PNG', 'Export SVG', 'Export data (CSV)']);
+  expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Export PNG', 'Export SVG', 'Export data (Excel)', 'Export data (CSV)']);
 });
 
 test('visualMenuTriggerNamesTheVisual', () => {

@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { sameFieldRef } from '../../builder/report';
 import type { Model } from '../../model/types';
 import type { FieldRef, FilterDef, Literal, Visual } from '../../report/types';
+import { columnKind, type CsvSource } from '../exportState';
 import { sameLiteral } from '../interaction';
 import { X } from '../icons';
 import { pt, ruleColour, themeColor } from '../theme';
 import { valueText } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
-import { capNote, fieldFormat, labelFormat, MAX_RENDERED, scaleMaxOf, useManyVisualData } from './useVisualData';
+import { capNote, fieldFormat, labelFormat, MAX_RENDERED, scaleMaxOf, useManyVisualData, type ReadyData } from './useVisualData';
 
 /** A column of the tree: the field it splits by, and which of its values the next column splits (none: not yet chosen). */
 export interface Split { field: FieldRef; picked?: { value: Literal } }
@@ -21,6 +22,22 @@ export const splitBy = (splits: Split[], at: number, field: FieldRef): Split[] =
 export const choose = (splits: Split[], column: number, value: Literal): Split[] => splits.map((s, i) => (
   i < column ? s : i === column ? { ...s, picked: { value } } : { field: s.field }))
   .slice(0, splits.length > column + 1 ? column + 2 : column + 1);
+
+/** Every value the tree shows: the total, then the parts of each split under what was chosen before it. */
+function treeRows(all: ReadyData[], splits: Split[], model: Model): CsvSource {
+  const [total, ...levels] = all;
+  const value = total.spec.roles.Values[0];
+  const plain = (v: Literal | undefined) => (v === null || v === undefined ? '(Blank)' : String(v));
+  const rows: CsvSource['rows'] = [{ under: null, field: null, part: 'Total', value: total.result.rows[0]?.[value.key] ?? null }];
+  const chosen: string[] = [];
+  levels.forEach((d, i) => {
+    const [c, y] = [d.spec.roles.Category[0], d.spec.roles.Y[0]];
+    for (const r of d.result.rows) rows.push({ under: chosen.join(' > ') || null, field: c.displayName, part: plain(r[c.key]), value: r[y.key] ?? null });
+    const next = splits[i]?.picked;
+    if (next) chosen.push(`${c.displayName}: ${plain(next.value)}`);
+  });
+  return { columns: [{ key: 'under', header: 'Part of' }, { key: 'field', header: 'Split by' }, { key: 'part', header: 'Name' }, { key: 'value', header: value.displayName, ...columnKind(model, value.field) }], rows };
+}
 
 /** One value split step by step: by a field, then one part of that by another, as far as there are fields. */
 export function DecompositionTree(props: VisualProps) {
@@ -46,7 +63,7 @@ export function DecompositionTree(props: VisualProps) {
       filters: [...visual.filters, ...splits.slice(0, i).map((p, k): FilterDef => ({ name: `split:${visual.name}:${k}`, field: p.field, condition: { op: 'in', values: [p.picked!.value] } }))],
     })),
   ]), [visual, plan]);
-  const data = useManyVisualData(props, visuals);
+  const data = useManyVisualData(props, visuals, (all) => treeRows(all, splits, model));
   if (data.status === 'loading') return <Spinner />;
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
   if (!value) return null;

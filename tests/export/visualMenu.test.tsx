@@ -7,7 +7,7 @@ import { createExportTracker, ExportTrackerContext } from '../../src/ui/exportSt
 import type { Page, Visual } from '../../src/report/types';
 import type { VisualData } from '../../src/ui/visuals/useVisualData';
 
-const h = vi.hoisted(() => ({ downloadBlob: vi.fn(), exportNodePng: vi.fn(async () => {}), exportNodeSvg: vi.fn(async () => {}) }));
+const h = vi.hoisted(() => ({ exportData: vi.fn(async () => {}), exportNodePng: vi.fn(async () => {}), exportNodeSvg: vi.fn(async () => {}) }));
 vi.mock('../../src/export/export', async (orig) => ({ ...(await orig<object>()), ...h }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -36,13 +36,15 @@ function mount(data: VisualData, placeholder = false) {
 }
 
 describe('VisualMenu', () => {
-  test('lists the three exports; CSV downloads the shown rows with display-name headers', async () => {
+  test('lists the exports; CSV downloads the shown rows with display-name headers', async () => {
     mount(ready);
-    expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Export PNG', 'Export SVG', 'Export data (CSV)']);
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Export PNG', 'Export SVG', 'Export data (Excel)', 'Export data (CSV)']);
     await act(async () => { fireEvent.click(screen.getByText('Export data (CSV)')); });
-    const [blob, name] = h.downloadBlob.mock.calls[0] as unknown as [Blob, string];
-    expect(name).toBe('Overview - v1.csv');
-    expect(blob.type).toBe('text/csv;charset=utf-8');
+    const data = [[{ key: 'k0', header: 'Carrier' }, { key: 'k1', header: 'Parcels' }], [{ k0: 'AA', k1: 3 }], 'Overview - v1'];
+    expect(h.exportData).toHaveBeenLastCalledWith('csv', ...data);
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+    await act(async () => { fireEvent.click(screen.getByText('Export data (Excel)')); });
+    expect(h.exportData).toHaveBeenLastCalledWith('xlsx', ...data);
     fireEvent.click(screen.getByRole('button', { name: 'More options' })); // the menu closed after the first pick
     await act(async () => { fireEvent.click(screen.getByText('Export PNG')); });
     expect(h.exportNodePng).toHaveBeenCalledOnce();

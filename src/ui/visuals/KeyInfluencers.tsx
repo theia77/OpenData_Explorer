@@ -5,18 +5,30 @@ import { averageInfluences, MIN_ROWS, shareInfluences, type Influence } from '..
 import { projectionFor } from '../../builder/report';
 import type { FieldRef, Literal, Visual } from '../../report/types';
 import { formatValue, tidyDecimal } from '../../format/format';
+import { columnKind, type CsvSource } from '../exportState';
 import { sameLiteral } from '../interaction';
 import { pt, themeColor } from '../theme';
 import { percent } from './additive';
 import { valueText } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
-import { fieldFormat, useManyVisualData } from './useVisualData';
+import { fieldFormat, useManyVisualData, type ReadyData } from './useVisualData';
 
 const NUMBERS = ['int64', 'double', 'decimal'];
 const SHOWN = 10;
 /** The target's value (or direction) each visual was last set to, kept while the report is open. */
 const chosen = new WeakMap<Model, Map<string, string>>();
+
+/** What the comparison is worked out from: the rows of every group, with the target's value or its average. */
+function groupRows(all: ReadyData[], names: string[], model: Model): CsvSource {
+  const [, target] = all[0].spec.roles.Values;
+  const plain = (v: Literal | undefined) => (v === null || v === undefined ? '(Blank)' : String(v));
+  const rows = all.flatMap((d, i) => {
+    const [group, value, count] = d.spec.roles.Values;
+    return d.result.rows.map((r) => ({ field: names[i], group: plain(r[group.key]), value: r[value.key] ?? null, count: r[count.key] ?? null }));
+  });
+  return { columns: [{ key: 'field', header: 'Field' }, { key: 'group', header: 'Group' }, { key: 'value', header: target.displayName, ...columnKind(model, target.field) }, { key: 'count', header: 'Rows' }], rows };
+}
 
 /** Which values of other columns go together with a target: a text value being more likely, or a number being higher or lower. */
 export function KeyInfluencers(props: VisualProps) {
@@ -35,7 +47,7 @@ export function KeyInfluencers(props: VisualProps) {
     const agg = (fn: 'avg' | 'count') => projectionFor({ kind: 'aggregation', table, name, fn } as FieldRef);
     return factors.map((f) => ({ ...visual, type: 'tableEx', sort: [], objects: {}, roles: { Values: [f, ...(numeric ? [agg('avg')] : [target]), agg('count')] } }));
   }, [visual, numeric]);
-  const data = useManyVisualData(props, visuals);
+  const data = useManyVisualData(props, visuals, (all) => groupRows(all, factors.map((f) => f.displayName ?? f.field.name), model));
   if (visuals.length === 0) return <Placeholder reason="key influencers whose only field to explain by is the target itself" />;
   if (data.status === 'loading') return <Spinner />;
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;

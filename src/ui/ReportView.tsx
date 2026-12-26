@@ -24,7 +24,7 @@ import { CommandSearch, commandsOf } from './shell/CommandSearch';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
 import { ApplySlicers, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
-  ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
+  ChartColumnBig, Copy, Download, FilePlus2, FileSpreadsheet, FileText, House, Table, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
 import {
@@ -65,9 +65,10 @@ import { applyStep, datasetModel } from '../data/dataset';
 import type { CanvasEditing } from './Canvas';
 import { messageOf, type LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
-import { downloadBlob, exportNodePng, exportReportPdf } from '../export/export';
+import { downloadBlob, exportData, exportNodePng, exportReportPdf } from '../export/export';
 import { Canvas } from './Canvas';
 import { DataView } from './data/DataView';
+import { visualFileName } from './VisualMenu';
 import { createExportTracker, createTimedTracker, type ExportTracker } from './exportState';
 import { FilterPane } from './FilterPane';
 import { emptyInteractionState, reduceInteraction, type InteractionAction } from './interaction';
@@ -229,7 +230,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const stageTracker = useMemo(createExportTracker, []);
   const [stagePage, setStagePage] = useState<Page>();
   const stageResolve = useRef<(el: HTMLElement) => void>();
-  const [exporting, setExporting] = useState<'png' | 'pdf'>();
+  const [exporting, setExporting] = useState<'png' | 'pdf' | 'data'>();
   /** The interaction state when the PDF started: the live UI cannot disturb the pages being rendered. */
   const [stageState, setStageState] = useState<InteractionState>();
   const abort = useRef<AbortController>();
@@ -416,7 +417,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   };
 
   const onStageReady = useRef((el: HTMLElement) => stageResolve.current?.(el)).current;
-  const runExport = async (kind: 'png' | 'pdf', job: () => Promise<void>) => {
+  const runExport = async (kind: 'png' | 'pdf' | 'data', job: () => Promise<void>) => {
     setExportError(undefined);
     setExporting(kind);
     try {
@@ -433,6 +434,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   };
   const reportName = fileSafe(project.project.name);
   const exportPagePng = () => runExport('png', () => exportNodePng(liveCanvas.current!, `${reportName} - ${fileSafe(page.displayName)}.png`));
+  /** The selected visual's rows, as its own menu writes them. */
+  const exportSelected = (kind: 'xlsx' | 'csv') => runExport('data', async () => {
+    const v = page.visuals.find((x) => x.name === selected);
+    const drawn = v && liveCanvas.current?.querySelector(`[data-visual="${CSS.escape(v.name)}"]`);
+    const data = drawn && !drawn.querySelector('.visual-placeholder') ? liveTracker.get(v.name)?.csv : undefined;
+    if (!v || !data) throw new Error('The selected visual has no data to export.');
+    await exportData(kind, data.columns, data.rows, visualFileName(page, v));
+  });
   const exportPdf = () => {
     const ac = new AbortController();
     abort.current = ac;
@@ -879,6 +888,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const exportItems: MenuItem[] = [
     { label: 'This page as PNG', icon: <Image size={16} aria-hidden="true" />, onSelect: () => void exportPagePng() },
     { label: 'Report as PDF', icon: <FileText size={16} aria-hidden="true" />, onSelect: () => void exportPdf() },
+    { label: "Selected visual's data (Excel)", icon: <FileSpreadsheet size={16} aria-hidden="true" />, onSelect: () => void exportSelected('xlsx'), disabled: selected === undefined, divider: true },
+    { label: "Selected visual's data (CSV)", icon: <Table size={16} aria-hidden="true" />, onSelect: () => void exportSelected('csv'), disabled: selected === undefined },
   ];
   const exportTitle = offReport ? 'Export is available in the Report view' : !page ? 'Export needs a report page' : 'Export';
   /** Insert from the ribbon: works from the Data view too, which then gives way to the report. */
