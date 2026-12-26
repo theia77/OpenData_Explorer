@@ -332,6 +332,7 @@ a.odx-btn { text-decoration: none; }
 .odx-ribbon__commands { flex: 1; display: flex; align-items: flex-start; gap: 2px; }
 .odx-ribbon__single { display: flex; }
 .odx-ribbon__stack { display: flex; flex-direction: column; gap: 0; padding-top: 1px; }
+.odx-ribbon__stack > .odx-menu { display: flex; } /* no taller than its neighbours */
 .odx-ribbon__grouplabel {
   flex: none; display: flex; align-items: center; justify-content: center; height: 22px; padding: 0 var(--odx-s-1);
   white-space: nowrap; font-size: var(--odx-fs-2xs); color: var(--odx-text-2);
