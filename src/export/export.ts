@@ -1,10 +1,15 @@
 import { toPng, toSvg } from 'html-to-image';
 import { isNative, pickNativeTarget } from '../app/native';
 import type { Row } from '../engine/engine';
+import { toXlsx } from './xlsxWrite';
 import type { Page } from '../report/types';
 import { withoutChartMotion } from '../ui/visuals/chartDefaults';
 
-export interface CsvColumn { key: string; header: string }
+export interface CsvColumn {
+  key: string; header: string;
+  /** For Excel: the values are dates (ISO text), or numbers shown by this format string. */
+  date?: boolean; format?: string;
+}
 
 function csvCell(v: Row[string] | undefined): string {
   if (v === null || v === undefined) return '';
@@ -38,6 +43,13 @@ export async function downloadBlob(blob: Blob, fileName: string): Promise<void> 
   a.remove();
   // Revoking in the same task can cancel the download in some browsers.
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** Writes a visual's rows to a file: every row, however many the visual itself draws. `base` is the name without its ending. */
+export async function exportData(kind: 'xlsx' | 'csv', columns: CsvColumn[], rows: Row[], base: string): Promise<void> {
+  const blob = kind === 'csv' ? new Blob([toCsv(columns, rows)], { type: 'text/csv;charset=utf-8' })
+    : new Blob([await toXlsx(columns, rows) as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  await downloadBlob(blob, `${base}.${kind}`);
 }
 
 /** Cancels the positioning of a node inside the canvas, so the picture holds just the node at its own size. */
