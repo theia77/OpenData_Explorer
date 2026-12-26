@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GroupRows, RowsDismiss, TriangleAlert, Unpivot } from '../icons';
+import { ColumnAdd, GroupRows, RowsDismiss, TriangleAlert, Unpivot } from '../icons';
 import type { LoadedProject } from '../../app/loadProject';
-import { applyStep, removeStep, type StepResult } from '../../data/dataset';
+import { applyStep, removeStep, replaceStep, type StepResult } from '../../data/dataset';
 import type { Step } from '../../data/steps';
 import { datasetProject } from '../../data/workspace';
 import type { DataType } from '../../model/types';
@@ -12,6 +12,7 @@ import { AppliedSteps } from './AppliedSteps';
 import { GroupDialog, ReplaceDialog, SplitDialog, UnpivotDialog } from './CleanDialogs';
 import { ChangeTypeDialog, ColumnMenu, RenameDialog } from './ColumnMenu';
 import { DataGrid } from './DataGrid';
+import { FormulaDialog, type FormulaTarget } from '../builder/FormulaDialog';
 
 interface Props {
   project: LoadedProject;
@@ -19,6 +20,8 @@ interface Props {
   onChange?: (next: LoadedProject) => void;
   /** Receives the status-bar text for the selected table. */
   onStatus?: (text: string) => void;
+  /** Receives the selected table's name. */
+  onTable?: (name: string | undefined) => void;
   /** Moves focus into the view once, when it mounts: the selected table, else the Tables heading. */
   focusOnMount?: boolean;
   /** Selects and focuses this table (after Add data); a new `seq` asks again. */
@@ -31,7 +34,7 @@ type Dialog = { kind: 'rename' | 'type' | 'split' | 'replace'; column: string } 
 type Focus = { column: string } | { columnIndex: number } | { step: number } | { table: string };
 
 /** The Data view: the model's tables on the left and the selected table's grid; an imported dataset can also be shaped. */
-export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: Props) {
+export function DataView({ project, onChange, onStatus, onTable, focusOnMount, reveal }: Props) {
   const { tables, unsupported } = project.model;
   const ds = project.dataset;
   const [selected, setSelected] = useState(reveal?.table ?? tables[0]?.name);
@@ -41,6 +44,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
   const [version, setVersion] = useState(0);
   const [rebuilding, setRebuilding] = useState(false);
   const stepBusy = useRef(false);
+  const [formula, setFormula] = useState<FormulaTarget & { index?: number }>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState('');
   /** What a shaping change did to the rows, and what else it did (a relationship it removed). */
@@ -50,6 +54,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
 
   const columnCount = table?.columns.length ?? 0;
   const tableName = table?.name;
+  useEffect(() => { onTable?.(tableName); }, [onTable, tableName]);
   const total = count && count.table === tableName ? count.total : undefined;
   const onTotal = useCallback((t: number | undefined) => setCount({ table: tableName ?? '', total: t }), [tableName]);
   useEffect(() => {
@@ -76,6 +81,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
   useEffect(() => {
     if (!reveal) return;
     setSelected(reveal.table);
+    setVersion((v) => v + 1); // the table may be one already shown, with another column
     setNotice('');
     setStepError('');
     pendingFocus.current = { table: reveal.table };
@@ -165,6 +171,22 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
     if (!result.ok && result.reason !== BUSY) setStepError(result.reason);
   };
 
+  /** Adds a formula column, or changes the step that did; the dialog stays open on a refusal. */
+  const saveFormula = async ({ table: home, name, formula: text }: { table: string; name: string; formula: string }) => {
+    const step: Step = { kind: 'formula', table: home, to: name, formula: text };
+    const index = formula?.index;
+    const result = await exclusive(async () => {
+      const r = index === undefined ? await applyStep(ds!, home, step) : await replaceStep(ds!, home, index, step);
+      if (r.ok) changed();
+      return r;
+    });
+    if (!result.ok) return result.reason;
+    if (home === table?.name) pendingFocus.current = { column: name };
+    else setSelected(home);
+    setFormula(undefined);
+    return undefined;
+  };
+
   const headerExtra = ds && table
     ? (column: string) => (
       <ColumnMenu
@@ -236,6 +258,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
         )}
         {imported && (
           <div className="odx-dataview__tools" role="group" aria-label="Clean this table">
+            <Button size="sm" variant="subtle" icon={<ColumnAdd size={16} aria-hidden="true" />} onClick={() => setFormula({ kind: 'column', table: imported.name })}>New column</Button>
             <Button size="sm" variant="subtle" icon={<RowsDismiss size={16} aria-hidden="true" />} onClick={() => void runNow({ kind: 'removeDuplicates', columns: [] }, { columnIndex: 0 })}>Remove duplicate rows</Button>
             <Button size="sm" variant="subtle" icon={<Unpivot size={16} aria-hidden="true" />} onClick={() => setDialog({ kind: 'unpivot' })}>Columns to rows</Button>
             <Button size="sm" variant="subtle" icon={<GroupRows size={16} aria-hidden="true" />} onClick={() => setDialog({ kind: 'group' })}>Group rows</Button>
@@ -251,11 +274,14 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
       {ds && imported && (
         <SidePane title="Applied steps" open={stepsOpen} onToggle={() => setStepsOpen((o) => !o)} titleRef={stepsTitle}>
           <AppliedSteps
-            table={imported} onDelete={(i) => void deleteStep(i)} error={stepError} onDismissError={() => setStepError('')}
+            table={imported} onDelete={(i) => void deleteStep(i)}
+            onEdit={(i) => { const s = imported.steps[i]; if (s.kind === 'formula') setFormula({ kind: 'column', table: imported.name, old: { name: s.to, formula: s.formula }, index: i }); }}
+            error={stepError} onDismissError={() => setStepError('')}
             buttonRef={(i, el) => { stepButtons.current[i] = el; }}
           />
         </SidePane>
       )}
+      {ds && <FormulaDialog target={formula} model={project.model} onSubmit={saveFormula} onClose={() => setFormula(undefined)} />}
       {dialog?.kind === 'rename' && (
         <RenameDialog
           key={dialog.column} column={dialog.column} onClose={() => closeDialog(dialog.column)}

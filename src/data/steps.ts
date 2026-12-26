@@ -2,6 +2,7 @@ import type { DataType } from '../model/types';
 import { MODEL_TYPE_MAP } from '../m/toSql';
 import { sqlIdent, sqlString } from '../engine/engine';
 import { textOf } from './cellText';
+import { rowFormula } from '../dax/rowFormula';
 
 export interface DataColumn {
   name: string;
@@ -33,6 +34,8 @@ export type Step =
   | { kind: 'fillDown'; column: string }
   /** Turns columns into rows: `name` holds which column a value was in, `value` the value. Blank values make no row. */
   | { kind: 'unpivot'; columns: string[]; name: string; value: string }
+  /** Adds column `to`: a DAX formula worked out for each row from the other columns; `table` is the table's own name in it. */
+  | { kind: 'formula'; table: string; to: string; formula: string }
   /** One row for each combination of the `by` columns. */
   | { kind: 'groupBy'; by: string[]; values: GroupValue[] };
 
@@ -133,7 +136,9 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
     const step = steps[i];
     const no = (reason: string): StepPlan => ({ ok: false, step: i, reason });
     const missing = (step.kind === 'groupBy' ? [...step.by, ...step.values.flatMap((v) => (v.fn === 'count' ? [] : [v.column ?? '']))]
-      : 'columns' in step ? step.columns : [step.column]).find((n) => !cols.some((c) => c.name === n));
+      // A formula says itself what it can't find (rowFormula).
+      : step.kind === 'formula' ? [] : 'columns' in step ? step.columns : [step.column])
+      .find((n) => !cols.some((c) => c.name === n));
     if (missing !== undefined) return no(`Column ${missing} no longer exists`);
     const named = (n: string) => cols.find((c) => c.name === n)!;
     /** Why these can't be the names of new columns beside `kept`. */
@@ -190,6 +195,17 @@ export function planSteps(raw: DataColumn[], steps: Step[]): StepPlan {
       wrap((t) => `SELECT ${[...keys.map((x, k) => `${x} AS "k${k}"`), ...made.map((m, k) => `${m.sql} AS "v${k}"`)].join(', ')}, MIN(${ROW}) AS ${ROW} FROM ${t} GROUP BY ${keys.join(', ')}`);
       by.forEach((c, k) => { c.sourceName = `k${k}`; });
       cols = [...by, ...made.map(({ sql: _sql, ...m }, k) => ({ ...m, sourceName: `v${k}` }))];
+      continue;
+    }
+    if (step.kind === 'formula') {
+      const to = step.to.trim();
+      const bad = badName([to], cols);
+      if (bad) return no(bad);
+      stage();
+      const r = rowFormula(step.table, cols.map((c) => ({ name: c.name, type: c.type, sql: src(c) })), step.formula);
+      if ('reason' in r) return no(r.reason);
+      cols.push({ name: to, sourceName: '', type: r.type, expr: `CAST(${r.sql} AS ${MODEL_TYPE_MAP[r.type]})` });
+      stage(); // worked out once, however many later formulas read it
       continue;
     }
     const col = named(step.column);
@@ -280,6 +296,8 @@ export function stepLabel(step: Step): string {
       return `Filled down ${step.column}`;
     case 'unpivot':
       return `Turned ${step.columns.length === 1 ? step.columns[0] : `${step.columns.length} columns`} into rows`;
+    case 'formula':
+      return `Added ${step.to.trim()} = ${step.formula.trim()}`;
     case 'groupBy':
       return `Grouped rows by ${step.by.join(', ')}`;
   }

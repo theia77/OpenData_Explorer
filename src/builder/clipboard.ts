@@ -71,6 +71,7 @@ export function duplicatePage(r: Report, page: string): { report: Report; page: 
       ...structuredClone(v), name: names.get(v.name)!, filters: fresh.rename(v.filters),
       ...(v.parentGroupName ? { parentGroupName: names.get(v.parentGroupName) ?? v.parentGroupName } : {}),
     })),
+    ...(p.mobile ? { mobile: Object.fromEntries(Object.entries(p.mobile).map(([n, at]) => [names.get(n) ?? n, at])) } : {}),
     ...(p.visualInteractions ? {
       visualInteractions: p.visualInteractions.map((i) => ({ ...i, source: names.get(i.source) ?? i.source, target: names.get(i.target) ?? i.target })),
     } : {}),

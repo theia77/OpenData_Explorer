@@ -7,7 +7,9 @@ import type { Measure, Model, Relationship, Table } from '../model/types';
 import type { Literal, Report } from '../report/types';
 import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
-import { oneSideProblem } from './relationships';
+import { oneSideProblem, type ColumnRef } from './relationships';
+import { dateMarkProblem } from './newTable';
+import { formulaColumns } from '../dax/rowFormula';
 import { planSteps, replaceSql, duckToModelType, DATE_PART_FORMATS, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { skippedLinesNote } from './csvTop';
 import { normaliseLineEnds, toUtf8 } from './text';
@@ -38,6 +40,8 @@ export interface Dataset {
   report: Report;
   /** Many-to-one relationships between the tables (src/data/relationships.ts), each active, filtering one way. */
   relationships: Relationship[];
+  /** Tables marked as date tables, each by the column with its days (src/data/newTable.ts). */
+  dateMarks?: ColumnRef[];
 }
 /** `notice`: something the change also did that the user should be told (a relationship it removed). */
 export type StepResult = { ok: true; notice?: string } | { ok: false; reason: string };
@@ -388,7 +392,7 @@ function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
   for (const s of steps) {
     if (s.kind === 'remove') cols = cols.filter((c) => c.name !== s.column);
     else if (s.kind === 'rename') cols = cols.map((c) => (c.name === s.column ? { ...c, name: s.to.trim() } : c));
-    else if (s.kind === 'datePart') add(s.to);
+    else if (s.kind === 'datePart' || s.kind === 'formula') add(s.to);
     else if (s.kind === 'split') s.to.forEach(add);
     else if (s.kind === 'unpivot') {
       cols = cols.filter((c) => !s.columns.includes(c.name));
@@ -482,7 +486,7 @@ async function commit(ds: Dataset, t: ImportedTable, steps: Step[], engineErrorP
     t.columns = plan.columns;
     ds.measures = followed.measures;
     ds.report = renameColumns(ds.report, t.name, renames);
-    const notice = [pruneRelationships(ds, t, renames), await pruneOneSides(ds, t)].filter(Boolean).join(' ');
+    const notice = [pruneRelationships(ds, t, renames), await pruneOneSides(ds, t), await pruneDateMark(ds, t, renames)].filter(Boolean).join(' ');
     return notice ? { ok: true, notice } : { ok: true };
   } catch (e) {
     return { ok: false, reason: engineErrorPrefix + messageOf(e) };
@@ -537,6 +541,16 @@ async function pruneOneSides(ds: Dataset, t: ImportedTable): Promise<string> {
     said.push(`The relationship ${relText(r)} was removed: ${problem}`);
   }
   return said.join(' ');
+}
+
+/** Keeps the mark of a date table on its column, or takes it away when the steps left the days incomplete, and says so. */
+async function pruneDateMark(ds: Dataset, t: ImportedTable, renames: Map<string, string>): Promise<string | undefined> {
+  const mark = ds.dateMarks?.find((m) => m.table.toLowerCase() === t.name.toLowerCase());
+  if (!mark) return undefined;
+  const now = { table: t.name, column: renames.get(mark.column) ?? mark.column };
+  const problem = await dateMarkProblem(ds, now);
+  ds.dateMarks = ds.dateMarks!.flatMap((m) => (m !== mark ? [m] : problem ? [] : [now]));
+  return problem && `${t.name} is no longer marked as a date table: ${problem}.`;
 }
 
 /** What a cleaning step will do to the rows as they are now, for the user; a step that would do nothing is refused. */
@@ -613,6 +627,12 @@ export async function applyStep(ds: Dataset, table: string, step: Step): Promise
   return done.ok && notice ? { ok: true, notice } : done;
 }
 
+/** Puts another step in the place of one (an edited formula). */
+export async function replaceStep(ds: Dataset, table: string, index: number, step: Step): Promise<StepResult> {
+  const t = findTable(ds, table);
+  return commit(ds, t, t.steps.map((s, i) => (i === index ? step : s)));
+}
+
 export async function removeStep(ds: Dataset, table: string, index: number): Promise<StepResult> {
   const t = findTable(ds, table);
   return commit(ds, t, t.steps.filter((_, i) => i !== index), 'Removing this step would break a later step: ');
@@ -623,8 +643,8 @@ function liveRawColumns(t: ImportedTable): Set<string> {
   const live = new Set(shapedNames(t.raw, t.steps).keys());
   t.steps.forEach((s, i) => {
     const used = s.kind === 'datePart' || s.kind === 'split' ? [s.column] : s.kind === 'unpivot' ? s.columns
-      : s.kind === 'groupBy' ? s.values.flatMap((v) => v.column ?? []) : [];
-    if (used.length) for (const [raw, name] of shapedNames(t.raw, t.steps.slice(0, i))) if (used.includes(name)) live.add(raw);
+      : s.kind === 'formula' ? formulaColumns(s.formula) : s.kind === 'groupBy' ? s.values.flatMap((v) => v.column ?? []) : [];
+    if (used.length) for (const [raw, name] of shapedNames(t.raw, t.steps.slice(0, i))) if (used.some((u) => u.toLowerCase() === name.toLowerCase())) live.add(raw);
   });
   return new Set([...live].filter((k) => !k.startsWith(ADDED)));
 }
@@ -632,6 +652,11 @@ function liveRawColumns(t: ImportedTable): Set<string> {
 const summarizeByFor = (name: string) => {
   const d = defaultAggregation(name);
   return d === 'avg' ? 'average' : d;
+};
+
+const markOf = (ds: Dataset, table: string) => {
+  const mark = ds.dateMarks?.find((m) => m.table.toLowerCase() === table.toLowerCase());
+  return mark ? { dateColumn: mark.column } : {};
 };
 
 export function datasetModel(ds: Dataset): Model {
@@ -648,6 +673,7 @@ export function datasetModel(ds: Dataset): Model {
     })),
     measures: ds.measures.filter((m) => m.table.toLowerCase() === t.name.toLowerCase()),
     partitions: [{ kind: 'other', raw: 'imported' }],
+    ...markOf(ds, t.name),
   }));
   const unsupported = ds.tables.flatMap((t) => {
     const live = liveRawColumns(t);

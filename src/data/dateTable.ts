@@ -17,9 +17,9 @@ export function dateColumns(ds: Dataset): { table: string; columns: string[] }[]
     .filter((t) => t.columns.length > 0);
 }
 
-/** The date columns that date tables are related by. */
+/** The date columns of the date tables: those marked, and those the data is related by. */
 export function dateTables(ds: Dataset): ColumnRef[] {
-  const out: ColumnRef[] = [];
+  const out: ColumnRef[] = [...(ds.dateMarks ?? [])];
   for (const r of ds.relationships) {
     const c = ds.tables.find((t) => eq(t.name, r.toTable))?.columns.find((x) => eq(x.name, r.toColumn));
     if (c?.type === 'dateTime' && !out.some((o) => eq(o.table, r.toTable) && eq(o.column, r.toColumn))) out.push({ table: r.toTable, column: r.toColumn });

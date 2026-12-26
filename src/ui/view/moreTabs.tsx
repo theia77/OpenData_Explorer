@@ -1,4 +1,4 @@
-import { CircleHelp, CirclePlay, Gauge, Keyboard, Pause, RefreshCw } from '../icons';
+import { ApplySlicers, CircleHelp, CirclePlay, Gauge, Keyboard, Pause, RefreshCw, RotateCcw } from '../icons';
 import type { RibbonCommand, RibbonTab } from '../shell/Ribbon';
 import type { PaneToggle } from './viewTab';
 
@@ -8,8 +8,10 @@ export const performanceCommand = (p: PaneToggle, offReport: boolean): RibbonCom
 });
 
 /** The ribbon's Optimize tab: when visuals run their queries, and how long they take. */
-export function optimizeTab({ paused, setPaused, refresh, performance, offReport }: {
+export function optimizeTab({ paused, setPaused, refresh, performance, offReport, slicerButtons }: {
   paused: boolean; setPaused: (on: boolean) => void; refresh: () => void; performance: PaneToggle; offReport: boolean;
+  /** Adds a button for the page's slicers; absent when the page can't be built on. */
+  slicerButtons?: (type: 'applySlicers' | 'clearSlicers') => void;
 }): RibbonTab {
   return {
     id: 'optimize', label: 'Optimize', groups: [
@@ -25,6 +27,18 @@ export function optimizeTab({ paused, setPaused, refresh, performance, offReport
           },
         ],
       },
+      ...(slicerButtons ? [{
+        id: 'slicers', label: 'Slicers', commands: [
+          {
+            id: 'apply-slicers', label: 'Apply all slicers', icon: <ApplySlicers size={20} aria-hidden="true" />,
+            title: 'Add a button to the page: picks in its slicers wait until it is clicked', onSelect: () => slicerButtons('applySlicers'),
+          },
+          {
+            id: 'clear-slicers', label: 'Clear all slicers', icon: <RotateCcw size={20} aria-hidden="true" />,
+            title: "Add a button to the page that clears the page's slicers", onSelect: () => slicerButtons('clearSlicers'),
+          },
+        ],
+      }] : []),
       { id: 'review', label: 'Review', commands: [performanceCommand(performance, offReport)] },
     ],
   };

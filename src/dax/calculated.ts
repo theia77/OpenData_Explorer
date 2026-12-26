@@ -51,9 +51,8 @@ function inferType(cells: DaxExpr[]): DataType {
   return fail(`table constructor value ${kind}`);
 }
 
-/** A calculated table's SQL: DATATABLE(name, TYPE, …, {{…}}) or a table constructor {…}. Updates the column types. */
-function calculatedTableSql(table: Table, expression: string): string {
-  const e = parse(expression);
+/** The rows DATATABLE(name, TYPE, …, {{…}}) or a table constructor {…} writes out; undefined for any other formula. */
+function constantRows(e: DaxExpr): { names: string[]; types: DataType[]; rows: DaxExpr[][] } | undefined {
   let names: string[];
   let types: DataType[];
   let rows: DaxExpr[][];
@@ -76,10 +75,25 @@ function calculatedTableSql(table: Table, expression: string): string {
     rows = e.items;
     if (rows.some((r) => r.length !== width)) fail('table constructor rows of different lengths');
     types = names.map((_, i) => inferType(rows.map((r) => r[i])));
-  } else {
-    return fail(`calculated table expression ${e.k === 'call' ? e.fn : e.k}`);
-  }
+  } else return undefined;
   if (rows.some((r) => r.length !== names.length)) fail('calculated table row with the wrong number of values');
+  return { names, types, rows };
+}
+
+/** Such a formula as a SELECT of its rows. */
+export function constantTable(e: DaxExpr): { names: string[]; select: string } | undefined {
+  const t = constantRows(e);
+  if (!t) return undefined;
+  const cast = t.names.map((n, i) => `CAST(NULL AS ${MODEL_TYPE_MAP[t.types[i]]}) AS ${sqlIdent(n)}`).join(', ');
+  if (t.rows.length === 0) return { names: t.names, select: `SELECT ${cast} WHERE FALSE` };
+  const values = t.rows.map((r) => `(${r.map((cell, i) => literal(cell, t.types[i])).join(', ')})`).join(', ');
+  return { names: t.names, select: `SELECT * FROM (VALUES ${values}) AS v(${t.names.map(sqlIdent).join(', ')})` };
+}
+
+/** A calculated table's SQL (see constantRows). Updates the column types. */
+function calculatedTableSql(table: Table, expression: string): string {
+  const e = parse(expression);
+  const { names, types, rows } = constantRows(e) ?? fail(`calculated table expression ${e.k === 'call' ? e.fn : e.k}`);
 
   const picks = table.columns.filter((c) => c.expression === undefined).map((c) => {
     const source = (c.sourceColumn ?? c.name).replace(/^\[(.*)\]$/, '$1');

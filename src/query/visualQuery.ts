@@ -20,6 +20,8 @@ export interface InteractionState {
   syncPeers?: Map<string, string[]>;
   /** Charts drilled to another axis field, by visual name. */
   drill?: Map<string, Drill>;
+  /** Picked in slicers but not applied yet: the page has an Apply button. Slicers show it; nothing is filtered by it. */
+  draft?: { slicers: Map<string, Literal[]>; filters: Map<string, Condition | null> };
   /** Today ('YYYY-MM-DD') for relative dates; the device's own date when absent. */
   today?: string;
 }

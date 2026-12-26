@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { addComparisons, comparableValues, COMPARISONS, dateColumns, dateTables, makeDateTable } from '../../data/dateTable';
+import { markDateTable, unmarkDateTable } from '../../data/newTable';
 import type { Dataset } from '../../data/dataset';
 import type { ColumnRef } from '../../data/relationships';
 import { Button, Dialog } from '../kit';
@@ -130,6 +131,69 @@ export function TimeComparisonDialog({ open, ds, onClose, onDone, onMakeDates }:
           {error && <div role="alert" className="odx-measure__error">{error}</div>}
         </form>
       )}
+    </Dialog>
+  );
+}
+
+/** Marks a table of your own as a date table, or takes the mark away. */
+export function MarkDateDialog({ open, ds, onClose, onDone }: Props & { onDone: (message: string) => void }) {
+  const tables = dateColumns(ds);
+  const [table, setTable] = useState('');
+  const [column, setColumn] = useState('');
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const choose = (name: string | undefined) => {
+    const t = tables.find((x) => x.table === name);
+    setTable(t?.table ?? '');
+    setColumn(ds.dateMarks?.find((m) => m.table === t?.table)?.column ?? t?.columns[0] ?? '');
+    setError(undefined);
+  };
+  useEffect(() => {
+    if (!open) return;
+    choose(ds.dateMarks?.[0]?.table ?? tables[0]?.table);
+    setBusy(false);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const marked = ds.dateMarks?.some((m) => m.table === table) ?? false;
+  const submit = async () => {
+    if (busy || !table) return;
+    setBusy(true);
+    setError(undefined);
+    const r = await markDateTable(ds, { table, column });
+    setBusy(false);
+    if (r.ok) onDone(`${table} is marked as a date table by ${column}.`);
+    else setError(r.reason);
+  };
+  return (
+    <Dialog
+      open={open} title="Mark as date table" onClose={() => { if (!busy) onClose(); }}
+      actions={(
+        <>
+          {marked && <Button disabled={busy} onClick={() => { unmarkDateTable(ds, table); onDone(`${table} is no longer marked as a date table.`); }}>Remove the mark</Button>}
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" busy={busy} disabled={!table} onClick={() => void submit()}>Mark</Button>
+        </>
+      )}
+    >
+      <form className="odx-form odx-merge" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <p className="odx-dialog__text">Use a date table of your own for time comparisons. Its date column needs every day from the first to the last once, without blanks or times.</p>
+        {tables.length === 0 ? <p className="odx-merge__hint">None of your tables has a date column. Set a column&apos;s type to Date/time in the Data view first.</p> : (
+          <>
+            <label className="odx-form__field">
+              Table
+              <select className="odx-input" value={table} onChange={(e) => choose(e.target.value)}>
+                {tables.map((t) => <option key={t.table} value={t.table}>{t.table}</option>)}
+              </select>
+            </label>
+            <label className="odx-form__field">
+              Date column
+              <select className="odx-input" value={column} onChange={(e) => { setColumn(e.target.value); setError(undefined); }}>
+                {tables.find((t) => t.table === table)?.columns.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+          </>
+        )}
+        {error && <div role="alert" className="odx-measure__error">{error}</div>}
+      </form>
     </Dialog>
   );
 }

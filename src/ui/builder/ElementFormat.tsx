@@ -44,15 +44,19 @@ function ActionSection({ visual, report, edit }: { visual: Visual; report: Repor
   const set = (next: ElementAction | null) => edit((r) => setAction(r, visual.name, next));
   const here = report.pages.find((p) => p.visuals.some((v) => v.name === visual.name))?.name;
   const start: Record<string, () => ElementAction | null> = {
-    none: () => null, back: () => ({ type: 'back' }), clearSlicers: () => ({ type: 'clearSlicers' }), web: () => ({ type: 'web', url: '' }),
+    none: () => null, back: () => ({ type: 'back' }), clearSlicers: () => ({ type: 'clearSlicers' }), applySlicers: () => ({ type: 'applySlicers' }),
+    bookmark: () => ({ type: 'bookmark', bookmark: report.bookmarks?.[0]?.name ?? '' }), web: () => ({ type: 'web', url: '' }),
     page: () => ({ type: 'page', page: (report.pages.find((p) => p.name !== here) ?? report.pages[0]).name }),
   };
   const gone = a?.type === 'page' && !report.pages.some((p) => p.name === a.page);
+  const marks = report.bookmarks ?? [];
+  const markGone = a?.type === 'bookmark' && !marks.some((b) => b.name === a.bookmark);
   return (
     <Section title="Action">
       <Choice
         label="On click" value={a?.type ?? 'none'} onChange={(v) => set(start[v]())}
-        options={[['none', 'Nothing'], ['page', 'Go to a page'], ['back', 'Go back'], ['web', 'Open a web address'], ['clearSlicers', 'Clear all slicers']]}
+        options={[['none', 'Nothing'], ['page', 'Go to a page'], ['back', 'Go back'], ['web', 'Open a web address'], ['clearSlicers', 'Clear all slicers'], ['applySlicers', 'Apply all slicers'],
+          ...(marks.length > 0 || a?.type === 'bookmark' ? [['bookmark', 'Show a bookmark'] as [string, string]] : [])]}
       />
       {a?.type === 'page' && (
         <Choice
@@ -60,6 +64,13 @@ function ActionSection({ visual, report, edit }: { visual: Visual; report: Repor
           options={[...(gone ? [[a.page, 'Deleted page'] as [string, string]] : []), ...report.pages.map((p) => [p.name, p.displayName] as [string, string])]}
         />
       )}
+      {a?.type === 'bookmark' && (
+        <Choice
+          label="Bookmark" value={a.bookmark} onChange={(bookmark) => set({ type: 'bookmark', bookmark })}
+          options={[...(markGone ? [[a.bookmark, 'Deleted bookmark'] as [string, string]] : []), ...marks.map((b) => [b.name, b.displayName] as [string, string])]}
+        />
+      )}
+      {a?.type === 'applySlicers' && <p className="odx-pane-hint">While this button is on the page, picks in its slicers wait until it is clicked.</p>}
       {a?.type === 'web' && <Address url={a.url} onCommit={(url) => set({ type: 'web', url })} />}
       {a && <p className="odx-pane-hint">While you edit, a click selects it. Ctrl+click tries the action, or choose it in its menu.</p>}
     </Section>

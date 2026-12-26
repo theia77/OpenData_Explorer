@@ -19,8 +19,11 @@ export const TURNS: ReadonlySet<Shape> = new Set<Shape>(['triangle', 'arrow', 'l
 export const SCALINGS = ['Fit', 'Fill', 'Stretch'] as const;
 
 /** What a click does. */
-export type ElementAction = { type: 'page'; page: string } | { type: 'back' } | { type: 'web'; url: string } | { type: 'clearSlicers' };
-const LINK_TYPES: Record<ElementAction['type'], string> = { page: 'PageNavigation', back: 'Back', web: 'WebUrl', clearSlicers: 'ClearAllSlicers' };
+export type ElementAction = { type: 'page'; page: string } | { type: 'back' } | { type: 'web'; url: string }
+  | { type: 'clearSlicers' } | { type: 'bookmark'; bookmark: string }
+  /** While a page has one, what is picked in its slicers waits for the click. */
+  | { type: 'applySlicers' };
+const LINK_TYPES: Record<ElementAction['type'], string> = { page: 'PageNavigation', back: 'Back', web: 'WebUrl', clearSlicers: 'ClearAllSlicers', bookmark: 'Bookmark', applySlicers: 'ApplyAllSlicers' };
 
 /** The address with its scheme if a click may open it, else undefined: never a script or a file. */
 export function webAddress(text: string): string | undefined {
@@ -44,6 +47,8 @@ export function actionOf(v: Visual): ElementAction | undefined {
     case 'PageNavigation': return { type: 'page', page: String(get('navigationSection') ?? '') };
     case 'Back': return { type: 'back' };
     case 'ClearAllSlicers': return { type: 'clearSlicers' };
+    case 'ApplyAllSlicers': return { type: 'applySlicers' };
+    case 'Bookmark': return { type: 'bookmark', bookmark: String(get('bookmark') ?? '') };
     case 'WebUrl': return { type: 'web', url: webAddress(String(get('webUrl') ?? '')) ?? '' };
     default: return undefined;
   }
@@ -57,6 +62,7 @@ export function setAction(r: Report, visual: string, a: ElementAction | null): R
     if (a.type === 'web' && a.url !== '' && !webAddress(a.url)) throw new BuilderError(`${a.url} is not a web address like https://example.com`);
     const properties = {
       show: lit(true), type: lit(LINK_TYPES[a.type]),
+      ...(a.type === 'bookmark' ? { bookmark: lit(a.bookmark) } : {}),
       ...(a.type === 'page' ? { navigationSection: lit(a.page) } : {}), ...(a.type === 'web' ? { webUrl: lit(webAddress(a.url) ?? '') } : {}),
     };
     return { ...v, vcObjects: { ...rest, visualLink: [{ properties }] } };
@@ -158,3 +164,7 @@ export function addElement(r: Report, page: string, e: NewElement): { report: Re
   if (e.action) out = setAction(out, visual, e.action);
   return { report: out, visual };
 }
+
+/** Whether the page's slicers wait for an Apply button (one that shows). */
+export const waitsToApply = (p: { visuals: Visual[] } | undefined): boolean =>
+  p?.visuals.some((v) => isElement(v.type) && actionOf(v)?.type === 'applySlicers' && (v.raw as { isHidden?: boolean } | null)?.isHidden !== true) ?? false;

@@ -116,5 +116,12 @@
   "Upload": "arrow_upload",
   "UserRound": "person",
   "Wallpaper": "image_edit",
-  "X": "dismiss"
+  "X": "dismiss",
+  "Bookmark": "bookmark",
+  "BookmarkAdd": "bookmark_add",
+  "SyncSlicers": "filter_sync",
+  "Phone": "phone",
+  "ColumnAdd": "table_column_add",
+  "DateMark": "calendar_checkmark",
+  "ApplySlicers": "checkmark_circle"
 }

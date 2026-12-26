@@ -1,4 +1,6 @@
 import { isElement } from '../builder/roles';
+import { actionOf } from '../builder/elements';
+import { isBookmark } from '../builder/bookmarks';
 import { drillFields } from '../query/drill';
 import JSZip from 'jszip';
 import { adoptTable, createDataset, removedColumnsOf, serialised, type Dataset, type SavedTable } from './dataset';
@@ -8,6 +10,7 @@ import { MODEL_TYPE_MAP } from '../m/toSql';
 import { messageOf } from '../app/loadProject';
 import { freeName } from './order';
 import { DATE_PARTS, GROUP_LABELS, type DataColumn } from './steps';
+import type { ColumnRef } from './relationships';
 import type { Measure, Relationship } from '../model/types';
 import { slicerOfKey } from '../query/slicer';
 import type { Condition, Literal, Report } from '../report/types';
@@ -18,7 +21,7 @@ import type { Condition, Literal, Report } from '../report/types';
  * forbids fetching it.)
  */
 /** The newest file format this app reads. Version 2 adds date steps; a file without one is still written as 1. */
-export const ODX_VERSION = 6;
+export const ODX_VERSION = 7;
 const FORMAT = 'opendata-explorer-report';
 
 /** What the user picked on the report: slicer selections and filter-card conditions. */
@@ -37,6 +40,7 @@ interface Manifest {
   tables: ManifestTable[];
   measures: Measure[];
   relationships: Relationship[];
+  dateTables?: ColumnRef[];
   report: Report;
   view: SavedView;
 }
@@ -54,12 +58,16 @@ const decode = (_: string, v: unknown) => {
 
 const byName = <T>(entries: [string, T][]) => [...entries].sort((a, b) => a[0].localeCompare(b[0]));
 
+/** Formula columns, bookmarks and what follows them came with version 7. */
+const needs7 = (ds: Dataset) => (ds.dateMarks?.length ?? 0) > 0 || (ds.report.bookmarks?.length ?? 0) > 0 || ds.tables.some((t) => t.steps.some((s) => s.kind === 'formula'))
+  || ds.report.pages.some((p) => p.visuals.some((v) => { const a = actionOf(v)?.type; return a === 'bookmark' || a === 'applySlicers'; }));
+
 /** Everything saved except the rows, as it is now. */
 function snapshot(ds: Dataset, view: SavedView) {
   return {
     format: FORMAT,
     // The oldest version that reads it right: one that doesn't know a slicer's range would show every row instead.
-    version: ds.report.pages.some((p) => p.visuals.some((v) => isElement(v.type))) ? 6 : ds.tables.some((t) => t.steps.some((s) => !['rename', 'remove', 'changeType', 'datePart'].includes(s.kind))) ? 5 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart' && s.part === 'date'))
+    version: needs7(ds) ? 7 : ds.report.pages.some((p) => p.visuals.some((v) => isElement(v.type))) ? 6 : ds.tables.some((t) => t.steps.some((s) => !['rename', 'remove', 'changeType', 'datePart'].includes(s.kind))) ? 5 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart' && s.part === 'date'))
       || ds.report.pages.some((p) => p.visuals.some((v) => drillFields(v).length > 0)) ? 4 : view.filters.some(([name, c]) => c !== null && slicerOfKey(name) !== undefined) ? 3 : ds.tables.some((t) => t.steps.some((s) => s.kind === 'datePart')) ? 2 : 1,
     tables: ds.tables.map((t, i) => ({
       name: t.name,
@@ -73,6 +81,7 @@ function snapshot(ds: Dataset, view: SavedView) {
     })),
     measures: ds.measures,
     relationships: ds.relationships,
+    ...(ds.dateMarks?.length ? { dateTables: ds.dateMarks } : {}),
     report: ds.report,
     view: {
       slicers: byName(view.slicers.filter(([, values]) => values.length > 0)),
@@ -147,6 +156,7 @@ const isType = (v: unknown) => isText(v) && Object.hasOwn(MODEL_TYPE_MAP, v);
 const isStep = (s: unknown) => isObject(s) && (isColumnStep(s) || isRowStep(s));
 const isRowStep = (s: Record<string, unknown>) => (s.kind === 'removeDuplicates' && every(s.columns, isText))
   || (s.kind === 'unpivot' && every(s.columns, isText) && isText(s.name) && isText(s.value))
+  || (s.kind === 'formula' && isText(s.table) && isText(s.to) && isText(s.formula))
   || (s.kind === 'groupBy' && every(s.by, isText) && every(s.values, (v) => isObject(v) && isText(v.fn) && Object.hasOwn(GROUP_LABELS, v.fn)
     && isText(v.to) && (v.fn === 'count' || isText(v.column))));
 const isColumnStep = (s: Record<string, unknown>) => isText(s.column)
@@ -168,7 +178,7 @@ const isTable = (t: unknown) => isObject(t)
 
 const isReport = (r: unknown) => isObject(r) && isObject(r.theme) && Array.isArray(r.filters)
   && every(r.pages, (p) => isObject(p) && isText(p.name) && every(p.visuals, isObject) && Array.isArray(p.filters))
-  && (r.pages as unknown[]).length > 0;
+  && (r.pages as unknown[]).length > 0 && (r.bookmarks === undefined || every(r.bookmarks, isBookmark));
 
 function checkManifest(m: unknown, zip: JSZip): Manifest {
   if (!isObject(m) || m.format !== FORMAT || !Number.isInteger(m.version)) throw new Error(NOT_A_REPORT);
@@ -177,6 +187,7 @@ function checkManifest(m: unknown, zip: JSZip): Manifest {
     && new Set((m.tables as ManifestTable[]).map((t) => t.name.toLowerCase())).size === (m.tables as unknown[]).length
     && every(m.measures, (x) => isObject(x) && isText(x.table) && isText(x.name) && isText(x.expression))
     && every(m.relationships, (x) => isObject(x) && [x.fromTable, x.fromColumn, x.toTable, x.toColumn].every(isText))
+    && (m.dateTables === undefined || every(m.dateTables, (x) => isObject(x) && isText(x.table) && isText(x.column)))
     && isReport(m.report)
     && isObject(m.view) && every(m.view.slicers, (s) => isPair(s) && Array.isArray(s[1])) && every(m.view.filters, isPair);
   if (!ok) throw new Error(NOT_A_REPORT);
@@ -220,6 +231,7 @@ export async function openOdx(
     }
     ds.measures = manifest.measures;
     ds.relationships = manifest.relationships;
+    if (manifest.dateTables) ds.dateMarks = manifest.dateTables;
     ds.report = manifest.report;
     return { ds, view: manifest.view };
   } catch (e) {

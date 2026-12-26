@@ -255,6 +255,17 @@ class Parser {
     }
   }
 
+  /** A row `(a, b)` of a table constructor; undefined (nothing read) for a value that only starts with a bracket. */
+  private tuple(): DaxExpr[] | undefined {
+    if (!this.isOp('(')) return undefined;
+    const start = this.i++;
+    const row: DaxExpr[] = [this.expr()];
+    if (!this.isOp(',')) { this.i = start; return undefined; }
+    while (this.isOp(',')) { this.i++; row.push(this.expr()); }
+    this.expectOp(')');
+    return row;
+  }
+
   private list(): DaxExpr {
     this.expectOp('{');
     const items: DaxExpr[][] = [];
@@ -266,7 +277,7 @@ class Parser {
         while (this.isOp(',')) { this.i++; row.push(this.expr()); }
         this.expectOp('}');
         items.push(row);
-      } else items.push([this.expr()]);
+      } else items.push(this.tuple() ?? [this.expr()]);
       if (this.isOp(',')) { this.i++; continue; }
       this.expectOp('}');
       return { k: 'list', items };
