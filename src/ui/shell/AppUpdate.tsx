@@ -64,11 +64,12 @@ export function UpdateBanner() {
 export function AppVersion() {
   const s = useUpdate();
   if (!isNative() || !s.version) return null;
-  const note = s.step === 'newest' ? 'You have the newest version.' : s.step === 'unknown' ? "Couldn't check. Are you connected?" : '';
+  const waiting = s.step === 'checking' && s.asked === true;
+  const note = waiting ? 'Checking\u2026' : s.step === 'newest' ? 'You have the newest version.' : s.step === 'unknown' ? "Couldn't check. Are you connected?" : '';
   return (
     <span className="odx-update__version">
       Version {s.version}
-      <button type="button" className="odx-update__check" disabled={s.step === 'checking' || s.step === 'downloading'} onClick={() => void checkForUpdate()}>
+      <button type="button" className="odx-update__check" disabled={waiting || s.step === 'downloading'} onClick={() => void checkForUpdate()}>
         Check for updates
       </button>
       <span role="status">{note}</span>
