@@ -155,3 +155,33 @@ test('aPhoneWithoutAConnectionSaysSoOnlyWhenAsked', async () => {
   press('Check for updates');
   await screen.findByText(/Couldn't check/);
 });
+
+test('askingWhileTheStartIsStillCheckingGetsAnAnswer', async () => {
+  let answer!: (v: null) => void;
+  h.check.mockReturnValue(new Promise((ok) => { answer = ok; }));
+  await start();
+  fireEvent.click(await screen.findByRole('button', { name: 'Check for updates' }));
+  await screen.findByText('Checking\u2026');
+  await vi.waitFor(() => expect(h.check).toHaveBeenCalledTimes(1));
+  answer(null);
+  await screen.findByText('You have the newest version.');
+  expect(h.check).toHaveBeenCalledTimes(1);
+});
+
+test('aCheckThatNeverAnswersIsGivenUp', async () => {
+  published();
+  await start();
+  await vi.waitFor(() => expect(h.check).toHaveBeenCalledTimes(1));
+  const button = await screen.findByRole('button', { name: 'Check for updates' });
+  await new Promise((r) => setTimeout(r, 20)); // the quiet check at the start has ended
+  h.check.mockReturnValue(new Promise(() => {}));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(button);
+    expect(screen.getByText('Checking\u2026')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(21_000);
+  } finally {
+    vi.useRealTimers();
+  }
+  await screen.findByText("Couldn't check. Are you connected?");
+});

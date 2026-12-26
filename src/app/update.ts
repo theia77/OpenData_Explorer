@@ -7,7 +7,8 @@ import { isAndroidApp, isNative } from './native';
 export const RELEASES = 'https://github.com/theia77/OpenData_Explorer/releases/latest';
 
 export type UpdateState = { version?: string } & (
-  | { step: 'idle' | 'checking' | 'newest' | 'unknown' }
+  | { step: 'idle' | 'newest' | 'unknown' }
+  | { step: 'checking'; asked?: boolean }
   | { step: 'offered' | 'ready' | 'failed'; next: string }
   | { step: 'downloading'; next: string; percent?: number });
 
@@ -59,19 +60,38 @@ async function newestVersion(own: string): Promise<string> {
   return p.newest();
 }
 
-/** Asks GitHub for the newest version. At the start (`quiet`) a failure goes unmentioned: the app works offline. */
+/** Whether someone waits for the answer of the check that is running. */
+let asked = false;
+const LIMIT = 20_000;
+/** The answer, or a failure when there is none in time: whoever asked is always told something. */
+function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('No answer in time')), LIMIT); });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Asks GitHub for the newest version. At the start (`quiet`) a failure goes unmentioned: the app works offline. Asking
+ * while that check still runs makes it tell its result.
+ */
 export async function checkForUpdate(quiet = false): Promise<void> {
-  if (!isNative() || state.step === 'checking' || state.step === 'downloading') return;
-  set({ step: 'checking' });
+  if (!isNative() || state.step === 'downloading') return;
+  if (!quiet) asked = true;
+  if (state.step === 'checking') {
+    set({ step: 'checking', asked });
+    return;
+  }
+  set({ step: 'checking', asked });
   try {
     const { getVersion } = await import('@tauri-apps/api/app');
     const version = await getVersion();
-    set({ step: 'checking', version });
-    const next = await newestVersion(version);
-    set(isNewer(next, version) ? { step: 'offered', next } : { step: quiet ? 'idle' : 'newest' });
+    set({ step: 'checking', asked, version });
+    const next = await inTime(newestVersion(version));
+    set(isNewer(next, version) ? { step: 'offered', next } : { step: asked ? 'newest' : 'idle' });
   } catch {
-    set({ step: quiet ? 'idle' : 'unknown' });
+    set({ step: asked ? 'unknown' : 'idle' });
   }
+  asked = false;
 }
 
 /** Until the next start of the app, or Check for updates. */

@@ -49,13 +49,13 @@ Imported data opens in the Report view, ready to build on. The title bar has **S
 
 - **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export**.
 - **Insert**: **New page** (blank, or a copy of this page), each visual type, and **Text box**, **Buttons**, **Shapes** and **Image**.
-- **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **Date table** and **Time comparison**.
+- **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **New column**, **New table**, **Date table**, **Mark as date table** and **Time comparison**.
 - **Design**: the themes side by side, **Customise theme**, **Download theme**, **Import theme**, **Page size**, **Page background** and **Wallpaper**.
 - **View**: see [The ribbon and the View tab](#the-ribbon-and-the-view-tab).
-- **Optimize**: **Pause visuals**, **Refresh visuals** and **Performance analyzer**.
+- **Optimize**: **Pause visuals**, **Refresh visuals**, **Apply all slicers**, **Clear all slicers** and **Performance analyzer**.
 - **Help**: **Show the guide**, **Watch the video** and **Keyboard shortcuts**.
 
-A shape, picture or button can do something when clicked, set under **Action** in the Format tab: go to a page, go back, open a web address, or clear the page's slicers. While you edit, a click selects it and Ctrl+click tries it. Pictures are kept inside the report and made smaller when they are large; a picture is never loaded from the internet. Reports with these open in this version of the app or newer.
+A shape, picture or button can do something when clicked, set under **Action** in the Format tab: go to a page, go back, open a web address, show a bookmark, or clear or apply the page's slicers. While you edit, a click selects it and Ctrl+click tries it. Pictures are kept inside the report and made smaller when they are large; a picture is never loaded from the internet. Reports with these open in this version of the app or newer.
 
 **Format painter** gives the look of the selected visual to the next one you click; its title words, fields and colour rules stay its own. Copied visuals can be pasted on any page of the same report, not into other programs. **Quick measure** writes an ordinary formula you can edit later. A theme file is Power BI's own `.json` format: the colours are used, but not its fonts or its styles for single visual types. While visuals are paused, one whose numbers would be out of date says so instead of showing the old ones.
 
@@ -66,6 +66,12 @@ Every open report has the ribbon. **File** holds Start page, Save and the two ex
 On the **View** tab: **Page view** (Fit to page, Fit to width, Actual size), **Gridlines**, **Snap to grid** (mouse moves and resizes land on a 10-pixel grid; arrow keys still move one pixel), **Lock objects**, and the panes. The zoom control at the bottom right goes from 25% to 400%. These are your own viewing choices, kept in this browser; they are not part of the report, and exports ignore them.
 
 The **Selection** pane lists the page's visuals from front to back. For imported data you can also hide, show and reorder them there, with undo.
+
+**Bookmarks** keeps the page as it looks now: what is picked in slicers and filters, where charts are drilled to, and which visuals show. Click a bookmark to come back, or give it to a button. Under its pencil you choose what it brings back (its data, its display, its page), rename it, or update it to the current view. If a slicer now shows another field, the bookmark leaves that slicer alone.
+
+**Sync slicers** makes other pages follow the selected slicer. A page without that slicer gets a hidden copy, which filters it all the same; tick Visible to show it there. **Apply all slicers** (Optimize tab) adds a button to the page: picks in the page's slicers then wait until it is clicked.
+
+**Mobile layout** lays a page out for a phone. **Arrange automatically** puts the visuals under each other, and you can move, resize or leave out any of them; the desktop page stays as it is. A phone opens a page with such a layout in it, to look at and filter. Visuals left out still filter the page.
 
 ### Shaping tables in the Data view
 
@@ -118,6 +124,14 @@ Clicking another visual filters stacked charts, line charts and matrices; side b
 ### Measures
 
 **New measure** opens a dialog for a DAX formula on a home table (the DAX the app supports is listed below). A measure is checked by running it once before it is saved, and appears in the Data pane under its table. Renaming a measure renames it in the report; a measure that another measure uses can't be renamed or deleted out from under it. Deleting a measure can't be undone.
+
+### New columns and tables from formulas
+
+**New column** adds a column worked out for each row from the other columns of that row, such as `[Price] * [Quantity]` or `IF([Price] > 100, "High", "Low")`. It can use IF, SWITCH, AND, OR, ISBLANK, COALESCE, DIVIDE, ABS, INT, ROUND, VALUE, FORMAT, DATE, YEAR, MONTH, DAY, QUARTER, WEEKDAY, DATEDIFF, LEFT, RIGHT, MID, LEN, UPPER, LOWER, TRIM, CONCATENATE and CONTAINSSTRING. Functions given a blank give a blank, which can differ from Power BI. It is one of the table's applied steps, so it follows the steps before it, and the pencil there changes its formula. Totals belong in a measure, and a column of another table needs **Merge queries** first.
+
+**New table** makes a table from a DAX formula that gives rows: SUMMARIZECOLUMNS, FILTER, VALUES, DISTINCT, ALL, CALENDAR, DATATABLE, a list such as `{ ("A", 1), ("B", 2) }`, or a table's name. Unlike in Power BI, it keeps the rows as they were when it was made.
+
+**Mark as date table** lets you use a date table of your own for time comparisons. Its date column must have every day from the first to the last once, without blanks or times. If later steps break that, the mark goes and the app says so.
 
 ### Merge, Append and SQL
 

@@ -68,6 +68,24 @@ export interface Page {
   filters: FilterDef[];
   /** Edited interactions between visuals (page.json `visualInteractions`); absent when none are set. */
   visualInteractions?: { source: string; target: string; type: string }[];
+  /** The layout for a phone: where each visual on it is, by name (src/builder/mobile.ts). */
+  mobile?: Record<string, { x: number; y: number; width: number; height: number }>;
+}
+
+/** A page as it was looked at (src/builder/bookmarks.ts). `data`, `display` and `currentPage` say what it brings back. */
+export interface Bookmark {
+  name: string;
+  displayName: string;
+  data: boolean;
+  display: boolean;
+  currentPage: boolean;
+  state: {
+    page: string;
+    visuals: { name: string; hidden: boolean }[];
+    slicers: { visual: string; field: FieldRef; values: Literal[]; range: Condition | null }[];
+    filters: { name: string; field: FieldRef; condition: Condition | null }[];
+    drills: { visual: string; fields: FieldRef[]; to: { level: number; path: (Literal | undefined)[] } | null }[];
+  };
 }
 
 export interface Theme {
@@ -84,4 +102,5 @@ export interface Report {
   theme: Theme;
   /** The highest number a built filter (`f<n>`) has had in this report, so a removed filter's name is not reused. */
   lastFilterNumber?: number;
+  bookmarks?: Bookmark[];
 }

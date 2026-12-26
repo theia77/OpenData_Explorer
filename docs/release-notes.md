@@ -11,10 +11,25 @@ OpenData Explorer turns CSV and Excel files into interactive reports, on your ow
 
 If you already have 0.2.0 or later, install this version over it, without uninstalling. From 0.3.0 on, the app tells you when there is a newer version and can install it.
 
-## What's new in 0.3.0
+## What's new in 0.4.0
 
-- **Updates from inside the app.** When a newer version is out, the start page says so. Press **Update** to install it, or **Later**. On Android your phone asks you to confirm.
-- **Check for updates**, at the bottom of the start page, next to the version you have.
+- **More visuals.** Matrix, stacked and 100% stacked charts, line and column charts, and KPI, with colour scales, rules and data bars.
+- **A ribbon laid out like Power BI's**, with copy and paste, Format painter, Enter data, Quick measure, Pause visuals and a command search.
+- **Shapes, pictures and buttons** on report pages. A button can go to a page, go back, open a web address or show a bookmark.
+- **Bookmarks** keep a page as it looks, to come back to.
+- **Slicers** as dropdowns, ranges and relative dates, with search. They can follow each other across pages, or wait for an **Apply all slicers** button.
+- **Dates**: a date table, time comparisons such as year to date, and drilling from year to month to day.
+- **New column and New table** from formulas, and six more ways to clean data.
+- **A layout for phones** for each page.
+- **Themes side by side**, with six more of them.
+
+## Fixed
+
+- Numbers could stay out of date after changing a slicer from one value to another.
+- Count and Count (Distinct) were swapped in reports opened from Power BI.
+- **Check for updates** now says that it is checking, and always answers.
+
+Reports that use the newer features don't open in 0.3.0. Update the app on all your devices.
 
 ## Good to know
 

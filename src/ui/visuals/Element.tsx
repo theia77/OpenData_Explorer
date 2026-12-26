@@ -5,7 +5,7 @@ import { pt } from '../theme';
 import type { VisualProps } from './registry';
 
 /** Carries out what a shape, picture or button does. `editing`: a click selects it, and Ctrl+click carries it out. */
-export const ElementActionContext = createContext<{ run: (a: ElementAction) => void; editing: boolean } | undefined>(undefined);
+export const ElementActionContext = createContext<{ run: (a: ElementAction) => void; editing: boolean; /** Something picked in a slicer waits for the Apply button. */ pending?: boolean } | undefined>(undefined);
 
 /** What a click does, in words. */
 export function describeAction(a: ElementAction, report: Report): string {
@@ -14,6 +14,8 @@ export function describeAction(a: ElementAction, report: Report): string {
     case 'back': return 'Go back to the page before';
     case 'web': return a.url ? `Open ${a.url}` : 'Open a web address (none written yet)';
     case 'clearSlicers': return "Clear this page's slicers";
+    case 'applySlicers': return 'Apply what is picked in the slicers';
+    case 'bookmark': return `Show ${report.bookmarks?.find((b) => b.name === a.bookmark)?.displayName ?? 'a bookmark that was deleted'}`;
   }
 }
 
@@ -92,5 +94,5 @@ export function Element({ project, visual }: VisualProps) {
   if (actions.editing) {
     return <div className="odx-element" title={`${does}: Ctrl+click`} onClick={(e) => { if (e.ctrlKey || e.metaKey) run(e); }}>{inside}</div>;
   }
-  return <button type="button" className="odx-element odx-element--button" title={does} aria-label={name || does} onClick={run}>{inside}</button>;
+  return <button type="button" disabled={action.type === 'applySlicers' && !actions.pending} className="odx-element odx-element--button" title={does} aria-label={name || does} onClick={run}>{inside}</button>;
 }

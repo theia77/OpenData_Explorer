@@ -419,7 +419,7 @@ export function renamePage(r: Report, page: string, displayName: string): Report
 export function deletePage(r: Report, page: string): Report {
   const p = pageOf(r, page);
   if (r.pages.length === 1) fail("The last page can't be deleted");
-  return { ...r, pages: r.pages.filter((x) => x !== p) };
+  return forgetTarget(forgetVisuals({ ...r, pages: r.pages.filter((x) => x !== p) }, p.visuals.map((v) => v.name)), 'navigationSection', page);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -493,9 +493,37 @@ export function addVisual(r: Report, page: string, type: BuilderVisualType, at: 
   return { report: { ...r, pages: r.pages.map((x) => (x === p ? { ...x, visuals: [...x.visuals, visual] } : x)) }, visual: name };
 }
 
+/** Clears what buttons (and bookmarks) say of a page or bookmark that is gone: the next one made may get its name. */
+export function forgetTarget(r: Report, target: 'navigationSection' | 'bookmark', name: string): Report {
+  const points = (v: Visual) => objectProp(v.vcObjects, 'visualLink', target) === name;
+  return {
+    ...r,
+    pages: r.pages.map((p) => (p.visuals.some(points)
+      ? { ...p, visuals: p.visuals.map((v) => (points(v) ? { ...v, vcObjects: withProp(v.vcObjects, 'visualLink', target, lit('')) } : v)) } : p)),
+    ...(r.bookmarks && target === 'navigationSection' ? { bookmarks: r.bookmarks.map((b) => (b.state.page === name ? { ...b, state: { ...b.state, page: '' } } : b)) } : {}),
+  };
+}
+
+/** Clears what bookmarks and phone layouts hold of visuals that are gone, for the same reason. */
+function forgetVisuals(r: Report, names: string[]): Report {
+  const gone = (n: string) => names.includes(n);
+  return {
+    ...r,
+    pages: r.pages.map((p) => (p.mobile && names.some((n) => p.mobile![n]) ? { ...p, mobile: Object.fromEntries(Object.entries(p.mobile).filter(([n]) => !gone(n))) } : p)),
+    ...(r.bookmarks ? {
+      bookmarks: r.bookmarks.map((b) => ({
+        ...b, state: {
+          ...b.state, visuals: b.state.visuals.filter((v) => !gone(v.name)),
+          slicers: b.state.slicers.filter((v) => !gone(v.visual)), drills: b.state.drills.filter((v) => !gone(v.visual)),
+        },
+      })),
+    } : {}),
+  };
+}
+
 export function removeVisual(r: Report, visual: string): Report {
   const hit = findVisual(r, visual) ?? fail(`There is no visual ${visual}`);
-  return { ...r, pages: r.pages.map((p) => (p === hit.page ? { ...p, visuals: p.visuals.filter((v) => v !== hit.visual) } : p)) };
+  return forgetVisuals({ ...r, pages: r.pages.map((p) => (p === hit.page ? { ...p, visuals: p.visuals.filter((v) => v !== hit.visual) } : p)) }, [visual]);
 }
 
 /** A copy of the visual 20px down and right, on top; returns its name. */
@@ -755,6 +783,15 @@ export function mapFieldRefs(r: Report, fn: (f: FieldRef) => FieldRef | null): R
     ...r,
     filters: filters(r.filters),
     pages: r.pages.map((p) => ({ ...p, filters: filters(p.filters), visuals: p.visuals.map(visual) })),
+    ...(r.bookmarks ? {
+      bookmarks: r.bookmarks.map((b) => ({
+        ...b, state: {
+          ...b.state, filters: filters(b.state.filters),
+          slicers: b.state.slicers.flatMap((s) => { const field = fn(s.field); return field ? [{ ...s, field }] : []; }),
+          drills: b.state.drills.flatMap((d) => { const fields = d.fields.map(fn); return fields.every((f) => f !== null) ? [{ ...d, fields: fields as FieldRef[] }] : []; }),
+        },
+      })),
+    } : {}),
   };
 }
 

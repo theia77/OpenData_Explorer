@@ -49,6 +49,7 @@ export function staleInteractions(prev: Report, next: Report, state: Interaction
   for (const [name, values] of state.slicers) {
     if (values.length > 0 && (changed(name) || lost(nextVisuals.get(name)))) out.push({ type: 'slicer', visual: name, values: [] });
   }
+  if (state.draft && [...state.draft.slicers.keys(), ...[...state.draft.filters.keys()].map((k) => slicerOfKey(k)!)].some((n) => changed(n) || lost(nextVisuals.get(n)))) out.push({ type: 'dropDraft' });
   const oldFilters = filtersByName(prev);
   const newFilters = filtersByName(next);
   const fieldOf = (name: string): FieldRef | undefined => {

@@ -1,4 +1,4 @@
-import { Database, Filter, LayoutGrid, ListTree, Scan } from '../icons';
+import { Bookmark, Database, Filter, LayoutGrid, ListTree, Phone, Scan, SyncSlicers } from '../icons';
 import type { RibbonCommand, RibbonTab } from '../shell/Ribbon';
 import { performanceCommand } from './moreTabs';
 import type { PageView, ViewPrefs } from './prefs';
@@ -19,11 +19,13 @@ interface Options {
   movable: boolean;
   /** Away from the Report view: nothing on the page to look at. */
   offReport: boolean;
-  panes: { filters: PaneToggle; viz?: PaneToggle; data?: PaneToggle; selection: PaneToggle; performance: PaneToggle };
+  /** The page as a phone shows it; absent where it can't be. */
+  mobile?: { on: boolean; disabled: boolean; toggle: () => void };
+  panes: { filters: PaneToggle; viz?: PaneToggle; data?: PaneToggle; selection: PaneToggle; bookmarks?: PaneToggle; sync?: PaneToggle; performance: PaneToggle };
 }
 
 /** The ribbon's View tab. */
-export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, panes }: Options): RibbonTab {
+export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, mobile, panes }: Options): RibbonTab {
   const tick = (id: 'gridlines' | 'snap' | 'lock', label: string, title: string): RibbonCommand => ({
     id, label, title, size: 'small', icon: null, checked: prefs[id], disabled: offReport,
     onSelect: () => setPrefs({ [id]: !prefs[id] }),
@@ -37,7 +39,10 @@ export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, pane
         id: 'scale', label: 'Scale to fit', commands: [{
           id: 'page-view', label: 'Page view', icon: <Scan size={20} aria-hidden="true" />, title: 'How the page is sized', disabled: offReport,
           menu: PAGE_VIEWS.map((v) => ({ label: v.label, checked: prefs.pageView === v.id, onSelect: () => setPageView(v.id) })),
-        }],
+        }, ...(mobile ? [{
+          id: 'mobile', label: 'Mobile layout', icon: <Phone size={20} aria-hidden="true" />, pressed: mobile.on, disabled: offReport || mobile.disabled, onSelect: mobile.toggle,
+          title: 'Lay this page out for a phone',
+        }] : [])],
       },
       {
         id: 'options', label: 'Page options', commands: [
@@ -54,6 +59,8 @@ export function viewTab({ prefs, setPrefs, setPageView, movable, offReport, pane
           ...(panes.viz ? [pane('viz', 'Visualizations', <LayoutGrid size={20} aria-hidden="true" />, panes.viz)] : []),
           ...(panes.data ? [pane('data', 'Data', <Database size={20} aria-hidden="true" />, panes.data)] : []),
           pane('selection', 'Selection', <ListTree size={20} aria-hidden="true" />, panes.selection),
+          ...(panes.bookmarks ? [pane('bookmarks', 'Bookmarks', <Bookmark size={20} aria-hidden="true" />, panes.bookmarks)] : []),
+          ...(panes.sync ? [pane('sync', 'Sync slicers', <SyncSlicers size={20} aria-hidden="true" />, panes.sync)] : []),
           performanceCommand(panes.performance, offReport),
         ],
       },

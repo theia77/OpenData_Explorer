@@ -39,6 +39,9 @@ const COLUMN_TY: Record<DataType, Ty> = {
 const AGGREGATES = new Set(['COUNTROWS', 'SUM', 'AVERAGE', 'MEDIAN', 'MIN', 'MAX', 'COUNT', 'DISTINCTCOUNT']);
 const COMPARISONS = new Set(['=', '==', '<>', '<', '<=', '>', '>=']);
 const ITERATORS = new Set(['SUMX', 'AVERAGEX', 'MINX', 'MAXX', 'COUNTX']);
+/** What a formula worked out row by row may call. */
+export const ROW_FUNCTIONS = new Set(['IF', 'SWITCH', 'AND', 'OR', 'ISBLANK', 'COALESCE', 'DIVIDE', 'ABS', 'INT', 'ROUND', 'VALUE', 'FORMAT', 'DATE',
+  'YEAR', 'MONTH', 'DAY', 'QUARTER', 'WEEKDAY', 'DATEDIFF', 'LEFT', 'RIGHT', 'MID', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'CONCATENATE', 'CONTAINSSTRING']);
 const fail = (reason: string): never => { throw new UnsupportedError(reason); };
 
 /** A table expression: a FROM-able SQL source whose column `names[i]` holds the values of `cols[i]`. */
@@ -70,7 +73,11 @@ export class SqlCompiler {
   private aliasCount = 0;
   private measureStack: string[] = [];
 
-  constructor(private model: Model) {}
+  /**
+   * `rows`: for the columns and tables made in this app. A blank argument then gives a blank, dates can be compared, and
+   * the functions of rowFunction are there; a measure keeps to what is verified against Power BI.
+   */
+  constructor(private model: Model, private rows = false) {}
 
   newAlias(): string {
     return `t${++this.aliasCount}`;
@@ -232,7 +239,70 @@ export class SqlCompiler {
         return { sql: this.blankGuard(fn, [x], x.ty === 'str' ? `CAST(trim(${x.sql}) AS DOUBLE)` : x.sql), ty: 'num' };
       }
     }
+    if (this.rows) {
+      const r = this.rowFunction(fn, args, ctx);
+      if (r) return r;
+    }
     return fail(`function ${fn}`);
+  }
+
+  /** Functions of dates and text; a blank argument gives a blank. */
+  private rowFunction(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql | undefined {
+    const take = (min: number, max: number, kinds: Ty[]) => {
+      const xs = this.argList(fn, args, min, max).map((a) => this.expr(a, ctx));
+      xs.forEach((x, i) => this.requireTypes(fn, [x], [kinds[Math.min(i, kinds.length - 1)]]));
+      return xs.map((x) => x.sql);
+    };
+    const whole = (x: string) => `CAST(${x} AS BIGINT)`;
+    const atLeast = (x: string, n: number) => `greatest(${whole(x)}, ${n})`;
+    switch (fn) {
+      case 'YEAR': case 'MONTH': case 'DAY': case 'QUARTER': return { sql: whole(`${fn.toLowerCase()}(${take(1, 1, ['date'])[0]})`), ty: 'num' };
+      case 'WEEKDAY': {
+        // 1 (the default) counts from Sunday, 2 from Monday, 3 from Monday as 0.
+        const [d, kind = '1'] = take(1, 2, ['date', 'num']);
+        return { sql: whole(`(CASE ${kind} WHEN 1 THEN dayofweek(${d}) + 1 WHEN 2 THEN isodow(${d}) WHEN 3 THEN isodow(${d}) - 1 ELSE error('WEEKDAY counts by 1, 2 or 3') END)`), ty: 'num' };
+      }
+      case 'DATEDIFF': {
+        const [a, b, unit] = this.argList(fn, args, 3, 3);
+        const word = (unit.k === 'kw' ? unit.v : unit.k === 'tableRef' ? unit.name : '').toLowerCase();
+        if (!['day', 'week', 'month', 'quarter', 'year'].includes(word)) fail('DATEDIFF counts by DAY, WEEK, MONTH, QUARTER or YEAR');
+        const xs = [a, b].map((x) => this.expr(x, ctx));
+        this.requireTypes(fn, xs, ['date']);
+        // The engine counts weeks from the first date, DAX the Sundays passed: the days between the Sundays, by seven.
+        if (word === 'week') {
+          const [from, to] = xs.map((x) => `date_trunc('week', ${x.sql} + INTERVAL 1 DAY)`);
+          return { sql: `CAST(date_diff('day', ${from}, ${to}) / 7 AS BIGINT)`, ty: 'num' };
+        }
+        return { sql: `date_diff('${word}', ${xs.map((x) => x.sql).join(', ')})`, ty: 'num' };
+      }
+      case 'LEFT': case 'RIGHT': {
+        const [t, n = '1'] = take(1, 2, ['str', 'num']);
+        return { sql: `${fn.toLowerCase()}(${t}, ${atLeast(n, 0)})`, ty: 'str' };
+      }
+      case 'MID': {
+        const [t, from, n] = take(3, 3, ['str', 'num']);
+        return { sql: `substr(${t}, ${atLeast(from, 1)}, ${atLeast(n, 0)})`, ty: 'str' };
+      }
+      case 'LEN': return { sql: `length(${take(1, 1, ['str'])[0]})`, ty: 'num' };
+      case 'UPPER': case 'LOWER': return { sql: `${fn.toLowerCase()}(${take(1, 1, ['str'])[0]})`, ty: 'str' };
+      // Spaces between words become one, as in Power BI.
+      case 'TRIM': return { sql: `regexp_replace(trim(${take(1, 1, ['str'])[0]}, ' '), ' +', ' ', 'g')`, ty: 'str' };
+      case 'CONCATENATE': {
+        const [a, b] = take(2, 2, ['str']);
+        return { sql: `(COALESCE(${a}, '') || COALESCE(${b}, ''))`, ty: 'str' };
+      }
+      case 'CONTAINSSTRING': {
+        const [a, b] = take(2, 2, ['str']);
+        return { sql: `contains(lower(COALESCE(${a}, '')), lower(COALESCE(${b}, '')))`, ty: 'bool' };
+      }
+    }
+    return undefined;
+  }
+
+  /** A formula that gives rows, over the whole model: its source, and each column's name there and in the model. */
+  table(e: DaxExpr): { columns: { name: string; sql: string }[]; from: string } {
+    const t = this.tableExpr(e.k === 'call' && e.fn === 'DISTINCT' ? { ...e, fn: 'VALUES' } : e, emptyContext(), 'a table');
+    return { columns: t.cols.map((c, i) => ({ name: c.column, sql: t.names[i] })), from: t.from };
   }
 
   /** The non-empty arguments of a call with between min and max of them. */
@@ -257,6 +327,7 @@ export class SqlCompiler {
   private blankGuard(fn: string, xs: Sql[], body: string): string {
     if (xs.some((x) => x.ty === 'blank')) fail(`${fn} of BLANK`);
     const test = xs.map((x) => `${x.sql} IS NULL`).join(' OR ');
+    if (this.rows) return `(CASE WHEN ${test} THEN NULL ELSE ${body} END)`;
     return `(CASE WHEN ${test} THEN error(${sqlString(`Not supported yet: ${fn} of BLANK`)}) ELSE ${body} END)`;
   }
 
@@ -659,13 +730,14 @@ export class SqlCompiler {
   }
 
   /**
-   * The days of a date table that ctx leaves visible. The column has to be the one side of an active relationship:
+   * The days of a date table that ctx leaves visible. The column has to be the one side of an active relationship, or the
+   * date of a table marked as a date table:
    * on any other date column DAX would keep the filters on the rest of the table, and give other numbers.
    */
   private visibleDays(c: Extract<DaxExpr, { k: 'col' }>, ctx: FilterContext): DateSet {
     const { key, column } = this.resolveColumn(c.table, c.name);
-    const isKey = column.dataType === 'dateTime'
-      && this.model.relationships.some((r) => r.isActive && sameCol({ table: r.toTable, column: r.toColumn }, key));
+    const marked = findTable(this.model, key.table)?.dateColumn?.toLowerCase() === key.column.toLowerCase();
+    const isKey = column.dataType === 'dateTime' && (marked || this.model.relationships.some((r) => r.isActive && sameCol({ table: r.toTable, column: r.toColumn }, key)));
     if (!isKey) fail(`a time comparison over ${key.table}[${key.column}], which is not the date of a related date table`);
     const alias = this.newAlias();
     const d = `${alias}.${sqlIdent(key.column)}`;
@@ -785,12 +857,13 @@ export class SqlCompiler {
     const tys = new Set([a.ty, b.ty].filter((t) => t !== 'blank'));
     if (tys.size > 1) fail(`comparison of ${a.ty} with ${b.ty}`);
     const ty = [...tys][0] ?? 'num';
-    if (ty === 'date') fail('comparison of dates');
+    if (ty === 'date' && !this.rows) fail('comparison of dates');
     // DAX text comparison is case-insensitive; text ordering follows a collation we do not model.
     if (ty === 'str' && op !== '=' && op !== '==' && op !== '<>') fail(`text comparison ${op}`);
     const wrap = (s: string) => (ty === 'str' ? `lower(${s})` : s);
     if (op === '==') return { sql: `(${wrap(a.sql)} IS NOT DISTINCT FROM ${wrap(b.sql)})`, ty: 'bool' };
-    const dflt = ty === 'str' ? "''" : ty === 'bool' ? 'FALSE' : '0';
+    // A blank date counts as day 0, 30 December 1899.
+    const dflt = ty === 'str' ? "''" : ty === 'bool' ? 'FALSE' : ty === 'date' ? "TIMESTAMP '1899-12-30'" : '0';
     return {
       sql: `(${wrap(`COALESCE(${a.sql}, ${dflt})`)} ${op} ${wrap(`COALESCE(${b.sql}, ${dflt})`)})`,
       ty: 'bool',

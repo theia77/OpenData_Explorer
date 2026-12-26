@@ -19,13 +19,18 @@ import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './
 /** A search box over fewer values than this would only take their place. */
 const SEARCH_FROM = 8;
 
+/** The state with what waits for an Apply button: a slicer shows what is picked in it. */
+const pickedState = (s: VisualProps['state']): VisualProps['state'] => (s.draft
+  ? { ...s, slicers: new Map([...s.slicers, ...s.draft.slicers]), filterOverrides: new Map([...s.filterOverrides, ...s.draft.filters]) } : s);
+
 /** Picks what the page shows: from a list or dropdown of the field's values, a range, or a period counted from today. */
 export function Slicer(props: VisualProps) {
   const data = useVisualData(props);
   if (data.status === 'loading') return <Spinner />;
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
 
-  const { project, visual, state, dispatch, grouping } = props;
+  const { project, visual, dispatch, grouping } = props;
+  const state = pickedState(props.state);
   const objs = visual.objects;
   const [item] = roleItems(data.spec, 'Values');
   if (!item) return <Placeholder reason="slicer without a field" />;
@@ -44,7 +49,7 @@ export function Slicer(props: VisualProps) {
   const paper = strProp(visual.vcObjects, 'background', 'color') ?? frameColours(project.report.theme).card;
   // The browser's own parts of a date box (its calendar button) follow this.
   const scheme: CSSProperties = { colorScheme: onColour(paper) === '#FFFFFF' ? 'dark' : 'light' };
-  const checklist = <Checklist {...props} values={values} format={fieldFormat(project.model, item.field)} />;
+  const checklist = <Checklist {...props} state={state} values={values} format={fieldFormat(project.model, item.field)} />;
   const ranged = kind === 'range' || kind === 'relative';
   return (
     <div className="odx-slicer" style={scheme}>

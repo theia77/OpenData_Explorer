@@ -1,4 +1,5 @@
 import type { Drill } from '../query/drill';
+import type { Restore } from '../builder/bookmarks';
 import { slicerKey, slicerOfKey } from '../query/slicer';
 import type { InteractionState } from '../query/visualQuery';
 import type { Condition, FieldRef, Literal, Report } from '../report/types';
@@ -16,6 +17,14 @@ export type InteractionAction =
   | { type: 'forgetFilter'; name: string }
   /** Shows another axis field of a chart (see src/query/drill.ts); null goes back to where the report starts. */
   | { type: 'drill'; visual: string; to: Drill | null }
+  /** A slicer's change on a page with an Apply button: shown in the slicer, and waiting. */
+  | { type: 'draft'; of: Extract<InteractionAction, { type: 'slicer' | 'filter' }> }
+  | { type: 'applyDraft' }
+  | { type: 'dropDraft' }
+  /** Brings back what a bookmark holds. */
+  | ({ type: 'restore' } & Restore)
+  /** The report changed: which slicers share their selection is read again. */
+  | { type: 'sync'; report: Report }
   /** The current page changed; a highlight belongs to its page and is cleared. */
   | { type: 'page'; name: string };
 
@@ -62,6 +71,28 @@ export function emptyInteractionState(report?: Report): InteractionState {
   return { slicers, filterOverrides, ...(report ? { syncPeers: syncPeers(report) } : {}) };
 }
 
+const withoutDraft = ({ draft: _, ...s }: InteractionState): InteractionState => s;
+
+/** The slicers of each group again; one that has just joined takes over what the others have picked. */
+function resync(s: InteractionState, report: Report): InteractionState {
+  const peers = syncPeers(report);
+  const text = (m: Map<string, string[]> | undefined) => JSON.stringify([...(m ?? [])]);
+  if (text(peers) === text(s.syncPeers)) return s;
+  const slicers = new Map(s.slicers);
+  const filterOverrides = new Map(s.filterOverrides);
+  const picked = (n: string) => (slicers.get(n)?.length ?? 0) > 0 || (filterOverrides.get(slicerKey(n)) ?? null) !== null;
+  for (const names of new Set(peers.values())) {
+    const from = names.find((n) => s.syncPeers?.has(n)) ?? names.find(picked);
+    if (from === undefined) continue;
+    for (const n of names) {
+      slicers.set(n, slicers.get(from) ?? []);
+      if (filterOverrides.has(slicerKey(from))) filterOverrides.set(slicerKey(n), filterOverrides.get(slicerKey(from))!);
+      else filterOverrides.delete(slicerKey(n));
+    }
+  }
+  return { ...s, slicers, filterOverrides, syncPeers: peers };
+}
+
 function withoutHighlight(s: InteractionState): InteractionState {
   if (!s.highlight) return s;
   const { highlight: _, ...rest } = s;
@@ -88,8 +119,29 @@ export function reduceInteraction(s: InteractionState, a: InteractionAction): In
       return { ...s, highlight: { source: a.source, field: a.field, values } };
     }
     case 'clearHighlight':
-    case 'page':
       return withoutHighlight(s);
+    case 'page':
+      return withoutDraft(withoutHighlight(s));
+    case 'draft': {
+      const d = { slicers: new Map(s.draft?.slicers), filters: new Map(s.draft?.filters) };
+      const peers = (name: string) => s.syncPeers?.get(name) ?? [name];
+      if (a.of.type === 'slicer') for (const n of peers(a.of.visual)) d.slicers.set(n, a.of.values);
+      else for (const n of peers(slicerOfKey(a.of.name) ?? a.of.name)) d.filters.set(slicerKey(n), a.of.condition);
+      return { ...s, draft: d };
+    }
+    case 'applyDraft':
+      return s.draft ? { ...withoutDraft(s), slicers: new Map([...s.slicers, ...s.draft.slicers]), filterOverrides: new Map([...s.filterOverrides, ...s.draft.filters]) } : s;
+    case 'dropDraft':
+      return s.draft ? withoutDraft(s) : s;
+    case 'restore': {
+      const filterOverrides = new Map(s.filterOverrides);
+      for (const [name, c] of a.filters) if (c === undefined) filterOverrides.delete(name); else filterOverrides.set(name, c);
+      const drill = new Map(s.drill);
+      for (const [v, to] of a.drill) if (to) drill.set(v, to); else drill.delete(v);
+      return { ...withoutDraft(withoutHighlight(s)), slicers: new Map([...s.slicers, ...a.slicers]), filterOverrides, drill };
+    }
+    case 'sync':
+      return resync(s, a.report);
     case 'filter': {
       const filterOverrides = new Map(s.filterOverrides);
       const slicer = slicerOfKey(a.name);

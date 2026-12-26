@@ -18,7 +18,7 @@ export type Partition =
   | { kind: 'm'; expression: string }
   | { kind: 'calculated'; expression: string }
   | { kind: 'other'; raw: string };
-export interface Table { name: string; columns: Column[]; measures: Measure[]; partitions: Partition[] }
+export interface Table { name: string; columns: Column[]; measures: Measure[]; partitions: Partition[]; /** Marked as a date table: the column with each of its days. */ dateColumn?: string }
 export interface Relationship {
   name: string;
   fromTable: string;

@@ -2,9 +2,16 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { designTab, ThemeDialog, type ThemePart } from './view/designTab';
 import { helpTab, optimizeTab } from './view/moreTabs';
 import { PerformancePane } from './view/PerformancePane';
-import { actionOf, addElement, elementText, SHAPE_LABELS, SHAPES, type ElementAction, type NewElement } from '../builder/elements';
+import { actionOf, addElement, elementText, SHAPE_LABELS, SHAPES, waitsToApply, type ElementAction, type NewElement } from '../builder/elements';
 import { isElement, labelOfType } from '../builder/roles';
-import { slicerKey } from '../query/slicer';
+import { slicerKey, slicerOfKey } from '../query/slicer';
+import { addBookmark, picksOf, showAsBookmarked, updateBookmark } from '../builder/bookmarks';
+import { arrangeMobile, hasMobile, mobilePage, placeMobile, removeMobile } from '../builder/mobile';
+import { BookmarksPane } from './view/BookmarksPane';
+import { SyncPane } from './view/SyncPane';
+import { MobilePane } from './view/MobilePane';
+import { FormulaDialog, type FormulaTarget } from './builder/FormulaDialog';
+import { addFormulaTable } from '../data/newTable';
 import { openInBrowser } from '../app/native';
 import { PICTURE_ACCEPT, readPicture, startSize } from './builder/readPicture';
 import { describeAction, ElementActionContext } from './visuals/Element';
@@ -15,7 +22,7 @@ import { EnterDataDialog } from './data/EnterDataDialog';
 import { CommandSearch, commandsOf } from './shell/CommandSearch';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
-import { ButtonIcon, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
+import { ApplySlicers, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
@@ -33,7 +40,7 @@ import { OthersHere } from './account/OthersHere';
 import { ShareDialog } from './account/ShareDialog';
 import { useCloudReport } from './account/useCloudReport';
 import type { Measure } from '../model/types';
-import type { FieldRef, Report, Visual } from '../report/types';
+import type { Bookmark, FieldRef, Report, Visual } from '../report/types';
 import { suggestPage } from '../builder/suggest';
 import { flushSync } from 'react-dom';
 import { applyPlan } from '../ai/plan';
@@ -52,8 +59,8 @@ import { MeasureDialog } from './builder/MeasureDialog';
 import { useReportEditor } from './builder/useReportEditor';
 import { VisualizationsPane, type DateChoices } from './builder/VisualizationsPane';
 import { columnForGrain, dateGrainOf } from '../data/dateParts';
-import { DateTableDialog, TimeComparisonDialog } from './model/DateDialogs';
-import { datasetModel } from '../data/dataset';
+import { DateTableDialog, MarkDateDialog, TimeComparisonDialog } from './model/DateDialogs';
+import { applyStep, datasetModel } from '../data/dataset';
 import type { CanvasEditing } from './Canvas';
 import { messageOf, type LoadedProject } from '../app/loadProject';
 import type { Grouping } from '../format/format';
@@ -62,7 +69,7 @@ import { Canvas } from './Canvas';
 import { DataView } from './data/DataView';
 import { createExportTracker, createTimedTracker, type ExportTracker } from './exportState';
 import { FilterPane } from './FilterPane';
-import { emptyInteractionState, reduceInteraction } from './interaction';
+import { emptyInteractionState, reduceInteraction, type InteractionAction } from './interaction';
 import type { InteractionState } from '../query/visualQuery';
 import type { Page } from '../report/types';
 import { outspaceColor, strProp } from './theme';
@@ -229,6 +236,11 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const [zoom, setZoom] = useState(project.resume?.zoom);
   const [scale, setScale] = useState(1);
   const [selectionPane, setSelectionPane] = useState<'off' | 'open' | 'collapsed'>('off');
+  const [bookmarksPane, setBookmarksPane] = useState<'off' | 'open' | 'collapsed'>('off');
+  const [syncPane, setSyncPane] = useState<'off' | 'open' | 'collapsed'>('off');
+  const [mobilePaneOpen, setMobilePaneOpen] = useState(true);
+  /** The phone layout, when chosen; undefined: only on a phone, for a page that has one. */
+  const [mobileChosen, setMobileChosen] = useState<boolean>();
   const setPageView = (pageView: PageView) => { setZoom(undefined); setViewPrefs({ pageView }); };
   const ds = project.dataset;
   // Add data (ribbon): the new table opens in the Data view, selected and focused.
@@ -435,7 +447,20 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const editor = useReportEditor(project, onProjectChange, state, dispatch);
   const { run, edit } = editor;
   const model = project.model;
-  const editable = ds !== undefined && !offReport && page !== undefined;
+  const phone = isPhone();
+  const mobile = ds !== undefined && page !== undefined && (phone ? mobileChosen !== false && hasMobile(page) : mobileChosen === true);
+  /** Building the wide page; the phone layout is only arranged, on a computer. */
+  const editable = ds !== undefined && !offReport && page !== undefined && !mobile;
+  const mobileEditable = mobile && !offReport && !phone;
+  const shown = useMemo(() => (mobile && page ? mobilePage(page, mobileEditable) : page), [mobile, mobileEditable, page]);
+  const waits = waitsToApply(shown);
+  useEffect(() => { dispatch({ type: 'sync', report: project.report }); }, [project.report]);
+  const drafting = state.draft !== undefined;
+  useEffect(() => { if (drafting && !waits) dispatch({ type: 'dropDraft' }); }, [drafting, waits]);
+  /** What the visuals of the page send: with an Apply button on it, a slicer's picks wait. */
+  const onPageAction = useCallback((a: InteractionAction) => dispatch(
+    waits && (a.type === 'slicer' || (a.type === 'filter' && slicerOfKey(a.name) !== undefined)) ? { type: 'draft', of: a } : a,
+  ), [waits]);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; message: string }>();
   const say = useCallback((tone: 'error' | 'success', message: string) => { editor.clearError(); setNotice({ tone, message }); }, [editor]);
   const dismissNotice = useCallback(() => { setNotice(undefined); editor.clearError(); }, [editor]);
@@ -457,6 +482,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   /** Adds an empty visual of the type (at a point, if given) and selects it. */
   const addOfType = (type: BuilderVisualType, at?: Partial<Rect>) => {
     if (!page) return undefined;
+    setMobileChosen(false);
     const name = run((r) => {
       const out = addVisual(r, page.name, type, at);
       return { report: out.report, value: out.visual };
@@ -468,11 +494,34 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const insertElement = (e: NewElement) => {
     if (!page) return;
     setView('report');
+    setMobileChosen(false);
+    // One Apply button is enough for a page.
+    const there = e.action?.type === 'applySlicers' && page.visuals.find((v) => actionOf(v)?.type === 'applySlicers' && !hiddenNow(v));
+    if (there) {
+      selectVisual(there.name, true);
+      say('success', 'This page already has an Apply all slicers button.');
+      return;
+    }
     const name = run((r) => {
       const out = addElement(r, page.name, e);
       return { report: out.report, value: out.visual };
     });
     if (name) selectVisual(name, true);
+  };
+  const slicerButton = (type: 'applySlicers' | 'clearSlicers') => insertElement({
+    type: 'actionButton', settings: [['general.text', type === 'applySlicers' ? 'Apply all slicers' : 'Clear all slicers']], action: { type },
+  });
+  /** Brings back what a bookmark keeps: which visuals show, what is picked, the page. */
+  const showBookmark = (b: Bookmark) => {
+    const at = pages.findIndex((p) => p.name === b.state.page);
+    if (b.display) {
+      const next = showAsBookmarked(project.report, b);
+      if (JSON.stringify(next) !== JSON.stringify(project.report) && !edit(() => next)) return;
+    }
+    if (b.currentPage && at < 0) say('error', `The page of ${b.displayName} was deleted.`);
+    if (b.currentPage && at >= 0 && at !== pageIndex) selectPage(at);
+    if (b.data) dispatch({ type: 'restore', ...picksOf(project.report, b) });
+    setSelected(undefined);
   };
   const pictureInput = useRef<HTMLInputElement>(null);
   const insertPicture = async (file: File) => {
@@ -506,7 +555,17 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
         else if (isNative()) void openInBrowser(a.url).catch((e) => say('error', `Could not open ${a.url}: ${messageOf(e)}`));
         else window.open(a.url, '_blank', 'noopener,noreferrer');
         break;
+      case 'applySlicers':
+        dispatch({ type: 'applyDraft' });
+        break;
+      case 'bookmark': {
+        const b = project.report.bookmarks?.find((x) => x.name === a.bookmark);
+        if (b) showBookmark(b);
+        else say('error', 'The bookmark this shows was deleted.');
+        break;
+      }
       case 'clearSlicers':
+        dispatch({ type: 'dropDraft' });
         for (const v of page?.visuals ?? []) {
           if (v.type !== 'slicer') continue;
           dispatch({ type: 'slicer', visual: v.name, values: [] });
@@ -662,7 +721,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     say('error', 'Grouped visuals can\u2019t be moved or deleted here yet.');
     return true;
   };
-  const elementActions = { run: runAction, editing: editable || layoutEditable };
+  const elementActions = { run: runAction, editing: editable || layoutEditable || mobileEditable, pending: state.draft !== undefined };
   const layoutEditing: CanvasEditing | undefined = layoutEditable ? {
     onRect: (name, rect) => { if (!grouped(name)) edit((r) => moveLayout(r, name, rect)); },
     onRemove: (name) => { if (!grouped(name)) removeVisualNamed(name); },
@@ -672,6 +731,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     menuItems: (v) => (isGrouped(v) ? [] : [
       { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
     ]),
+  } : undefined;
+  const mobileEditing: CanvasEditing | undefined = mobileEditable ? {
+    onRect: (name, rect) => edit((r) => placeMobile(r, page.name, name, rect)),
+    onRemove: (name) => { if (edit((r) => removeMobile(r, page.name, name))) setSelected(undefined); },
+    onDuplicate: () => say('error', 'Duplicate visuals on the desktop layout.'),
+    onDropField: () => say('error', 'Fields are added on the desktop layout.'),
+    describe,
+    menuItems: (v) => [{ label: 'Take off the phone layout', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => { edit((r) => removeMobile(r, page.name, v.name)); } }],
   } : undefined;
   const renderEmpty = ds ? (v: Visual) => (showsGhost(v, editable) ? <VisualGhost visual={v} editing={editable} /> : undefined) : undefined;
 
@@ -735,7 +802,22 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
 
   // Measures
   const [measureDialog, setMeasureDialog] = useState<{ measure?: Measure; table?: string }>();
-  const [dateDialog, setDateDialog] = useState<'table' | 'compare'>();
+  const [dateDialog, setDateDialog] = useState<'table' | 'compare' | 'mark'>();
+  const [formulaDialog, setFormulaDialog] = useState<FormulaTarget>();
+  /** The table selected in the Data view: where a new column starts. */
+  const dataTable = useRef<string>();
+  const noteTable = useCallback((name: string | undefined) => { dataTable.current = name; }, []);
+  const makeFormula = async ({ table, name, formula }: { table: string; name: string; formula: string }): Promise<string | undefined> => {
+    if (!ds || !formulaDialog) return 'There is no dataset';
+    const r = formulaDialog.kind === 'table' ? await addFormulaTable(ds, name, formula) : await applyStep(ds, table, { kind: 'formula', table, to: name, formula });
+    if (!r.ok) return r.reason;
+    const made = formulaDialog.kind === 'table' ? name : table;
+    setFormulaDialog(undefined);
+    if (formulaDialog.kind === 'table' || onData) showNewTable(made);
+    else onProjectChange?.(datasetProject(ds, project.project.name));
+    if (formulaDialog.kind === 'column') say('success', `Column ${name} added to ${table}.`);
+    return undefined;
+  };
   const refreshModel = () => { if (ds) onProjectChange?.(datasetProject(ds, project.project.name)); setDateDialog(undefined); };
   const submitMeasure = async (m: Measure): Promise<string | undefined> => {
     if (!ds) return 'There is no dataset';
@@ -810,6 +892,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     id: 'new-measure', label: 'New measure', icon: <SquareFunction size={20} aria-hidden="true" />,
     title: 'Write a DAX formula that computes a value, such as a total or a ratio', onSelect: () => newMeasure(),
   };
+  const noTables = model.tables.length === 0;
+  const formulaCommands = [
+    {
+      id: 'new-column', label: 'New column', icon: <ColumnAdd size={20} aria-hidden="true" />, disabled: noTables, title: 'Write a DAX formula that is worked out for each row of a table',
+      onSelect: () => setFormulaDialog({ kind: 'column', table: onData ? dataTable.current : builderVisual && Object.values(builderVisual.roles).flat()[0]?.field.table }),
+    },
+    { id: 'new-table', label: 'New table', icon: <EnterData size={20} aria-hidden="true" />, title: 'Write a DAX formula that gives the rows of a table', onSelect: () => setFormulaDialog({ kind: 'table' }) },
+  ];
   const exportCommand = {
     id: 'export', label: 'Export', icon: <Download size={20} aria-hidden="true" />, title: exportTitle, menu: exportItems,
     disabled: !page || offReport, busy, busyLabel: 'Exporting',
@@ -829,6 +919,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const performancePaneToggle = { shown: performancePane !== 'off', toggle: () => setPerformancePane((s) => (s === 'off' ? 'open' : 'off')) };
   const optimize = optimizeTab({
     paused: queries.paused, setPaused: (paused) => setQueries((q) => ({ ...q, paused })), refresh: refreshVisuals, performance: performancePaneToggle, offReport,
+    slicerButtons: ds && page ? slicerButton : undefined,
   });
   const help = helpTab({ shortcuts: () => setShortcutsOpen(true) });
   const fileMenu: MenuItem[] = [
@@ -844,11 +935,16 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   ];
   const view_ = viewTab({
     prefs: viewPrefs, setPrefs: setViewPrefs, setPageView, movable: ds !== undefined || folder !== undefined, offReport,
+    mobile: ds && page ? { on: mobile, disabled: phone && !hasMobile(page), toggle: () => { setMobileChosen(!mobile); setZoom(undefined); setSelected(undefined); } } : undefined,
     panes: {
       filters: { shown: filtersOpen, toggle: () => setFiltersOpen((o) => !o) },
-      viz: ds ? { shown: vizOpen, toggle: () => setVizOpen((o) => !o) } : undefined,
-      data: ds ? { shown: dataOpen, toggle: () => setDataOpen((o) => !o) } : undefined,
+      viz: ds && !mobile ? { shown: vizOpen, toggle: () => setVizOpen((o) => !o) } : undefined,
+      data: ds && !mobile ? { shown: dataOpen, toggle: () => setDataOpen((o) => !o) } : undefined,
       selection: { shown: selectionPane !== 'off', toggle: () => setSelectionPane((s) => (s === 'off' ? 'open' : 'off')) },
+      ...(ds ? {
+        bookmarks: { shown: bookmarksPane !== 'off', toggle: () => setBookmarksPane((s) => (s === 'off' ? 'open' : 'off')) },
+        sync: { shown: syncPane !== 'off', toggle: () => setSyncPane((s) => (s === 'off' ? 'open' : 'off')) },
+      } : {}),
       performance: performancePaneToggle,
     },
   });
@@ -965,8 +1061,13 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
                 label: p.displayName, icon: <FileText size={16} aria-hidden="true" />, section: i === 0 ? 'Go to page' : undefined,
                 onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', p.displayName]], action: { type: 'page', page: p.name } }),
               })),
+              ...(project.report.bookmarks ?? []).slice(0, 12).map((b, i) => ({
+                label: b.displayName, icon: <BookmarkIcon size={16} aria-hidden="true" />, section: i === 0 ? 'Show a bookmark' : undefined,
+                onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', b.displayName]], action: { type: 'bookmark', bookmark: b.name } }),
+              })),
               { label: 'Back', icon: <Undo2 size={16} aria-hidden="true" />, divider: true, onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', 'Back']], action: { type: 'back' } }) },
-              { label: 'Clear all slicers', icon: <RotateCcw size={16} aria-hidden="true" />, onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', 'Clear all slicers']], action: { type: 'clearSlicers' } }) },
+              { label: 'Clear all slicers', icon: <RotateCcw size={16} aria-hidden="true" />, onSelect: () => slicerButton('clearSlicers') },
+              { label: 'Apply all slicers', icon: <ApplySlicers size={16} aria-hidden="true" />, onSelect: () => slicerButton('applySlicers') },
               { label: 'Web address', icon: <Link size={16} aria-hidden="true" />, onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', 'Open link']], action: { type: 'web', url: '' } }) },
             ],
           },
@@ -993,11 +1094,14 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
             onSelect: () => { selectView('model'); setRelationshipRequest((n) => n + 1); },
           }],
         },
-        { id: 'calculations', label: 'Calculations', commands: [measureCommand, quickMeasureCommand] },
+        { id: 'calculations', label: 'Calculations', commands: [measureCommand, quickMeasureCommand, ...formulaCommands] },
         {
           id: 'time', label: 'Calendars', commands: [{
             id: 'date-table', label: 'Date table', icon: <CalendarDays size={20} aria-hidden="true" />,
             title: 'Make a table of every day with its year, quarter and month, related to your dates', onSelect: () => setDateDialog('table'),
+          }, {
+            id: 'mark-date-table', label: 'Mark as date table', icon: <DateMark size={20} aria-hidden="true" />, disabled: noTables,
+            title: 'Use a date table of your own for time comparisons', onSelect: () => setDateDialog('mark'),
           }, {
             id: 'time-comparison', label: 'Time comparison', icon: <CalendarClock size={20} aria-hidden="true" />,
             title: 'Make measures such as year to date and the change from last year', onSelect: () => setDateDialog('compare'),
@@ -1135,23 +1239,23 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               project={project} state={sql} onState={setSql}
               onSaved={() => { if (ds) onProjectChange?.(datasetProject(ds, project.project.name)); }}
             />
-          ) : onData ? <DataView project={project} onStatus={setDataStatus} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
+          ) : onData ? <DataView project={project} onStatus={setDataStatus} onTable={noteTable} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
             <>
               <div
                 id={PAGE_STAGE_ID} className={ds ? 'odx-shell__stage odx-shell__stage--build' : 'odx-shell__stage'}
                 role={page ? 'tabpanel' : undefined} aria-labelledby={page ? pageTabId(pageIndex) : undefined}
               >
-                {page
+                {shown
                   ? (
                     <QueryRunContext.Provider value={queries}>
                     <ElementActionContext.Provider value={elementActions}>
                     <Canvas tracker={liveTracker}
-                      key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
+                      key={mobile ? `${shown.name} phone` : shown.name} project={project} page={shown} state={state} dispatch={onPageAction} grouping={grouping}
                       selected={selected} onSelect={chooseVisual} menus canvasRef={liveCanvas}
-                      editing={canvasEditing ?? layoutEditing} renderEmpty={renderEmpty}
+                      editing={canvasEditing ?? mobileEditing ?? layoutEditing} renderEmpty={renderEmpty}
                       view={{
                         gridlines: viewPrefs.gridlines, snap: viewPrefs.snap, lock: viewPrefs.lock,
-                        fit: viewPrefs.pageView, zoom, onScale: setScale,
+                        fit: mobile ? (phone ? 'width' : 'actual') : viewPrefs.pageView, zoom, onScale: setScale,
                       }}
                     />
                     </ElementActionContext.Provider>
@@ -1159,6 +1263,12 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}
                 {editable && page.visuals.length === 0 && <EmptyCanvas onAdd={(t) => addOfType(t)} onSuggest={() => void suggestCharts()} onTemplate={setTemplateId} onAddData={model.tables.length === 0 ? () => addPicker.current?.click() : undefined} />}
+                {mobileEditable && page.visuals.length > 0 && !hasMobile(page) && (
+                  <div className="odx-phone-empty">
+                    <p>Nothing is on this page&apos;s phone layout yet.</p>
+                    <Button variant="primary" onClick={() => edit((r) => arrangeMobile(r, page.name))}>Arrange automatically</Button>
+                  </div>
+                )}
                 {toast && <Toast tone={toast.tone} message={toast.message} onDismiss={dismissNotice} />}
               </div>
               {pages.length > 0 && <PageTabs pages={pages} current={pageIndex} onSelect={selectPage} editing={pageEditing} />}
@@ -1175,6 +1285,31 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               onToggleHidden={editable ? hideVisual : undefined}
               onMove={editable ? (n, to) => edit((r) => moveOrder(r, n, to)) : undefined}
             />
+          </SidePane>
+        )}
+        {ds && page && !offReport && bookmarksPane !== 'off' && (
+          <SidePane
+            title="Bookmarks" open={bookmarksPane === 'open'} className="odx-sidepane--selection"
+            onToggle={() => setBookmarksPane((x) => (x === 'open' ? 'collapsed' : 'open'))}
+          >
+            <BookmarksPane
+              report={project.report} edit={edit} onShow={showBookmark}
+              onAdd={() => { edit((r) => addBookmark(r, page.name, state).report); }}
+              onUpdate={(b) => { if (edit((r) => updateBookmark(r, b.name, page.name, state))) say('success', `${b.displayName} now keeps this view.`); }}
+            />
+          </SidePane>
+        )}
+        {ds && page && !offReport && syncPane !== 'off' && (
+          <SidePane
+            title="Sync slicers" open={syncPane === 'open'} className="odx-sidepane--selection"
+            onToggle={() => setSyncPane((x) => (x === 'open' ? 'collapsed' : 'open'))}
+          >
+            <SyncPane report={project.report} visual={visual} edit={edit} />
+          </SidePane>
+        )}
+        {mobileEditable && (
+          <SidePane title="Page visuals" open={mobilePaneOpen} onToggle={() => setMobilePaneOpen((o) => !o)} className="odx-sidepane--build">
+            <MobilePane page={page} describe={describe} edit={edit} onSelect={(n) => selectVisual(n)} onDone={() => { setMobileChosen(false); setSelected(undefined); }} />
           </SidePane>
         )}
         {page && !offReport && performancePane !== 'off' && (
@@ -1253,6 +1388,8 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               else say('success', `Table ${table} made and related to your dates. Use its fields on axes and in slicers.`);
             }}
           />
+          <MarkDateDialog open={dateDialog === 'mark'} ds={ds} onClose={() => setDateDialog(undefined)} onDone={(message) => { refreshModel(); say('success', message); }} />
+          <FormulaDialog target={formulaDialog} model={model} onSubmit={makeFormula} onClose={() => setFormulaDialog(undefined)} />
           <TimeComparisonDialog
             open={dateDialog === 'compare'} ds={ds} onClose={() => setDateDialog(undefined)} onMakeDates={() => setDateDialog('table')}
             onDone={(added, problems) => {
