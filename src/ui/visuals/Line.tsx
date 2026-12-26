@@ -1,7 +1,7 @@
 import type { Literal } from '../../report/types';
 import { boolProp, numProp } from '../theme';
 import {
-  axisStyle, chartModel, EChart, highlightOnClick, legendGrid, legendOption, SELECTED_BORDER, type ChartModel,
+  axisStyle, chartLegend, chartModel, EChart, highlightOnClick, legendGrid, SELECTED_BORDER, type ChartModel,
 } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
@@ -58,7 +58,7 @@ export function Line(props: VisualProps) {
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
     ...(area ? { areaStyle: { color: s.color, opacity: AREA_OPACITY } } : {}),
   });
-  const legend = m.legend && legendOption(props, m.series.map((s) => s.name));
+  const legend = chartLegend(props, m);
   const option = {
     grid: legendGrid(props, legend, { left: 4, right: 12, top: 12, bottom: 4 }),
     tooltip: { trigger: 'axis' },

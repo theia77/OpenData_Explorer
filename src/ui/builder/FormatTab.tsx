@@ -80,8 +80,9 @@ function SeriesColours({ view, edit }: { view: VisualProps; edit: Edit }) {
     series = m.slices;
   } else {
     const m = chartModel(view, data);
-    if ('unsupported' in m || (m.series.length < 2 && !m.legend)) return null;
-    series = m.series;
+    if ('unsupported' in m) return null;
+    series = [...m.series, ...(m.lines ?? [])];
+    if (series.length < 2 && !m.legend) return null;
   }
   const v = view.visual.name;
   return (
@@ -128,7 +129,7 @@ export function FormatTab({ visual, view, edit }: Props) {
   const labelColour = theme.textClasses.label?.color ?? theme.foreground;
   const isCard = visual.type === 'card';
   const isPie = visual.type === 'pieChart' || visual.type === 'donutChart';
-  const hasLegend = takes(visual.type, 'legend') && (isPie || Boolean(visual.roles.Series?.length) || (visual.roles.Y?.length ?? 0) > 1);
+  const hasLegend = takes(visual.type, 'legend') && (isPie || Boolean(visual.roles.Series?.length) || (visual.roles.Y?.length ?? 0) + (visual.roles.Y2?.length ?? 0) > 1);
   const manySeries = isPie || hasLegend;
 
   return (
@@ -163,7 +164,7 @@ export function FormatTab({ visual, view, edit }: Props) {
           <Check label="Bold title" checked={get('title', 'bold') === true} onChange={(on) => set('title', 'bold', on, false)} />
         </Section>
       )}
-      {spec.color && !visual.roles.Series && (visual.roles.Y?.length ?? 1) < 2 && (
+      {spec.color && !visual.roles.Series && (visual.roles.Y?.length ?? 1) < 2 && !visual.roles.Y2 && (
         <Section title="Colour">
           <div className="odx-swatches" role="group" aria-label="Colour">
             {theme.dataColors.map((c, i) => {
@@ -204,10 +205,34 @@ export function FormatTab({ visual, view, edit }: Props) {
         <Section title="Axes">
           <Check label="Show value axis" checked={get('valueAxis', 'show') !== false} onChange={(on) => set('valueAxis', 'show', on, false)} />
           <Check label="Show gridlines" checked={get('valueAxis', 'gridlineShow') !== false} onChange={(on) => set('valueAxis', 'gridlineShow', on, false)} />
+          {visual.roles.Y2 && <Check label="Separate axis for the line" checked={get('valueAxis', 'secShow') !== false} onChange={(on) => set('valueAxis', 'secShow', on, false)} />}
           <div className="odx-fmt__grid">
             {numberOf('Value text size', 'valueAxis', 'fontSize', labelSize)}
             {numberOf('Category text size', 'categoryAxis', 'fontSize', labelSize)}
           </div>
+        </Section>
+      )}
+      {visual.type === 'pivotTable' && (
+        <Section title="Rows and totals">
+          {(visual.roles.Rows?.length ?? 0) > 1 && (
+            <Check label="Open all rows" checked={get('rowHeaders', 'expandAll') === true} onChange={(on) => set('rowHeaders', 'expandAll', on, false)} />
+          )}
+          <Check label="Show row totals" checked={get('subTotals', 'rowSubtotals') !== false} onChange={(on) => set('subTotals', 'rowSubtotals', on, false)} />
+          {visual.roles.Columns && (
+            <Check label="Show column totals" checked={get('subTotals', 'columnSubtotals') !== false} onChange={(on) => set('subTotals', 'columnSubtotals', on, false)} />
+          )}
+        </Section>
+      )}
+      {visual.type === 'kpi' && (
+        <Section title="Target">
+          <label className="odx-fmt__row">
+            <span>Good is</span>
+            <select className="odx-input odx-fmt__grow" aria-label="Good is" value={String(get('status', 'direction') ?? 'Positive')} onChange={(e) => set('status', 'direction', e.target.value, false)}>
+              <option value="Positive">High</option>
+              <option value="Negative">Low</option>
+            </select>
+          </label>
+          <div className="odx-fmt__grid">{numberOf('Value size', 'indicator', 'fontSize', theme.textClasses.callout?.fontSize ?? 28)}</div>
         </Section>
       )}
       {spec.sort && (

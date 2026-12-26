@@ -42,6 +42,8 @@ export type VisualData =
     selected?: Literal[];
     /** Charts with a legend: the result of spec.categoryQuery (the categories in display order). */
     categories?: QueryResult;
+    /** A matrix: the results of spec.matrix.levels, in that order. */
+    levels?: QueryResult[];
   }
   | { status: 'unsupported'; reason: string };
 
@@ -78,7 +80,13 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
       if ('unsupported' in result) return done({ status: 'unsupported', reason: result.reason });
       const cats = spec.categoryQuery && await evaluator.evaluate(spec.categoryQuery);
       if (cats && 'unsupported' in cats) return done({ status: 'unsupported', reason: cats.reason });
-      const base = { status: 'ready' as const, spec, result, ...(cats ? { categories: cats } : {}) };
+      const levels: QueryResult[] = [];
+      for (const l of spec.matrix?.levels ?? []) {
+        const r = await evaluator.evaluate(l.query);
+        if ('unsupported' in r) return done({ status: 'unsupported', reason: r.reason });
+        levels.push(r);
+      }
+      const base = { status: 'ready' as const, spec, result, ...(cats ? { categories: cats } : {}), ...(spec.matrix ? { levels } : {}) };
       if (plan.selected) return done({ ...base, selected: plan.selected });
       if (plan.highlightReason !== undefined) return done({ status: 'unsupported', reason: plan.highlightReason });
       if (!plan.hSpec) return done(base);
@@ -129,15 +137,15 @@ export function fieldFormat(model: Model, f: FieldRef): string | undefined {
 export type LabelFormat = (v: Literal, formatString: string | undefined, scaleMax: number) => string;
 
 /**
- * The formatter for data labels set by `labelDisplayUnits` / `labelPrecision` in `objects[obj]`, or the reason it
+ * The formatter for data labels set by `labelDisplayUnits` / `labelPrecision` (or another prefix) in `objects[obj]`, or the reason it
  * cannot be honoured (an unknown unit code, or a precision without a display unit, which Power BI applies to the
  * format string itself).
  */
-export function labelFormat(objs: Record<string, unknown>, obj: string, grouping: NumberGrouping): LabelFormat | { unsupported: string } {
-  const code = objectProp(objs, obj, 'labelDisplayUnits');
-  const precision = objectProp(objs, obj, 'labelPrecision');
+export function labelFormat(objs: Record<string, unknown>, obj: string, grouping: NumberGrouping, prefix = 'label'): LabelFormat | { unsupported: string } {
+  const code = objectProp(objs, obj, `${prefix}DisplayUnits`);
+  const precision = objectProp(objs, obj, `${prefix}Precision`);
   // A present value that is not a number literal is not understood: falling back to Auto would guess.
-  if (code !== undefined && typeof code !== 'number') return { unsupported: `${obj}.labelDisplayUnits ${String(code)}` };
+  if (code !== undefined && typeof code !== 'number') return { unsupported: `${obj}.${prefix}DisplayUnits ${String(code)}` };
   let unit: DisplayUnit;
   try {
     unit = displayUnitFromPbi(typeof code === 'number' ? code : undefined);
@@ -145,7 +153,7 @@ export function labelFormat(objs: Record<string, unknown>, obj: string, grouping
     return { unsupported: message(e) };
   }
   if (precision !== undefined && (typeof precision !== 'number' || unit === 'none')) {
-    return { unsupported: `${obj}.labelPrecision ${String(precision)}` };
+    return { unsupported: `${obj}.${prefix}Precision ${String(precision)}` };
   }
   const decimals = typeof precision === 'number' ? precision : undefined;
   return (v, fs, scaleMax) => (typeof v === 'number'

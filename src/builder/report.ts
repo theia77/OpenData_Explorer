@@ -57,19 +57,27 @@ export interface Rect { x: number; y: number; width: number; height: number }
 export const DEFAULT_SIZE: Record<BuilderVisualType, { width: number; height: number }> = {
   clusteredBarChart: { width: 560, height: 320 },
   clusteredColumnChart: { width: 560, height: 320 },
+  barChart: { width: 560, height: 320 },
+  columnChart: { width: 560, height: 320 },
+  hundredPercentStackedBarChart: { width: 560, height: 320 },
+  hundredPercentStackedColumnChart: { width: 560, height: 320 },
+  lineClusteredColumnComboChart: { width: 560, height: 320 },
+  lineStackedColumnComboChart: { width: 560, height: 320 },
   lineChart: { width: 560, height: 320 },
   areaChart: { width: 560, height: 320 },
   pieChart: { width: 400, height: 320 },
   donutChart: { width: 400, height: 320 },
   scatterChart: { width: 560, height: 320 },
   card: { width: 240, height: 128 },
+  kpi: { width: 280, height: 176 },
   tableEx: { width: 560, height: 320 },
+  pivotTable: { width: 560, height: 320 },
   slicer: { width: 240, height: 280 },
   textbox: { width: 560, height: 64 },
 };
 
 /** Types whose title shows by default (Power BI hides it on cards, tables, slicers and text boxes). */
-const TITLED = new Set<string>(['clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart', 'pieChart', 'donutChart', 'scatterChart']);
+const TITLED = new Set<string>([...LEGEND_CHARTS, 'pieChart', 'donutChart', 'scatterChart', 'kpi']);
 
 const NUMERIC: DataType[] = ['int64', 'double', 'decimal'];
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -204,8 +212,10 @@ export function autoTitle(v: Visual): string {
   switch (v.type) {
     case 'scatterChart': values = [...names('X'), ...names('Y')]; groups = names('Category'); break;
     case 'card': case 'tableEx': case 'slicer': values = names('Values'); break;
+    case 'pivotTable': values = names('Values'); groups = [...names('Rows'), ...names('Columns')]; break;
+    case 'kpi': values = [...names('Indicator'), ...names('Goal')]; groups = names('TrendLine'); break;
     case 'textbox': break;
-    default: values = names('Y'); groups = [...names('Category'), ...names('Series')];
+    default: values = [...names('Y'), ...names('Y2')]; groups = [...names('Category'), ...names('Series')];
   }
   const head = joinNames(values);
   if (groups.length === 0) return head;
@@ -346,6 +356,9 @@ export function suggestRole(visual: Visual, field: FieldRef, model: Model): stri
       throw e;
     }
   }).sort((a, b) => rank(a) - rank(b));
+  // The second number ticked in a combo chart is its line.
+  const line = fits.find((s) => s.role === 'Y2');
+  if (numeric && line && visual.roles.Y?.length && !visual.roles.Y2?.length) return line.role;
   const hasRoom = (s: RoleSpec) => (visual.roles[s.role]?.length ?? 0) < (s.max ?? Infinity);
   return (fits.find(hasRoom) ?? fits.find((s) => s.max === 1))?.role;
 }

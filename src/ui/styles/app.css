@@ -1411,3 +1411,16 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-update__version { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .odx-update__check { padding: 4px 0; border: 0; background: none; color: var(--odx-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .odx-update__check:disabled { color: var(--odx-text-2); cursor: default; }
+
+/* Matrix and KPI. Their colours and type come from the report's theme, set where they are drawn. */
+.odx-matrix__toggle, .odx-matrix__space { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 2px; vertical-align: middle; }
+.odx-matrix__toggle { padding: 0; border: 0; border-radius: 3px; background: transparent; color: inherit; cursor: pointer; }
+.odx-matrix__toggle:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.odx-matrix__note { padding: 3px 8px; font-style: italic; opacity: 0.7; }
+.odx-matrix { width: 100%; height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 45%, transparent) transparent; }
+.odx-kpi { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; }
+.odx-kpi__text { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.odx-kpi__trend { flex: 0 0 32%; min-height: 0; pointer-events: none; }
+.odx-kpi__value { font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.odx-kpi__mark { margin-left: 0.25em; font-size: 0.6em; }
+.odx-kpi__goal { white-space: nowrap; }

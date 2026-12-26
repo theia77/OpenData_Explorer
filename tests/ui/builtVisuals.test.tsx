@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import * as echarts from 'echarts/core';
 import type { LoadedProject } from '../../src/app/loadProject';
 import type { Evaluator, QueryResult } from '../../src/dax/evaluator';
@@ -11,6 +11,8 @@ import type { FieldRef, Report } from '../../src/report/types';
 import { EvaluatorContext } from '../../src/ui/visuals/useVisualData';
 import { visualRegistry } from '../../src/ui/visuals/registry';
 import { emptyInteractionState } from '../../src/ui/interaction';
+import { kpiModel } from '../../src/ui/visuals/Kpi';
+import { onColour, shares } from '../../src/ui/visuals/Stacked';
 import { addField, addVisual, findVisual, newBuiltReport, type BuilderVisualType } from '../../src/builder/report';
 
 vi.mock('echarts/core', () => ({
@@ -155,5 +157,87 @@ describe('scatter', () => {
     expect(o.series[0].data.map((d: Option) => d.value)).toEqual([[10, 2], [4, 1]]);
     expect(o.tooltip.formatter({ dataIndex: 1 })).toBe('(Blank)<br/>Sum of amount: 4<br/>Sum of qty: 1');
     expect(screen.getByRole('note').textContent).toBe('1 point has a blank X or Y value and is not shown');
+  });
+});
+
+describe('stacked and combo charts', () => {
+  const two = { Category: ['region'], Y: ['amount', 'qty'] };
+  const rows = (k: string[]) => [{ g0: 'North', [k[0]]: 30, [k[1]]: 10 }, { g0: 'South', [k[0]]: 0, [k[1]]: null }];
+
+  test('stackedSeriesShareOneStackAndALegend', async () => {
+    show('columnChart', two, stub(rows));
+    const o = await waitForChart();
+    expect(new Set(o.series.map((s: Option) => s.stack))).toEqual(new Set(['all']));
+    expect(o.series.map((s: Option) => s.data)).toEqual([[30, 0], [10, '-']]);
+    expect(o.legend.data).toHaveLength(2);
+    expect(o.xAxis.type).toBe('category');
+  });
+
+  test('aFullStackDrawsSharesAndShowsTheRealValueWhenPointedAt', async () => {
+    show('hundredPercentStackedBarChart', two, stub(rows));
+    const o = await waitForChart();
+    expect(o.series.map((s: Option) => s.data)).toEqual([[0.75, '-'], [0.25, '-']]);
+    expect(o.xAxis.axisLabel.formatter(0.5)).toBe('50%');
+    expect(o.series[0].tooltip.formatter({ dataIndex: 0 })).toMatch(/North<br\/>.*<b>30<\/b> \(75\.0%\)/);
+  });
+
+  test('aFullStackWithANegativeValueSaysWhy', async () => {
+    show('hundredPercentStackedColumnChart', two, stub((k) => [{ g0: 'North', [k[0]]: 5, [k[1]]: -1 }]));
+    expect(await screen.findByText(/a 100% chart with negative values/)).toBeTruthy();
+    expect(shares([{ values: [1] }, { values: [3] }])).toEqual([[0.25], [0.75]]);
+  });
+
+  test('theLineOfAComboChartHasItsOwnScale', async () => {
+    show('lineClusteredColumnComboChart', { Category: ['region'], Y: ['amount'], Y2: ['qty'] }, stub(rows));
+    const o = await waitForChart();
+    expect(o.series.map((s: Option) => [s.type, s.yAxisIndex])).toEqual([['bar', undefined], ['line', 1]]);
+    expect(o.yAxis).toHaveLength(2);
+    expect(o.series[0].stack).toBeUndefined();
+    expect(o.series[0].itemStyle.color).not.toBe(o.series[1].color);
+  });
+
+  test('labelsStayReadableOnTheirBars', () => {
+    expect(onColour('#117865')).toBe('#FFFFFF');
+    expect(onColour('#E8A800')).toBe('#252423');
+  });
+});
+
+describe('matrix', () => {
+  const data = stub(() => []);
+  data.evaluate = async (q) => {
+    const [k] = shownKeys(q);
+    const depth = q.groupBy.length;
+    if (depth === 0) return { rows: [{ [k]: 100 }] };
+    if (depth === 1) return { rows: [{ g0: 'North', [k]: 60 }, { g0: 'South', [k]: 40 }] };
+    return { rows: [{ g0: 'North', g1: 'Tea', [k]: 45 }, { g0: 'North', g1: 'Coffee', [k]: 15 }, { g0: 'South', g1: 'Tea', [k]: 40 }] };
+  };
+  const table = () => screen.getAllByRole('row').map((r) => r.textContent);
+
+  test('rowsOpenAndCloseUnderTheirSubtotal', async () => {
+    show('pivotTable', { Rows: ['region', 'product'], Values: ['amount'] }, data);
+    const open = await screen.findByRole('button', { name: 'Expand North' });
+    expect(table().slice(1)).toEqual(['North60', 'South40', 'Total100']);
+    fireEvent.click(open);
+    expect(table().slice(1)).toEqual(['North60', 'Tea45', 'Coffee15', 'South40', 'Total100']);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse North' }));
+    expect(table().slice(1)).toEqual(['North60', 'South40', 'Total100']);
+  });
+});
+
+describe('kpi', () => {
+  test('theLastPointIsComparedWithItsTarget', async () => {
+    show('kpi', { Indicator: ['amount'], Goal: ['qty'], TrendLine: ['region'] }, stub((k) => [{ g0: 'a', [k[0]]: 50, [k[1]]: 80 }, { g0: 'b', [k[0]]: 90, [k[1]]: 80 }]));
+    expect((await screen.findByText(/^Goal:/)).textContent).toBe('Goal: 80 (+12.5%)');
+    expect(screen.getByRole('group').getAttribute('aria-label')).toMatch(/90, target met$/);
+    expect((await waitForChart()).series[0].data).toEqual([50, 90]);
+  });
+
+  test('lowCanBeGoodAndABlankOrZeroTargetGivesNoPercent', () => {
+    expect(kpiModel([5], [10], true).met).toBe(true);
+    expect(kpiModel([5], [10], false).met).toBe(false);
+    expect(kpiModel([5], [0], false)).toMatchObject({ met: true });
+    expect(kpiModel([5], [0], false).distance).toBeUndefined();
+    expect(kpiModel([5], [null], false).met).toBeUndefined();
+    expect(kpiModel([], undefined, false).value).toBeNull();
   });
 });

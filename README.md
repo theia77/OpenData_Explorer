@@ -80,11 +80,19 @@ In browsers that can write into a folder (Chrome and Edge), you can move, resize
 
 An empty page offers **Build your first visual** with a few quick starts. The Report view has three panes:
 
-- **Visualizations**: the 11 visual types (column, bar, line, area, pie, donut and scatter charts, card, table, slicer and text box) and the selected visual's wells, such as **X axis**, **Y axis** and **Legend** for a chart. A number in a well can be summarised as Sum, Average, Min, Max, Count or Count (Distinct). The pane also sets the title, data labels, colour and sort.
+- **Visualizations**: the 19 visual types (column and bar charts side by side, stacked or 100% stacked; line, area, line and column, pie, donut and scatter charts; card, KPI, table, matrix, slicer and text box) and the selected visual's wells, such as **X axis**, **Y axis** and **Legend** for a chart. A number in a well can be summarised as Sum, Average, Min, Max, Count or Count (Distinct). The pane also sets the title, data labels, colour and sort.
 - **Data**: every table's columns and measures. Tick a field to add it to the selected visual (or to a new one), drag it onto a well, the canvas or the Filters pane, or use its menu: **Add to visual filters**, **Add to page filters**, **Add to report filters**, and **Edit measure** or **Delete measure** for a measure.
 - **Filters**: filters on this visual, on this page and on all pages, each with its values to tick. A visual with any of them in force has a small filter icon at its top right; point at it to see the filters. In a report you build here the icon always shows, also in pictures and PDFs (the filters themselves are not written there). Slicer selections are not listed.
 
 On the canvas you move and resize visuals; a visual's menu has **Duplicate** and **Delete**. Pages can be added with **New page** and renamed or deleted from the page options (**Rename page**, **Delete page**). Report edits can be undone with **Undo** (Ctrl+Z) and redone with **Redo** (Ctrl+Y). Clicking a bar or column in a chart highlights it in the page's other visuals (Ctrl-click adds to the highlight), and slicers filter the page.
+
+Some visuals need a word more:
+
+- **Matrix**: fields in **Rows** nest, and the arrow beside a row opens it. **Columns** takes one field. Every subtotal is worked out from the data itself, so the total of an average is the real average. Under Format you can open all rows and turn the totals off.
+- **KPI**: a value against its **Target**. With a **Trend axis** (usually a date) it shows the value at the last point of the trend, not the total, with the trend below it. Green means the target is met; choose under Format whether high or low is good.
+- **Line and column chart**: the line has its own scale on the right unless you turn that off, and a **Legend** splits the columns only.
+
+Clicking another visual filters stacked charts, line charts and matrices; side by side bars and columns are dimmed instead.
 
 ### Measures
 
@@ -160,7 +168,7 @@ To set it up in your own Supabase project:
 
 This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts`, `src/m/toSql.ts`). It applies to imported data and to `.pbip` projects alike.
 
-**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `lineChart`, `areaChart`, `pieChart`, `donutChart`, `scatterChart`, `tableEx` (table), `textbox`.
+**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `barChart`, `columnChart` (stacked), `hundredPercentStackedBarChart`, `hundredPercentStackedColumnChart`, `lineClusteredColumnComboChart`, `lineStackedColumnComboChart`, `lineChart`, `areaChart`, `pieChart`, `donutChart`, `scatterChart`, `tableEx` (table), `pivotTable` (matrix, with one column field), `kpi`, `textbox`.
 
 **DAX:**
 - Aggregates: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTROWS`, `DISTINCTCOUNT`.

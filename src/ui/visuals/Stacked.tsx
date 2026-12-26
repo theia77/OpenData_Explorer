@@ -1,0 +1,123 @@
+import type { Literal } from '../../report/types';
+import { STACKED_CHARTS } from '../../builder/roles';
+import { boolProp, strProp } from '../theme';
+import {
+  axisStyle, chartLegend, chartModel, EChart, escapeHtml, highlightOnClick, legendGrid, SELECTED_BORDER, type ChartModel,
+} from './BarColumn';
+import { Placeholder, Spinner } from './Placeholder';
+import type { VisualProps } from './registry';
+import { useVisualData } from './useVisualData';
+
+const FULL = new Set(['hundredPercentStackedBarChart', 'hundredPercentStackedColumnChart']);
+const HORIZONTAL = new Set(['barChart', 'hundredPercentStackedBarChart']);
+
+/** Text that can be read on a bar of this colour. */
+export function onColour(colour: string): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour);
+  if (!m) return '#252423';
+  const [r, g, b] = m.slice(1).map((h) => {
+    const c = parseInt(h, 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#252423' : '#FFFFFF';
+}
+
+/** Each series' part of its category's total, from 0 to 1; undefined when a value is negative and has no such part. */
+export function shares(series: Pick<ChartModel['series'][number], 'values'>[]): (number | null)[][] | undefined {
+  const at = (v: Literal) => (typeof v === 'number' ? v : 0);
+  if (series.some((s) => s.values.some((v) => at(v) < 0))) return undefined;
+  const totals = (series[0]?.values ?? []).map((_, i) => series.reduce((t, s) => t + at(s.values[i]), 0));
+  return series.map((s) => s.values.map((v, i) => (typeof v === 'number' && totals[i] > 0 ? v / totals[i] : null)));
+}
+
+const percent = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+/**
+ * Stacked and 100% stacked bars and columns, and the two line-and-column charts. Another visual's highlight filters
+ * them, as it does a line chart.
+ */
+export function Stacked(props: VisualProps) {
+  const data = useVisualData(props, { chart: 'filter' });
+  if (data.status === 'loading') return <Spinner />;
+  if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
+  const m = chartModel(props, data);
+  if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
+
+  const { type, objects } = props.visual;
+  const horizontal = HORIZONTAL.has(type);
+  const stacked = STACKED_CHARTS.has(type);
+  const parts = FULL.has(type) ? shares(m.series) : undefined;
+  if (FULL.has(type) && !parts) return <Placeholder reason="a 100% chart with negative values" />;
+  const lines = m.lines ?? [];
+  const st = axisStyle(props);
+  const ownLabelColour = strProp(objects, 'labels', 'color');
+
+  const categoryAxis = {
+    type: 'category', data: m.categoryText, inverse: horizontal, axisLabel: { ...st.categoryLabel }, axisTick: { show: false },
+  };
+  const valueAxis = {
+    type: 'value', show: st.showValueAxis, ...(parts ? { min: 0, max: 1, interval: 0.25 } : {}),
+    axisLabel: { ...st.valueLabel, formatter: parts ? (v: number) => `${Math.round(v * 100)}%` : m.valueAxisLabel },
+    splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
+  };
+  // The line has a scale of its own unless that is turned off: a rate and an amount rarely fit one scale.
+  const second = lines.length > 0 && (boolProp(objects, 'valueAxis', 'secShow') ?? true);
+  const lineAxis = {
+    type: 'value', show: st.showValueAxis, position: 'right',
+    axisLabel: { ...st.valueLabel, formatter: m.lineAxisLabel }, splitLine: { show: false },
+  };
+
+  const bars = m.series.map((s, k) => ({
+    type: 'bar',
+    name: s.name,
+    ...(stacked ? { stack: 'all' } : {}),
+    data: s.values.map((v, i) => {
+      const value = (parts ? parts[k][i] : v) ?? '-';
+      return m.selected?.[i] ? { value, itemStyle: SELECTED_BORDER } : value;
+    }),
+    itemStyle: { color: s.color },
+    label: {
+      show: st.showDataLabels, position: stacked ? 'inside' : 'top', ...st.dataLabel,
+      ...(stacked ? { color: ownLabelColour ?? onColour(s.color) } : {}),
+      formatter: (p: { dataIndex: number }) => {
+        const part = parts?.[k][p.dataIndex];
+        return parts ? (part ? percent(part) : '') : s.label(s.values[p.dataIndex] ?? null);
+      },
+    },
+    labelLayout: { hideOverlap: true },
+    tooltip: {
+      valueFormatter: (v: Literal) => s.label(v),
+      ...(parts ? {
+        formatter: (p: { dataIndex: number }) => {
+          const part = parts[k][p.dataIndex];
+          return `${escapeHtml(m.categoryText[p.dataIndex])}<br/>${escapeHtml(s.name)}: <b>${escapeHtml(s.label(s.values[p.dataIndex] ?? null))}</b>${part === null ? '' : ` (${percent(part)})`}`;
+        },
+      } : {}),
+    },
+  }));
+  const overlay = lines.map((s) => ({
+    type: 'line',
+    name: s.name,
+    data: s.values.map((v) => v ?? '-'),
+    color: s.color,
+    lineStyle: { width: 3 },
+    symbol: 'circle',
+    symbolSize: 6,
+    label: { show: st.showDataLabels, position: 'top', ...st.dataLabel, formatter: (p: { value: Literal }) => s.label(p.value) },
+    labelLayout: { hideOverlap: true },
+    tooltip: { valueFormatter: (v: Literal) => s.label(v) },
+    ...(second ? { yAxisIndex: 1 } : {}),
+  }));
+  const legend = chartLegend(props, m);
+  const values = second ? [valueAxis, lineAxis] : valueAxis;
+  const option = {
+    grid: legendGrid(props, legend, { left: 4, right: horizontal ? 24 : 8, top: horizontal ? 4 : 20, bottom: 4 }),
+    tooltip: { trigger: lines.length ? 'axis' : 'item' },
+    ...(legend ? { legend } : {}),
+    xAxis: horizontal ? valueAxis : categoryAxis,
+    yAxis: horizontal ? categoryAxis : values,
+    series: [...bars, ...overlay],
+  };
+  // As in the other charts, a click with a legend would select two things at once.
+  return <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />;
+}
