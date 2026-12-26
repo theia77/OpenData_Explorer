@@ -1,3 +1,4 @@
+import { isElement } from '../builder/roles';
 import { sqlIdent, sqlString } from '../engine/engine';
 import type { DaxExpr } from '../dax/ast';
 import { compileQuery, type VisualQuery } from '../dax/compile';
@@ -304,7 +305,7 @@ function matrixQueries(
 
 function build(report: Report, page: Page, whole: Visual, model: Model, s: InteractionState, ignoreHighlight: boolean): VisualSpec | null {
   const visual = drillView(whole, s.drill);
-  if (visual.type === 'textbox') return null;
+  if (visual.type === 'textbox' || isElement(visual.type)) return null;
   const roleUses = VISUAL_ROLES[visual.type] ?? fail(`visual type ${visual.type}`);
   if (visual.unsupported) fail(visual.unsupported);
   for (const role of Object.keys(visual.roles)) if (!roleUses[role]) fail(`role ${role} of ${visual.type}`);

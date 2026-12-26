@@ -1,3 +1,4 @@
+import { ELEMENT_TYPES } from '../../src/builder/roles';
 import { describe, expect, test } from 'vitest';
 import { objectProp } from '../../src/report/load';
 import type { FieldRef, Report, Visual } from '../../src/report/types';
@@ -157,7 +158,7 @@ describe('role spec', () => {
     expect(wells('tableEx')).toEqual(['Columns (Values)']);
     expect(wells('slicer')).toEqual(['Field (Values)']);
     expect(wells('textbox')).toEqual([]);
-    expect(VISUAL_TYPES.map((t) => t.type).sort()).toEqual(Object.keys(ROLE_SPEC).sort());
+    expect([...VISUAL_TYPES, ...ELEMENT_TYPES].map((t) => t.type).sort()).toEqual(Object.keys(ROLE_SPEC).sort());
   });
 
   test('everyWellIsARoleTheQueryAccepts', () => {

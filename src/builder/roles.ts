@@ -4,7 +4,11 @@ export type BuilderVisualType =
   | 'barChart' | 'columnChart' | 'hundredPercentStackedBarChart' | 'hundredPercentStackedColumnChart'
   | 'lineClusteredColumnComboChart' | 'lineStackedColumnComboChart'
   | 'pieChart' | 'donutChart' | 'scatterChart'
-  | 'card' | 'kpi' | 'tableEx' | 'pivotTable' | 'slicer' | 'textbox';
+  | 'card' | 'kpi' | 'tableEx' | 'pivotTable' | 'slicer' | 'textbox'
+  | ElementType;
+
+/** What a page holds besides data (src/builder/elements.ts). */
+export type ElementType = 'shape' | 'image' | 'actionButton';
 
 /**
  * A field well of a visual type. `accepts`: 'column' takes a column (a grouping: axis, legend, slicer field);
@@ -65,6 +69,9 @@ export const ROLE_SPEC: Record<BuilderVisualType, RoleSpec[]> = {
   tableEx: [{ role: 'Values', label: 'Columns', accepts: 'any' }],
   slicer: [{ role: 'Values', label: 'Field', accepts: 'column', max: 1 }],
   textbox: [],
+  shape: [],
+  image: [],
+  actionButton: [],
 };
 
 /** The types in the order the Visualizations pane lists them, with their names. */
@@ -89,6 +96,12 @@ export const VISUAL_TYPES: { type: BuilderVisualType; label: string }[] = [
   { type: 'slicer', label: 'Slicer' },
   { type: 'textbox', label: 'Text box' },
 ];
+/** Added from the ribbon's Insert tab only: a chart can't be turned into one, nor one into a chart. */
+export const ELEMENT_TYPES: { type: ElementType; label: string }[] = [
+  { type: 'shape', label: 'Shape' }, { type: 'image', label: 'Image' }, { type: 'actionButton', label: 'Button' },
+];
+export const isElement = (t: string): t is ElementType => ELEMENT_TYPES.some((x) => x.type === t);
+export const labelOfType = (t: string): string => [...VISUAL_TYPES, ...ELEMENT_TYPES].find((x) => x.type === t)?.label ?? t;
 
 /** Which Format options apply to a type. */
 export interface FormatSpec { title: boolean; dataLabels: boolean; color: boolean; sort: boolean }
@@ -113,6 +126,9 @@ export const FORMAT_SPEC: Record<BuilderVisualType, FormatSpec> = {
   tableEx: { title: true, dataLabels: false, color: false, sort: true },
   slicer: { title: true, dataLabels: false, color: false, sort: false },
   textbox: { title: false, dataLabels: false, color: false, sort: false },
+  shape: { title: false, dataLabels: false, color: false, sort: false },
+  image: { title: false, dataLabels: false, color: false, sort: false },
+  actionButton: { title: false, dataLabels: false, color: false, sort: false },
 };
 
 export const isBuilderType = (t: string): t is BuilderVisualType => Object.prototype.hasOwnProperty.call(ROLE_SPEC, t);

@@ -1,6 +1,6 @@
 import {
-  CalendarDays, CaseSensitive, ChartArea, ChartBarBig, ChartColumnBig, ChartLine, ChartPie, ChartScatter, Donut, Hash,
-  ListFilter, Sigma, SquareFunction, Table2, TableMatrix, Target, ToggleLeft, Type, type AppIcon,
+  ButtonIcon, CalendarDays, CaseSensitive, ChartArea, ChartBarBig, ChartColumnBig, ChartLine, ChartPie, ChartScatter, Donut, Hash,
+  Image, ListFilter, Shapes, Sigma, SquareFunction, Table2, TableMatrix, Target, ToggleLeft, Type, type AppIcon,
 } from '../icons';
 import type { BuilderVisualType } from '../../builder/report';
 import type { DataType } from '../../model/types';
@@ -27,6 +27,9 @@ export const VISUAL_ICONS: Record<BuilderVisualType, AppIcon> = {
   pivotTable: TableMatrix,
   slicer: ListFilter,
   textbox: Type,
+  shape: Shapes,
+  image: Image,
+  actionButton: ButtonIcon,
 };
 
 /** The icon of a field in the Data pane: Σ for numbers, Aa for text, a calendar for dates, fx for measures. */

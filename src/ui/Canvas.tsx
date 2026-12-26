@@ -3,6 +3,7 @@ import {
   type ReactNode, type Ref,
 } from 'react';
 import { sameFieldRef, titledAs, type Rect } from '../builder/report';
+import { isElement } from '../builder/roles';
 import { drillFields, drillInto, drillOf, drillView } from '../query/drill';
 import { DrillBar, drillPath } from './DrillBar';
 import { EXPORT_IGNORE_ATTR } from '../export/export';
@@ -20,7 +21,7 @@ import { activeFilters, FilterMark, type ActiveFilters } from './FilterMark';
 import { VisualMenu } from './VisualMenu';
 import { boolProp, DEFAULT_VISUAL_BORDER, numProp, pageBackground, pt, strProp } from './theme';
 import { Placeholder } from './visuals/Placeholder';
-import { visualRegistry } from './visuals/registry';
+import { elementRegistry, visualRegistry } from './visuals/registry';
 
 interface Props {
   project: LoadedProject;
@@ -110,7 +111,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   const style: CSSProperties = {
     position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: visual.z,
     boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
-    overflow: visual.type === 'slicer' || menuOpen ? 'visible' : 'hidden',
+    overflow: visual.type === 'slicer' || isElement(visual.type) || menuOpen ? 'visible' : 'hidden',
     paddingTop: numProp(vc, 'padding', 'top'), paddingBottom: numProp(vc, 'padding', 'bottom'),
     paddingLeft: numProp(vc, 'padding', 'left'), paddingRight: numProp(vc, 'padding', 'right'),
   };
@@ -367,7 +368,7 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
             const down = mode && at.level < levels.length - 1 && a.type === 'highlight' && a.source === v.name && sameFieldRef(a.field, levels[at.level].field);
             dispatch(down ? { type: 'drill', visual: v.name, to: drillInto(at, a.value) } : a);
           };
-          const Visual = visualRegistry[v.type];
+          const Visual = visualRegistry[v.type] ?? (project.dataset ? elementRegistry?.[v.type] : undefined);
           const empty = renderEmpty?.(whole);
           return (
             <VisualFrame
