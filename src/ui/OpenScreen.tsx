@@ -108,6 +108,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const csvPicker = useRef<HTMLInputElement>(null);
   const excelPicker = useRef<HTMLInputElement>(null);
   const dropZone = useRef<HTMLButtonElement>(null);
+  const problem = useRef<HTMLDivElement>(null);
   const [refocus, setRefocus] = useState(false);
   const busy = status !== '' || imp.status !== '';
   /** The tour is for visitors of the website, not for someone who has the app. */
@@ -119,6 +120,9 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       setRefocus(false);
     }
   }, [refocus, busy]);
+
+  // A file can be opened from the tour, further down than where a problem is told.
+  useEffect(() => { if (error || imp.error) problem.current?.scrollIntoView?.({ block: 'nearest' }); }, [error, imp.error]);
 
   const reset = () => {
     setError('');
@@ -319,7 +323,6 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
                 <span id="odx-drop-hint" className="odx-drop__hint">Or choose several at once. Each file or sheet becomes a table.</span>
               </button>
               <AccountReports busy={busy} onOpen={(row, role) => void openFromAccount(row, role)} />
-              {tour && <Story ask={account?.ask !== undefined} busy={busy} onOpen={() => picker.current?.click()} />}
             </>
           ) : (
             <>
@@ -431,11 +434,12 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
           )}
 
           {(error || imp.error) && (
-            <div className="open-error">
+            <div ref={problem} className="open-error">
               <Banner tone="error" onDismiss={() => { setError(''); imp.clearError(); }}>{error || imp.error}</Banner>
             </div>
           )}
         </div>
+        {tour && section === 'home' && <Story ask={account?.ask !== undefined} busy={busy} onOpen={() => picker.current?.click()} />}
       </main>
       </div>
       <footer className="odx-landing__footer">

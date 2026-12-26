@@ -15,14 +15,14 @@
   img { max-width: 100%; height: auto; display: block; }
   a { color: inherit; }
   a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
-  .wrap { width: min(1080px, 100% - 48px); margin: 0 auto; }
+  .wrap { width: min(1400px, 100% - clamp(48px, 10vw, 240px)); margin: 0 auto; }
 
-  /* Top bar: clear over the dark opening, frosted once the page has scrolled past it. */
+  /* Top bar: clear over the dark opening, light once the page has scrolled past it. */
   .nav { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; justify-content: space-between; align-items: center; padding: 10px 24px; color: #fff;
     border-bottom: 1px solid transparent; transition: background-color .25s var(--ease), color .25s var(--ease), border-color .25s var(--ease); }
-  .nav.solid { color: var(--ink); background: rgba(243, 242, 241, .82); border-bottom-color: var(--line); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+  .nav.solid { color: var(--ink); background: rgba(243, 242, 241, .97); border-bottom-color: var(--line); }
   .nav strong { display: flex; align-items: center; gap: 10px; font-size: 15px; }
-  .mark { width: 24px; height: 24px; border-radius: 5px; background: var(--yellow); }
+  .mark { width: 28px; height: 28px; background: url(./icons/mark.svg) center / contain no-repeat; }
   .nav a { min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; }
 
   .button { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 4px; font-weight: 600; text-decoration: none; background: var(--yellow); color: var(--ink);
@@ -33,41 +33,41 @@
   /* The stage: a tall section whose contents stay put while scrolling turns and zooms the screen. --p runs 0 to 1. */
   .stage { --p: 0; height: 320vh; background: var(--night); color: #fff; }
   .stage__view { position: sticky; top: 0; height: 100vh; min-height: 560px; overflow: hidden; perspective: 1400px; }
-  .hero { position: absolute; inset: 12vh 24px auto; text-align: center; opacity: calc(1 - var(--p) * 4); transform: translateY(calc(var(--p) * -120px)); }
-  .hero h1 { margin: 0 auto 12px; max-width: 18ch; font-size: clamp(32px, 5.2vw, 60px); line-height: 1.08; font-weight: 700; letter-spacing: -.01em; }
-  .hero p { margin: 0 auto 20px; max-width: 52ch; color: var(--night-2); }
-  .screen { position: absolute; left: 50%; top: max(52vh, calc(12vh + 340px)); width: min(960px, 92vw); transform-origin: 50% 0; will-change: transform;
-    transform: translate(-50%, calc(var(--p) * -36vh)) rotateX(calc((1 - min(var(--p) * 2, 1)) * 34deg)) scale(calc(0.86 + var(--p) * 0.34)); }
+  .hero { position: absolute; z-index: 1; inset: 11vh 24px auto; text-align: center; opacity: calc(1 - var(--p) * 4); transform: translateY(calc(var(--p) * -120px)); }
+  .hero h1 { margin: 0 auto 12px; max-width: 18ch; font-size: clamp(34px, 4.8vw, 92px); line-height: 1.04; font-weight: 700; letter-spacing: -.01em; }
+  .hero p { margin: 0 auto 24px; max-width: 52ch; color: var(--night-2); font-size: clamp(16px, 1.1vw, 21px); text-wrap: balance; }
+  .screen { position: absolute; left: 50%; top: max(54vh, calc(11vh + 340px)); width: min(1500px, 92vw, 132vh); transform-origin: 50% 0; will-change: transform;
+    transform: translate(-50%, calc(var(--p) * var(--lift))) rotateX(calc((1 - min(var(--p) * 1.4, 1)) * 38deg)) scale(calc(0.78 + var(--p) * 0.22)); --lift: calc(6vh - max(54vh, 11vh + 340px)); }
   /* A soft glow under the screen that grows as it opens. */
-  .screen::before { content: ""; position: absolute; z-index: -1; inset: 8% 6% -6%; border-radius: 50%;
+  .screen::before { content: ""; position: absolute; z-index: -1; inset: -14% -16% -22%; border-radius: 50%;
     background: radial-gradient(closest-side, rgba(242, 200, 17, .34), rgba(17, 120, 101, .14) 60%, transparent);
-    filter: blur(48px); opacity: calc(.25 + var(--p) * .75); }
+    opacity: calc(.25 + var(--p) * .75); }
   .screen__lid { padding: 10px; border-radius: 12px; background: #3B3A39; border: 1px solid #605E5C; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .7); }
   .screen__lid img { width: 100%; border-radius: 4px; }
   .screen__base { height: 14px; margin: 0 -4%; border-radius: 0 0 14px 14px; background: #484644; }
-  .note { position: absolute; left: 50%; bottom: 4vh; width: min(520px, 100% - 32px); transform: translate(-50%, 18px) scale(.97); opacity: 0; filter: blur(6px);
+  .note { position: absolute; left: 50%; bottom: 4vh; width: min(520px, 100% - 32px); transform: translate(-50%, 18px) scale(.97); opacity: 0; will-change: transform, opacity;
     padding: 14px 18px; border-radius: 6px; background: var(--card); color: var(--ink); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .6);
-    transition: opacity .45s var(--ease), transform .45s var(--ease), filter .45s var(--ease); }
+    transition: opacity .45s var(--ease), transform .45s var(--ease); }
   .note strong { display: block; }
   .note span { color: var(--ink-2); font-size: 14px; }
-  .note.on { opacity: 1; transform: translate(-50%, 0) scale(1); filter: none; }
+  .note.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
 
-  section.plain { padding: 96px 0; }
-  h2 { margin: 0 0 12px; font-size: clamp(26px, 3.4vw, 40px); line-height: 1.15; letter-spacing: -.01em; }
-  .lead { margin: 0 0 40px; max-width: 60ch; color: var(--ink-2); }
-  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .card { position: relative; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--teal); border-radius: 6px; padding: 24px;
+  section.plain { padding: clamp(80px, 13vh, 160px) 0; }
+  h2 { margin: 0 0 12px; font-size: clamp(28px, 3vw, 56px); line-height: 1.1; letter-spacing: -.01em; }
+  .lead { margin: 0 0 40px; max-width: 60ch; color: var(--ink-2); font-size: clamp(16px, 1.05vw, 20px); }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(16px, 1.6vw, 28px); }
+  .card { position: relative; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--teal); border-radius: 6px; padding: clamp(24px, 1.9vw, 36px);
     transition: transform .3s var(--ease), box-shadow .3s var(--ease), border-color .3s var(--ease); }
   .card:hover { transform: translateY(-4px); box-shadow: 0 18px 36px -20px rgba(37, 36, 35, .35); border-top-color: var(--yellow); }
-  .card h3 { margin: 0 0 8px; font-size: 19px; }
+  .card h3 { margin: 0 0 8px; font-size: clamp(19px, 1.3vw, 25px); }
   .card p { margin: 0 0 12px; color: var(--ink-2); }
-  .card ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .card ul { margin: 0; padding-left: 18px; font-size: clamp(14px, .9vw, 17px); }
   /* Small decorative charts at the top of each template card. */
   .mini { display: block; width: 100%; height: auto; margin: 0 0 16px; overflow: visible; }
   .mini .bar { transform-box: fill-box; transform-origin: 50% 100%; }
   .mini .hbar { transform-box: fill-box; transform-origin: 0 50%; }
   .mini .seg { fill: none; stroke-width: 12; stroke-dasharray: var(--seg) 100; stroke-dashoffset: calc(var(--at) * -1); }
-  .split { display: grid; grid-template-columns: 1fr 260px; gap: 64px; align-items: center; }
+  .split { display: grid; grid-template-columns: 1fr clamp(260px, 19vw, 360px); gap: clamp(64px, 8vw, 160px); align-items: center; }
   .phone { padding: 8px; border-radius: 28px; background: var(--night); box-shadow: 0 30px 60px -28px rgba(27, 26, 25, .6); }
   .phone img { border-radius: 20px; }
   .end { position: relative; overflow: hidden; background: var(--night); color: #fff; text-align: center; }
@@ -75,21 +75,21 @@
   .end .lead { color: var(--night-2); margin-inline: auto; }
   footer { padding: 24px; text-align: center; font-size: 13px; color: var(--ink-2); }
 
-  @media (max-width: 760px) { .three, .split { grid-template-columns: 1fr; } .phone { max-width: 260px; margin: 0 auto; } .screen { top: max(60vh, calc(12vh + 400px)); } }
+  @media (max-width: 760px) { .three, .split { grid-template-columns: 1fr; } .phone { max-width: 260px; margin: 0 auto; } .screen { top: max(60vh, calc(12vh + 400px)); --lift: calc(30vh - max(60vh, 12vh + 400px)); } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
   /*
    * Motion. The script puts "moving" on <body> only when motion is allowed; without it (reduced motion, or no
    * script) nothing below applies and the page is simply laid out.
    */
-  /* Headline words rise in from a slight blur, then the line under it and the button. */
-  .moving .hero .w { display: inline-block; opacity: 0; transform: translateY(.45em); filter: blur(8px);
+  /* Headline words rise in, then the line under it and the button. */
+  .moving .hero .w { display: inline-block; opacity: 0; transform: translateY(.45em);
     animation: rise .9s var(--ease) forwards; animation-delay: calc(var(--i) * 70ms + 120ms); }
   .moving .hero p, .moving .hero .button { opacity: 0; animation: rise .9s var(--ease) forwards; }
   .moving .hero p { animation-delay: .55s; }
   .moving .hero .button { animation-delay: .7s; }
   .moving .screen__lid { animation: lift 1.2s var(--ease) .35s both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
   @keyframes lift { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
   /* Blocks further down fade up as they come into view, one after another (--d is the order in their group). */
   .moving .rv { opacity: 0; transform: translateY(28px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
@@ -122,7 +122,7 @@
   .still .stage__view { position: static; height: auto; overflow: visible; padding: 96px 24px 56px; }
   .still .hero { position: static; opacity: 1; transform: none; margin-bottom: 40px; }
   .still .screen { position: static; margin: 0 auto; transform: none; }
-  .still .note { position: static; transform: none; opacity: 1; filter: none; margin: 16px auto 0; }
+  .still .note { position: static; transform: none; opacity: 1; margin: 16px auto 0; }
 </style>
 </head>
 <body class="still">
@@ -139,7 +139,7 @@
         <a class="button" href="./">Open the app</a>
       </div>
       <div class="screen">
-        <div class="screen__lid"><img src="./welcome/desktop.jpg" width="1536" height="639" alt="A sales dashboard in the app: totals, revenue by product, revenue over time and by region"></div>
+        <div class="screen__lid"><img src="./welcome/desktop.webp" width="1920" height="1080" alt="A sales dashboard in the app: totals, buttons to pick a region, revenue over time, by product and by region"></div>
         <div class="screen__base" aria-hidden="true"></div>
       </div>
       <p class="note"><strong>Pick your department</strong><span>Sales, HR and inventory templates ask which column is which, then lay out the page.</span></p>
@@ -168,7 +168,7 @@
         <h2 class="rv" style="--d: 2">Already use Power BI?</h2>
         <p class="lead rv" style="--d: 3">Open a .pbip project to rearrange its visuals and save the layout back, or open a .pbix file to look through its pages. Visuals the app cannot draw say so.</p>
       </div>
-      <div class="phone-float"><div class="phone rv" style="--d: 2"><img src="./welcome/phone.png" width="488" height="799" loading="lazy" alt="The same dashboard shown on a phone-sized screen with its side panes folded"></div></div>
+      <div class="phone-float"><div class="phone rv" style="--d: 2"><img src="./welcome/phone.webp" width="780" height="1560" loading="lazy" alt="The same dashboard shown on a phone-sized screen with its side panes folded"></div></div>
     </div>
   </section>
 
@@ -191,7 +191,7 @@
     var phone = document.querySelector('.phone-float');
     var reveals = document.querySelectorAll('.rv');
 
-    // The top bar turns frosted once the dark opening has scrolled past it. Not motion, so it always runs.
+    // The top bar turns light once the dark opening has scrolled past it. Not motion, so it always runs.
     function bar() { nav.classList.toggle('solid', stage.getBoundingClientRect().bottom <= nav.offsetHeight); }
     window.addEventListener('scroll', bar, { passive: true });
     window.addEventListener('resize', bar);
@@ -204,7 +204,7 @@
     document.querySelectorAll('.card').forEach(function (c) { c.querySelectorAll('li').forEach(function (li, j) { li.style.setProperty('--j', j); }); });
 
     // Scroll sets a target; the stage eases towards it a little each frame, so the screen glides instead of stepping.
-    var target = 0, shown = 0, running = false, first = true;
+    var target = 0, shown = 0, running = false, first = true, last = 0;
     function measure() {
       var box = stage.getBoundingClientRect();
       var p = Math.max(0, Math.min(1, -box.top / (box.height - window.innerHeight)));
@@ -216,10 +216,12 @@
         phone.style.setProperty('--y', (Math.max(-1, Math.min(1, off)) * -40).toFixed(1) + 'px');
       }
       if (first) { shown = target; first = false; }
-      if (!running) { running = true; requestAnimationFrame(step); }
+      if (!running) { running = true; last = 0; requestAnimationFrame(step); }
     }
-    function step() {
-      shown += (target - shown) * 0.14;
+    function step(now) {
+      // By time, not by frame: the same glide on 60 and 144 Hz screens.
+      shown += (target - shown) * (1 - Math.exp(-(last ? Math.min(64, now - last) : 16) / 110));
+      last = now;
       if (Math.abs(target - shown) < 0.0005) shown = target;
       stage.style.setProperty('--p', shown.toFixed(4));
       if (shown !== target) requestAnimationFrame(step); else running = false;
