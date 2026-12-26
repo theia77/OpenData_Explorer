@@ -10,7 +10,7 @@ import { saveReport, type ReportRow } from '../../src/sync/reports';
 import { memoryBackend } from '../helpers/memoryBackend';
 
 vi.mock('echarts/core', () => ({ use: vi.fn(), init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), on: vi.fn() })) }));
-vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {} }));
+vi.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {}, PieChart: {}, ScatterChart: {}, CustomChart: {} }));
 vi.mock('echarts/components', () => ({ GridComponent: {}, TooltipComponent: {}, LegendComponent: {} }));
 vi.mock('echarts/renderers', () => ({ SVGRenderer: {} }));
 const odx = vi.hoisted(() => ({ saveOdx: vi.fn(async () => new Uint8Array([1, 2, 3])), openOdx: vi.fn() }));

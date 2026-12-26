@@ -95,8 +95,8 @@ describe('buildVisualQuery on the reference report', () => {
   });
 
   test('unknownVisualTypeUnsupported', () => {
-    const v = { ...visualOf(overview, 'overview_kpi_operated'), type: 'treemap' };
-    expect(reason(buildVisualQuery(parcelReport, overview, v, parcelModel, noState()))).toBe('visual type treemap');
+    const v = { ...visualOf(overview, 'overview_kpi_operated'), type: 'azureMap' };
+    expect(reason(buildVisualQuery(parcelReport, overview, v, parcelModel, noState()))).toBe('visual type azureMap');
   });
 
   test('textboxHasNoQuery', () => {

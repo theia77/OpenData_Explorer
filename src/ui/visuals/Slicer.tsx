@@ -7,7 +7,7 @@ import {
   type Range as Ends, type Relative,
 } from '../../query/slicer';
 import type { Literal } from '../../report/types';
-import { ChevronDown, Eraser } from '../icons';
+import { Check, ChevronDown, Eraser } from '../icons';
 import { frameColours } from '../../builder/format';
 import { boolProp, numProp, pt, strProp } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
@@ -50,7 +50,8 @@ export function Slicer(props: VisualProps) {
   // The browser's own parts of a date box (its calendar button) follow this.
   const scheme: CSSProperties = { colorScheme: onColour(paper) === '#FFFFFF' ? 'dark' : 'light' };
   const checklist = <Checklist {...props} state={state} values={values} format={fieldFormat(project.model, item.field)} />;
-  const ranged = kind === 'range' || kind === 'relative';
+  const ranged = kind === 'range' || kind === 'relative' || kind === 'text';
+  if (kind === 'text' && type !== 'string') return <Placeholder reason="a text slicer on a column that isn't text" />;
   return (
     <div className="odx-slicer" style={scheme}>
       {(boolProp(objs, 'header', 'show') ?? true) && (
@@ -84,6 +85,8 @@ export function Slicer(props: VisualProps) {
           </Dropdown>
         )}
         {kind === 'list' && checklist}
+        {kind === 'buttons' && <Buttons {...props} state={state} values={values} format={fieldFormat(project.model, item.field)} />}
+        {kind === 'text' && <TextSearch key={current?.op === 'contains' ? current.value : ''} name={item.displayName} current={current?.op === 'contains' ? current.value : ''} onPick={(value) => pick(value === '' ? null : { op: 'contains', value })} />}
       </div>
     </div>
   );
@@ -99,7 +102,8 @@ function Checklist({ visual, state, dispatch, grouping, values, format }: Visual
   const selected = state.slicers.get(visual.name) ?? [];
   const isSelected = (v: Literal) => selected.some((s) => sameLiteral(s, v));
   const choose = (v: Literal | 'all', e: MouseEvent) => {
-    const adds = e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement;
+    // A list slicer's rows are switches; the plain slicer's pick one unless its box is what was clicked.
+    const adds = visual.type === 'listSlicer' || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement;
     let next: Literal[];
     if (v === 'all') next = [];
     else if (adds) next = isSelected(v) ? selected.filter((s) => !sameLiteral(s, v)) : [...selected, v];
@@ -130,6 +134,37 @@ function Checklist({ visual, state, dispatch, grouping, values, format }: Visual
         {found.length > MAX_RENDERED && <li className="odx-slicer__note" role="presentation">{capNote(found.length, 'items', grouping)}</li>}
       </ul>
     </>
+  );
+}
+
+/** The values as tiles. A click picks one, and again lets it go; Ctrl and a click adds. */
+function Buttons({ visual, state, dispatch, grouping, values, format }: VisualProps & { values: Literal[]; format: string | undefined }) {
+  const selected = state.slicers.get(visual.name) ?? [];
+  const isSelected = (v: Literal) => selected.some((s) => sameLiteral(s, v));
+  const choose = (v: Literal, adds: boolean) => dispatch({
+    type: 'slicer', visual: visual.name,
+    values: adds ? (isSelected(v) ? selected.filter((s) => !sameLiteral(s, v)) : [...selected, v]) : selected.length === 1 && isSelected(v) ? [] : [v],
+  });
+  return (
+    <>
+      <div className="odx-slicer__tiles">
+        {values.slice(0, MAX_RENDERED).map((v, i) => (
+          <button key={i} type="button" className="odx-slicer__tile" aria-pressed={isSelected(v)} onClick={(e) => choose(v, e.ctrlKey || e.metaKey)}>{textOf(v, format, grouping)}</button>
+        ))}
+      </div>
+      {values.length > MAX_RENDERED && <div className="odx-slicer__note">{capNote(values.length, 'items', grouping)}</div>}
+    </>
+  );
+}
+
+/** Keeps the rows whose text has these words in it. Nothing changes until Enter or the button. */
+function TextSearch({ name, current, onPick }: { name: string; current: string; onPick: (text: string) => void }) {
+  const [text, setText] = useState(current);
+  return (
+    <form className="odx-slicer__find" onSubmit={(e) => { e.preventDefault(); onPick(text.trim()); }}>
+      <input className="odx-slicer__box" aria-label={`${name} contains`} placeholder="Contains…" value={text} onChange={(e) => setText(e.target.value)} />
+      <button type="submit" className="odx-slicer__tile" aria-label={`Apply to ${name}`} title="Apply" disabled={text.trim() === current}><Check size={14} aria-hidden="true" /></button>
+    </form>
   );
 }
 

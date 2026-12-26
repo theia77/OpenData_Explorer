@@ -1,10 +1,11 @@
 import type { Page, Report, Visual } from '../report/types';
+import { isSlicer } from './roles';
 import { pasteVisual } from './clipboard';
 import { BuilderError, findVisual, mapVisual, nextNumber, pageOf, removeVisual, sameFieldRef, setHidden } from './report';
 
 // Slicers that share what is picked across pages (Power BI's Sync slicers pane).
 
-const fieldOf = (v: Visual) => (v.type === 'slicer' && v.roles.Values?.length === 1 ? v.roles.Values[0].field : undefined);
+const fieldOf = (v: Visual) => (isSlicer(v.type) && v.roles.Values?.length === 1 ? v.roles.Values[0].field : undefined);
 const sameField = (a: Visual, b: Visual) => fieldOf(a) !== undefined && fieldOf(b) !== undefined && sameFieldRef(fieldOf(a)!, fieldOf(b)!);
 const isHidden = (v: Visual) => (v.raw as { isHidden?: boolean } | null)?.isHidden === true;
 

@@ -36,7 +36,7 @@ interface Sql { sql: string; ty: Ty }
 const COLUMN_TY: Record<DataType, Ty> = {
   int64: 'num', double: 'num', decimal: 'num', string: 'str', boolean: 'bool', dateTime: 'date',
 };
-const AGGREGATES = new Set(['COUNTROWS', 'SUM', 'AVERAGE', 'MEDIAN', 'MIN', 'MAX', 'COUNT', 'DISTINCTCOUNT']);
+const AGGREGATES = new Set(['COUNTROWS', 'SUM', 'AVERAGE', 'MEDIAN', 'MIN', 'MAX', 'COUNT', 'COUNTA', 'DISTINCTCOUNT']);
 const COMPARISONS = new Set(['=', '==', '<>', '<', '<=', '>', '>=']);
 const ITERATORS = new Set(['SUMX', 'AVERAGEX', 'MINX', 'MAXX', 'COUNTX']);
 /** What a formula worked out row by row may call. */
@@ -661,12 +661,13 @@ export class SqlCompiler {
         case 'MIN': need(['num', 'date']); inner = `MIN(${c})`; ty = cty; break;
         case 'MAX': need(['num', 'date']); inner = `MAX(${c})`; ty = cty; break;
         case 'COUNT': need(['num', 'str', 'date']); inner = `COUNT(${c})`; break;
+        case 'COUNTA': inner = `COUNT(${c})`; break;
         // DAX DISTINCTCOUNT counts BLANK as one more value; text is compared case-insensitively.
         default: inner = `COUNT(DISTINCT ${cty === 'str' ? `lower(${c})` : c}) + CAST(COUNT(*) > COUNT(${c}) AS BIGINT)`;
       }
     }
     const sub = `(SELECT ${inner} FROM ${this.rowsOf(table, ctx, alias)})`;
-    const isCount = fn === 'COUNTROWS' || fn === 'COUNT' || fn === 'DISTINCTCOUNT';
+    const isCount = fn === 'COUNTROWS' || fn === 'COUNT' || fn === 'COUNTA' || fn === 'DISTINCTCOUNT';
     return { sql: isCount ? `NULLIF(${sub}, 0)` : sub, ty };
   }
 

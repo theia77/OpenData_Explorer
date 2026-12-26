@@ -1,4 +1,4 @@
-import { isElement } from '../builder/roles';
+import { isElement, isSlicer, LEGEND_CHARTS } from '../builder/roles';
 import { sqlIdent, sqlString } from '../engine/engine';
 import type { DaxExpr } from '../dax/ast';
 import { compileQuery, type VisualQuery } from '../dax/compile';
@@ -55,7 +55,23 @@ const PIE_ROLES: Record<string, RoleUse> = { Category: 'group', Y: 'measure' };
 /** The roles each visual type accepts, in grouping order; 'auto' puts columns in groups and the rest in measures. */
 export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleUse>>>> = {
   card: { Values: 'measure' },
+  cardVisual: { Data: 'measure' },
+  multiRowCard: { Values: 'auto' },
   slicer: { Values: 'group' },
+  advancedSlicerVisual: { Values: 'group' },
+  listSlicer: { Values: 'group' },
+  textSlicer: { Values: 'group' },
+  stackedAreaChart: CHART_ROLES,
+  hundredPercentStackedAreaChart: CHART_ROLES,
+  ribbonChart: CHART_ROLES,
+  waterfallChart: PIE_ROLES,
+  funnel: PIE_ROLES,
+  aiNarratives: PIE_ROLES,
+  treemap: { Group: 'group', Details: 'group', Values: 'measure' },
+  // These two are drawn from several queries, each a visual of its own.
+  keyDriversVisual: { Target: 'group', ExplainBy: 'group' },
+  decompositionTreeVisual: { Analyze: 'measure', ExplainBy: 'group' },
+  gauge: { Y: 'measure', MinValue: 'measure', MaxValue: 'measure', TargetValue: 'measure' },
   clusteredBarChart: CHART_ROLES,
   clusteredColumnChart: CHART_ROLES,
   barChart: CHART_ROLES,
@@ -73,17 +89,16 @@ export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleU
   pivotTable: { Rows: 'group', Columns: 'group', Values: 'measure' },
   kpi: { TrendLine: 'group', Indicator: 'measure', Goal: 'measure' },
 };
-/** Charts whose Series (legend) role splits their one Y measure into series. */
-const LEGEND_CHARTS = new Set([
-  'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart',
-  'hundredPercentStackedColumnChart', 'lineClusteredColumnComboChart', 'lineStackedColumnComboChart', 'lineChart', 'areaChart',
-]);
 /** Types that take at most one field per role. */
-const SINGLE_FIELD = new Set(['card', 'slicer', 'pieChart', 'donutChart', 'scatterChart', 'kpi']);
+const SINGLE_FIELD = new Set([
+  'card', 'slicer', 'advancedSlicerVisual', 'listSlicer', 'textSlicer', 'pieChart', 'donutChart', 'scatterChart', 'kpi',
+  'waterfallChart', 'funnel', 'aiNarratives', 'treemap', 'gauge',
+]);
 /** Types sorted by their first measure, descending, by default (Power BI's default for bars, columns and pies). */
 const SORT_BY_VALUE = new Set([
   'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart',
   'hundredPercentStackedColumnChart', 'lineClusteredColumnComboChart', 'lineStackedColumnComboChart', 'pieChart', 'donutChart',
+  'funnel', 'treemap', 'aiNarratives',
 ]);
 
 const AGG_DAX: Record<string, string> = {
@@ -144,6 +159,9 @@ function predicate(c: Condition, kind: ValueKind, x: string): string {
       return `(${predicate(c.left, kind, x)} ${c.op === 'and' ? 'AND' : 'OR'} ${predicate(c.right, kind, x)})`;
     case 'topn':
       return fail('TopN filter combined with other conditions');
+    case 'contains':
+      if (kind !== 'string') return fail('a text search on something other than text');
+      return `COALESCE(contains(${value}, lower(${sqlString(c.value)})), FALSE)`;
     case 'relative':
       return fail('relative date outside a slicer');
   }
@@ -189,7 +207,8 @@ class Builder {
     }
     const c = findColumn(this.model, f.table, f.name) ?? fail(`unknown column ${f.table}[${f.name}]`);
     let fn: string | undefined;
-    if (f.kind === 'aggregation') fn = AGG_DAX[f.fn];
+    // DAX's COUNT takes no true/false column; COUNTA counts the same rows and does.
+    if (f.kind === 'aggregation') fn = f.fn === 'count' && c.dataType === 'boolean' ? 'COUNTA' : AGG_DAX[f.fn];
     else {
       const by = c.summarizeBy.toLowerCase();
       // 'none' is the author's "don't summarize"; Power BI's default summarization of a number is SUM.
@@ -361,14 +380,14 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
   const typeOf = (f: FieldRef | undefined) => f && findColumn(model, f.table, f.name)?.dataType;
   const picked = (v: Visual) => slicerCondition(v, typeOf(v.roles.Values?.[0]?.field), s);
   const active = (src: string) => s.highlight?.source === src
-    || page.visuals.some((v) => v.name === src && v.type === 'slicer' && picked(v) !== null);
+    || page.visuals.some((v) => v.name === src && isSlicer(v.type) && picked(v) !== null);
   if (page.visualInteractions?.some((i) => i.target === visual.name && i.source !== visual.name && active(i.source))) {
     fail('visual interactions');
   }
 
   // Selections of the other slicers on the page.
   for (const other of page.visuals) {
-    if (other.type !== 'slicer' || other.name === visual.name) continue;
+    if (!isSlicer(other.type) || other.name === visual.name) continue;
     const sel = picked(other);
     if (sel === null) continue;
     const ps = other.roles.Values ?? [];
@@ -406,7 +425,7 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
     if (SORT_BY_VALUE.has(visual.type)) {
       const d = firstMeasure ?? firstGroup;
       if (d) sort = [{ ...d, dir: firstMeasure ? 'desc' : 'asc' }];
-    } else if (visual.type !== 'card' && firstGroup) {
+    } else if (firstGroup) {
       sort = [{ ...firstGroup, dir: 'asc' }];
     }
   }
@@ -443,7 +462,7 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
     filters: b.filters,
     measureFilters: b.measureFilters,
     orderBy,
-    ...(visual.type === 'tableEx' ? { totals: true } : {}),
+    ...(visual.type === 'tableEx' || visual.type === 'aiNarratives' ? { totals: true } : {}),
   });
   return { query, roles };
 }

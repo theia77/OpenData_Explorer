@@ -1,17 +1,22 @@
 import type { Literal } from '../../report/types';
+import { STACKED_AREAS } from '../../builder/roles';
 import { boolProp, numProp } from '../theme';
+import { percent } from './additive';
 import {
   axisStyle, chartLegend, chartModel, EChart, highlightOnClick, legendGrid, SELECTED_BORDER, type ChartModel,
 } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
+import { shares } from './Stacked';
 import { useVisualData } from './useVisualData';
 
 /** How opaque an area chart's fill is (Power BI draws it light, so overlapping series stay readable). */
 export const AREA_OPACITY = 0.35;
+const STACKED_OPACITY = 0.7;
 
 /**
- * Line and area charts (an area chart fills under each line; its series overlap, they are not stacked); a numeric
+ * Line and area charts. An area chart fills under each line and its series overlap; the two stacked ones stand on top
+ * of each other, a missing value taking no room, over their categories side by side. On the others a numeric
  * category is drawn on a continuous axis (with categoryAxis start/end as its range).
  */
 export function Line(props: VisualProps) {
@@ -23,9 +28,14 @@ export function Line(props: VisualProps) {
   if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
 
   const objs = props.visual.objects;
-  const area = props.visual.type === 'areaChart';
+  const { type } = props.visual;
+  const stacked = STACKED_AREAS.has(type);
+  const area = type === 'areaChart' || stacked;
+  const full = type === 'hundredPercentStackedAreaChart';
+  const parts = full ? shares(m.series) : undefined;
+  if (full && !parts) return <Placeholder reason="a 100% chart with negative values" />;
   const st = axisStyle(props);
-  const continuous = m.categories.length > 0 && m.categories.every((c) => typeof c === 'number');
+  const continuous = !stacked && m.categories.length > 0 && m.categories.every((c) => typeof c === 'number');
   const categoryAxis = continuous
     ? {
       type: 'value',
@@ -37,26 +47,32 @@ export function Line(props: VisualProps) {
     : { type: 'category', data: m.categoryText, boundaryGap: false, axisLabel: { ...st.categoryLabel } };
   const showMarker = boolProp(objs, 'lineStyles', 'showMarker') ?? false;
   const point = (v: Literal, i: number) => {
-    const y = v === null ? '-' : v;
+    const y = v === null ? (stacked ? 0 : '-') : v;
     const value = continuous ? [m.categories[i], y] : y;
     // The highlight's source shows its selected points emphasised.
     return m.selected?.[i] ? { value, symbol: 'circle', symbolSize: 8, itemStyle: SELECTED_BORDER } : value;
   };
-  const line = (s: ChartModel['series'][number], values: Literal[], labels: boolean) => ({
+  /** What a point says: the value itself, and its part of the whole in a 100% chart. */
+  const says = (s: ChartModel['series'][number], k: number, i: number) => {
+    const part = parts?.[k][i];
+    return `${s.label(s.values[i] ?? null)}${typeof part === 'number' ? ` (${percent(part)})` : ''}`;
+  };
+  const line = (s: ChartModel['series'][number], values: Literal[], labels: boolean, k: number) => ({
     type: 'line',
     name: s.name,
     data: values.map(point),
     color: s.color,
-    lineStyle: { width: numProp(objs, 'lineStyles', 'strokeWidth') ?? 3, opacity: 1 },
+    lineStyle: { width: numProp(objs, 'lineStyles', 'strokeWidth') ?? (stacked ? 1.5 : 3), opacity: 1 },
     itemStyle: { opacity: 1 },
     showSymbol: showMarker || Boolean(m.selected?.some(Boolean)),
     symbolSize: (numProp(objs, 'lineStyles', 'markerSize') ?? 4) * 1.5,
     label: {
       show: labels, position: 'top', ...st.dataLabel,
-      formatter: (p: { value: Literal | Literal[] }) => s.label(Array.isArray(p.value) ? p.value[1] : p.value),
+      formatter: (p: { value: Literal | Literal[]; dataIndex: number }) => (parts ? percent(parts[k][p.dataIndex] ?? 0) : stacked ? s.label(s.values[p.dataIndex] ?? null) : s.label(Array.isArray(p.value) ? p.value[1] : p.value)),
     },
-    tooltip: { valueFormatter: (v: Literal) => s.label(v) },
-    ...(area ? { areaStyle: { color: s.color, opacity: AREA_OPACITY } } : {}),
+    tooltip: { valueFormatter: (v: Literal, i: number) => (stacked ? says(s, k, i) : s.label(v)) },
+    ...(stacked ? { stack: 'all', stackStrategy: 'all' } : {}),
+    ...(area ? { areaStyle: { color: s.color, opacity: stacked ? STACKED_OPACITY : AREA_OPACITY } } : {}),
   });
   const legend = chartLegend(props, m);
   const option = {
@@ -65,11 +81,11 @@ export function Line(props: VisualProps) {
     ...(legend ? { legend } : {}),
     xAxis: categoryAxis,
     yAxis: {
-      type: 'value', show: st.showValueAxis,
-      axisLabel: { ...st.valueLabel, formatter: m.valueAxisLabel },
+      type: 'value', show: st.showValueAxis, ...(parts ? { min: 0, max: 1, interval: 0.25 } : {}),
+      axisLabel: { ...st.valueLabel, formatter: parts ? (v: number) => `${Math.round(v * 100)}%` : m.valueAxisLabel },
       splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
     },
-    series: m.series.map((s) => line(s, s.values, st.showDataLabels)),
+    series: m.series.map((s, k) => line(s, parts ? parts[k] : s.values, st.showDataLabels, k)),
   };
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
   return <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />;

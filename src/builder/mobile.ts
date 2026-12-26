@@ -31,9 +31,11 @@ function sizeOf(v: Visual): { width: number; height: number } {
   const half = (full - GAP) / 2;
   const scaled = Math.round(full * (v.height / v.width));
   switch (v.type) {
-    case 'card': case 'kpi': return { width: half, height: 104 };
+    case 'card': case 'kpi': case 'gauge': return { width: half, height: 104 };
     case 'actionButton': return { width: half, height: 44 };
-    case 'slicer': return { width: full, height: Math.min(200, Math.max(72, v.height)) };
+    case 'multiRowCard': case 'aiNarratives': return { width: full, height: Math.min(260, Math.max(120, v.height)) };
+    case 'cardVisual': return { width: full, height: 120 };
+    case 'slicer': case 'advancedSlicerVisual': case 'listSlicer': case 'textSlicer': return { width: full, height: Math.min(200, Math.max(72, v.height)) };
     case 'textbox': return { width: full, height: Math.min(200, Math.max(48, v.height)) };
     case 'shape': case 'image': return { width: full, height: Math.min(240, Math.max(20, scaled)) };
     default: return { width: full, height: 260 };

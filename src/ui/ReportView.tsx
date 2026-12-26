@@ -4,6 +4,7 @@ import { helpTab, optimizeTab } from './view/moreTabs';
 import { PerformancePane } from './view/PerformancePane';
 import { actionOf, addElement, elementText, SHAPE_LABELS, SHAPES, waitsToApply, type ElementAction, type NewElement } from '../builder/elements';
 import { isElement, labelOfType } from '../builder/roles';
+import { isSlicer } from '../builder/roles';
 import { slicerKey, slicerOfKey } from '../query/slicer';
 import { addBookmark, picksOf, showAsBookmarked, updateBookmark } from '../builder/bookmarks';
 import { arrangeMobile, hasMobile, mobilePage, placeMobile, removeMobile } from '../builder/mobile';
@@ -188,6 +189,14 @@ const confirmLeave = () => confirmDialog(
   'Your data and the changes you made to it are not saved. If you leave, they are gone.',
   { title: 'Leave this project?', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true },
 );
+
+/** The visuals the Insert tab keeps in a menu. */
+const MORE_VISUALS: { section: string; types: BuilderVisualType[] }[] = [
+  { section: 'Charts', types: ['stackedAreaChart', 'hundredPercentStackedAreaChart', 'ribbonChart', 'waterfallChart', 'funnel', 'treemap', 'gauge'] },
+  { section: 'Cards', types: ['cardVisual', 'multiRowCard'] },
+  { section: 'Slicers', types: ['advancedSlicerVisual', 'listSlicer', 'textSlicer'] },
+  { section: 'Analysis', types: ['keyDriversVisual', 'decompositionTreeVisual', 'aiNarratives'] },
+];
 
 /**
  * The opened project in the app shell: header (Home, theme; export for a .pbip), the ribbon for an imported dataset,
@@ -567,7 +576,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
       case 'clearSlicers':
         dispatch({ type: 'dropDraft' });
         for (const v of page?.visuals ?? []) {
-          if (v.type !== 'slicer') continue;
+          if (!isSlicer(v.type)) continue;
           dispatch({ type: 'slicer', visual: v.name, values: [] });
           dispatch({ type: 'filter', name: slicerKey(v.name), condition: null });
         }
@@ -1048,6 +1057,10 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
             visualCommand('columnChart', 'small'), visualCommand('barChart', 'small'), visualCommand('lineClusteredColumnComboChart', 'small'),
             visualCommand('hundredPercentStackedColumnChart', 'small'), visualCommand('hundredPercentStackedBarChart', 'small'), visualCommand('lineStackedColumnComboChart', 'small'),
             visualCommand('pieChart', 'small'), visualCommand('donutChart', 'small'), visualCommand('scatterChart', 'small'),
+            {
+              id: 'more-charts', label: 'More', size: 'large' as const, icon: <LayoutGrid size={20} aria-hidden="true" />, title: 'Every other kind of visual',
+              menu: MORE_VISUALS.flatMap(({ section, types }) => types.map((type, i) => ({ label: typeLabel(type), icon: icon(type, 16), section: i === 0 ? section : undefined, onSelect: () => insert(type) }))),
+            },
           ],
         },
         { id: 'figures', label: 'Data', commands: [visualCommand('tableEx', 'large'), visualCommand('pivotTable', 'large'), visualCommand('card', 'small'), visualCommand('kpi', 'small'), visualCommand('slicer', 'small')] },

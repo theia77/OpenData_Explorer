@@ -7,6 +7,7 @@ import {
 } from '../../builder/report';
 import { formatOf, frameColours, setFormat, setSeriesColor, takes, type Card, type SeriesKey } from '../../builder/format';
 import { findColumn } from '../../model/load';
+import { isSlicer } from '../../builder/roles';
 import { slicerStyle, type SlicerStyle } from '../../query/slicer';
 import type { Literal, Report, Visual } from '../../report/types';
 import { IconButton } from '../kit';
@@ -21,7 +22,7 @@ import { useVisualData } from '../visuals/useVisualData';
 export type Edit = (op: (r: Report) => Report, opts?: { merge?: string }) => boolean;
 
 const MAX_SERIES = 20;
-const SLICER_MODES: Record<SlicerStyle, string> = { list: 'Basic', dropdown: 'Dropdown', range: 'Between', relative: 'Relative' };
+const SLICER_MODES: Record<SlicerStyle, string> = { list: 'Basic', dropdown: 'Dropdown', range: 'Between', relative: 'Relative', buttons: 'Basic', text: 'Basic' };
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -262,6 +263,9 @@ export function FormatTab({ visual, view, edit }: Props) {
             <Check label="Search box for long lists" checked={get('general', 'selfFilterEnabled') === true} onChange={(on) => set('general', 'selfFilterEnabled', on, false)} />
           )}
         </Section>
+      )}
+      {isSlicer(visual.type) && visual.type !== 'slicer' && (
+        <Section title="Slicer"><Check label="Show heading" checked={get('header', 'show') !== false} onChange={(on) => set('header', 'show', on, false)} /></Section>
       )}
       {visual.type === 'kpi' && (
         <Section title="Target">

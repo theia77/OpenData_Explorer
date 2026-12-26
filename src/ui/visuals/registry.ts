@@ -6,16 +6,25 @@ import type { Page, Visual } from '../../report/types';
 import type { InteractionAction } from '../interaction';
 import { BarColumn } from './BarColumn';
 import { Card } from './Card';
+import { MultiRowCard, MultiValueCard } from './Cards';
+import { DecompositionTree } from './DecompositionTree';
 import { Element } from './Element';
+import { Funnel } from './Funnel';
+import { GaugeChart } from './GaugeChart';
+import { KeyInfluencers } from './KeyInfluencers';
 import { Kpi } from './Kpi';
 import { Line } from './Line';
 import { Matrix } from './Matrix';
+import { Narrative } from './Narrative';
 import { Pie } from './Pie';
+import { Ribbon } from './Ribbon';
 import { Scatter } from './Scatter';
 import { Slicer } from './Slicer';
 import { Stacked } from './Stacked';
 import { TableEx } from './TableEx';
 import { Textbox } from './Textbox';
+import { Treemap } from './Treemap';
+import { Waterfall } from './Waterfall';
 
 export interface VisualProps {
   project: LoadedProject;
@@ -47,6 +56,21 @@ export const visualRegistry: Record<string, FC<VisualProps>> = {
   tableEx: TableEx,
   pivotTable: Matrix,
   textbox: Textbox,
+  stackedAreaChart: Line,
+  hundredPercentStackedAreaChart: Line,
+  ribbonChart: Ribbon,
+  waterfallChart: Waterfall,
+  funnel: Funnel,
+  treemap: Treemap,
+  gauge: GaugeChart,
+  cardVisual: MultiValueCard,
+  multiRowCard: MultiRowCard,
+  advancedSlicerVisual: Slicer,
+  listSlicer: Slicer,
+  textSlicer: Slicer,
+  keyDriversVisual: KeyInfluencers,
+  decompositionTreeVisual: DecompositionTree,
+  aiNarratives: Narrative,
 };
 
 /** Drawn only in reports built here: a Power BI file's own shapes and buttons have more settings than these draw. */

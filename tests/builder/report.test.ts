@@ -303,7 +303,7 @@ describe('changeType', () => {
     const back = changeType(table, v, 'clusteredBarChart');
     expect(fieldsOf(back, v, 'Category')).toEqual([column('region')]);
     expect(fieldsOf(back, v, 'Y')).toEqual([sum('amount'), measure('Revenue')]);
-    expect(() => changeType(x, v, 'treemap' as never)).toThrow(BuilderError);
+    expect(() => changeType(x, v, 'azureMap' as never)).toThrow(BuilderError);
   });
 
   test('aSecondCategoryBecomesTheLegendOnlyWithOneValue', () => {

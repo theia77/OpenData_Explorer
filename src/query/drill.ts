@@ -17,7 +17,7 @@ export const drillInto = (d: Drill, value: Literal): Drill => ({ level: d.level 
 export const DRILL_CHARTS: ReadonlySet<string> = new Set([
   'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart',
   'hundredPercentStackedColumnChart', 'lineClusteredColumnComboChart', 'lineStackedColumnComboChart', 'lineChart', 'areaChart',
-  'pieChart', 'donutChart',
+  'pieChart', 'donutChart', 'stackedAreaChart', 'hundredPercentStackedAreaChart', 'ribbonChart', 'waterfallChart', 'funnel',
 ]);
 
 /** The axis fields of a chart that can be drilled; empty for any other visual. */

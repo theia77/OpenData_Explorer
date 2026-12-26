@@ -69,11 +69,26 @@ export const DEFAULT_SIZE: Record<BuilderVisualType, { width: number; height: nu
   pieChart: { width: 400, height: 320 },
   donutChart: { width: 400, height: 320 },
   scatterChart: { width: 560, height: 320 },
+  stackedAreaChart: { width: 560, height: 320 },
+  hundredPercentStackedAreaChart: { width: 560, height: 320 },
+  ribbonChart: { width: 560, height: 320 },
+  waterfallChart: { width: 560, height: 320 },
+  funnel: { width: 400, height: 320 },
+  treemap: { width: 560, height: 320 },
+  gauge: { width: 320, height: 240 },
   card: { width: 240, height: 128 },
+  cardVisual: { width: 480, height: 128 },
+  multiRowCard: { width: 400, height: 320 },
   kpi: { width: 280, height: 176 },
   tableEx: { width: 560, height: 320 },
   pivotTable: { width: 560, height: 320 },
   slicer: { width: 240, height: 280 },
+  advancedSlicerVisual: { width: 400, height: 120 },
+  listSlicer: { width: 240, height: 280 },
+  textSlicer: { width: 280, height: 80 },
+  keyDriversVisual: { width: 560, height: 400 },
+  decompositionTreeVisual: { width: 720, height: 400 },
+  aiNarratives: { width: 400, height: 200 },
   textbox: { width: 560, height: 64 },
   shape: { width: 200, height: 140 },
   image: { width: 320, height: 200 },
@@ -81,7 +96,7 @@ export const DEFAULT_SIZE: Record<BuilderVisualType, { width: number; height: nu
 };
 
 /** Types whose title shows by default (Power BI hides it on cards, tables, slicers and text boxes). */
-const TITLED = new Set<string>([...LEGEND_CHARTS, 'pieChart', 'donutChart', 'scatterChart', 'kpi']);
+const TITLED = new Set<string>([...LEGEND_CHARTS, 'pieChart', 'donutChart', 'scatterChart', 'kpi', 'waterfallChart', 'funnel', 'treemap', 'gauge', 'keyDriversVisual', 'decompositionTreeVisual']);
 
 const NUMERIC: DataType[] = ['int64', 'double', 'decimal'];
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -215,7 +230,12 @@ export function autoTitle(v: Visual): string {
   let groups: string[] = [];
   switch (v.type) {
     case 'scatterChart': values = [...names('X'), ...names('Y')]; groups = names('Category'); break;
-    case 'card': case 'tableEx': case 'slicer': values = names('Values'); break;
+    case 'treemap': values = names('Values'); groups = [...names('Group'), ...names('Details')]; break;
+    case 'cardVisual': values = names('Data'); break;
+    case 'keyDriversVisual': return names('Target').length ? `What influences ${names('Target')[0]}` : '';
+    case 'decompositionTreeVisual': values = names('Analyze'); break;
+    case 'multiRowCard': case 'slicer': case 'advancedSlicerVisual': case 'listSlicer': case 'textSlicer':
+    case 'card': case 'tableEx': values = names('Values'); break;
     case 'pivotTable': values = names('Values'); groups = [...names('Rows'), ...names('Columns')]; break;
     case 'kpi': values = [...names('Indicator'), ...names('Goal')]; groups = names('TrendLine'); break;
     case 'textbox': break;
@@ -619,7 +639,7 @@ export function setTitle(r: Report, visual: string, opts: { text?: string | null
 }
 
 /** Pie and donut charts show data labels unless turned off, as in Power BI; other charts only when turned on. */
-const LABELS_BY_DEFAULT = new Set(['pieChart', 'donutChart']);
+const LABELS_BY_DEFAULT = new Set(['pieChart', 'donutChart', 'funnel']);
 
 export function dataLabelsOn(v: Visual): boolean {
   const show = objectProp(v.objects, 'labels', 'show');

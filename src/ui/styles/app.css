@@ -1556,3 +1556,66 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-phone-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--odx-s-3); pointer-events: none; }
 .odx-phone-empty > p { margin: 0; }
 .odx-phone-empty > button { pointer-events: auto; }
+
+/* The visuals drawn as page elements: funnel, treemap, gauge, cards, tree, influencers, narrative. */
+.odx-funnel { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; scrollbar-width: thin; }
+.odx-funnel__list { flex: 1; display: flex; flex-direction: column; gap: 3px; min-height: 0; margin: 0; padding: 2px 0; list-style: none; }
+.odx-funnel__row { flex: 1 1 0; min-height: 18px; display: grid; grid-template-columns: minmax(0, 26%) 1fr minmax(0, 18%); align-items: center; gap: 8px; }
+.odx-funnel__name, .odx-funnel__value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odx-funnel__track { display: flex; justify-content: center; height: 100%; max-height: 64px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.odx-funnel__bar { height: 100%; min-width: 1px; border-radius: 1px; }
+.odx-treemap { display: flex; flex-direction: column; width: 100%; height: 100%; }
+.odx-treemap__area { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.odx-treemap__group, .odx-treemap__tile { position: absolute; box-sizing: border-box; overflow: hidden; padding: 3px 6px; border: 1px solid var(--odx-treemap-gap, Canvas); color: inherit; text-align: left; cursor: pointer; }
+.odx-treemap__group { display: flex; align-items: flex-start; font: inherit; font-weight: 600; }
+.odx-treemap__group:focus-visible { z-index: 1; outline-offset: -3px; }
+.odx-treemap__tile { border-color: color-mix(in srgb, currentColor 35%, transparent); border-width: 0 1px 1px 0; }
+.odx-treemap__tile span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odx-gauge { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; overflow: hidden; }
+.odx-gauge__dial { flex: 0 1 auto; width: 100%; min-height: 0; max-height: calc(100% - 24px); }
+.odx-gauge__ends { display: flex; justify-content: space-between; gap: 8px; width: 80%; max-width: 360px; white-space: nowrap; }
+.odx-gauge__note { font-style: italic; opacity: 0.75; }
+.odx-cards { display: flex; width: 100%; height: 100%; margin: 0; padding: 0; list-style: none; overflow: auto; }
+.odx-cards__card { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px; border-left: 1px solid; border-color: inherit; white-space: nowrap; }
+.odx-cards__card:first-child { border-left: 0; }
+.odx-cards__value { font-weight: 600; line-height: 1.2; }
+.odx-rowcards { width: 100%; height: 100%; overflow: auto; scrollbar-width: thin; }
+.odx-rowcards ul { margin: 0; padding: 0; list-style: none; }
+.odx-rowcards li { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 6px; padding: 6px 10px; border-left: 3px solid; border-bottom: 1px solid; }
+.odx-rowcards__field { display: flex; flex-direction: column; min-width: 72px; }
+.odx-rowcards__field b { font-size: 1.15em; }
+.odx-tree { display: flex; gap: 20px; width: 100%; height: 100%; overflow: auto; scrollbar-width: thin; }
+.odx-tree__column { flex: 0 0 168px; display: flex; flex-direction: column; min-height: 0; }
+.odx-tree__column--total { justify-content: center; }
+.odx-tree__column header { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font-weight: 600; }
+.odx-tree__column ul { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-width: thin; }
+.odx-tree__node { display: flex; align-items: center; gap: 4px; border-radius: 4px; }
+.odx-tree__node--on { background: color-mix(in srgb, currentColor 9%, transparent); }
+.odx-tree__node > button, .odx-tree__total { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.odx-tree__node > button { cursor: pointer; }
+.odx-tree__node > button:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.odx-tree__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odx-tree__track { grid-column: 1 / -1; height: 6px; border-radius: 3px; overflow: hidden; }
+.odx-tree__track span { display: block; height: 100%; }
+.odx-tree__open { flex: none; width: 24px; height: 24px; margin-right: 4px; padding: 0; appearance: none; border: 1px solid currentColor; border-radius: 50%; background: transparent; color: inherit; font: inherit; font-size: 16px; line-height: 1; text-align: center; text-align-last: center; cursor: pointer; }
+.odx-tree__open option { font-size: 13px; }
+.odx-tree__open option { background: Canvas; color: CanvasText; }
+.odx-influence { width: 100%; height: 100%; overflow: auto; scrollbar-width: thin; }
+.odx-influence__ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.odx-influence__ask select { width: auto; max-width: 60%; }
+.odx-influence__ask option { background: Canvas; color: CanvasText; }
+.odx-influence table { width: 100%; border-collapse: collapse; }
+.odx-influence th { padding: 2px 4px; font-weight: 600; text-align: left; }
+.odx-influence td { width: 50%; padding: 4px; vertical-align: middle; }
+.odx-influence small { display: block; opacity: 0.75; }
+.odx-influence__bar { display: inline-block; height: 14px; margin-right: 6px; border-radius: 2px; vertical-align: middle; }
+.odx-influence__note { margin: 8px 0 0; font-size: 0.9em; opacity: 0.75; }
+.odx-narrative { width: 100%; height: 100%; overflow: auto; line-height: 1.5; }
+.odx-narrative p { margin: 0 0 6px; }
+.odx-slicer__tiles { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); grid-auto-rows: minmax(32px, auto); gap: 6px; padding: 2px; overflow: auto; scrollbar-width: thin; }
+.odx-slicer__tile { padding: 4px 8px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; background: transparent; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.odx-slicer__tile:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.odx-slicer__tile[aria-pressed="true"] { border-color: var(--odx-accent); background: color-mix(in srgb, var(--odx-accent) 18%, transparent); font-weight: 600; }
+.odx-slicer__tile:disabled { opacity: 0.45; cursor: default; }
+.odx-slicer__find { display: flex; gap: 6px; padding-top: 2px; }
+.odx-slicer__find input { flex: 1; min-width: 0; }

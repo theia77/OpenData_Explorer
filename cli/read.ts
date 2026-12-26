@@ -59,6 +59,7 @@ function conditionText(c: Condition): string {
     case 'cmp': return `${c.cmp} ${c.value ?? '(Blank)'}`;
     case 'and': case 'or': return `${conditionText(c.left)} ${c.op} ${conditionText(c.right)}`;
     case 'relative': return `is in ${c.dir === 'this' ? `this ${c.unit}` : `the ${c.dir} ${c.n} ${c.unit}s`}`;
+    case 'contains': return `contains ${c.value}`;
     case 'topn': return `is in the ${c.dir} ${c.n} by ${c.by.name}`;
   }
 }

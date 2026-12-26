@@ -9,6 +9,19 @@ import { openOdx, saveOdx } from '../../src/data/odx';
 import { emptyInteractionState } from '../../src/ui/interaction';
 import { createWasmEngine } from '../helpers/wasmEngine';
 
+test('aReportWithANewerVisualNeedsAnAppThatKnowsIt', async () => {
+  const engine = await createWasmEngine();
+  const ds = createDataset(engine);
+  await importCsv(ds, 'shop.csv', new TextEncoder().encode('name\nTea\n'));
+  ds.report = addVisual(ds.report, 'page1', 'textSlicer').report;
+  const bytes = await saveOdx(ds, { slicers: [], filters: [['slicer:v1', { op: 'contains', value: 'te' }]] });
+  expect(JSON.parse(await (await JSZip.loadAsync(bytes)).file('manifest.json')!.async('string')).version).toBe(8);
+  const back = await openOdx(bytes, createWasmEngine);
+  expect(back.view.filters).toEqual([['slicer:v1', { op: 'contains', value: 'te' }]]);
+  await back.ds.engine.close();
+  await engine.close();
+});
+
 test('formulasBookmarksMarksAndPhoneLayoutsComeBack', async () => {
   const engine = await createWasmEngine();
   const ds = createDataset(engine);

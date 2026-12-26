@@ -6,8 +6,8 @@ import type { VisualProps } from './registry';
 import { fieldFormat, labelFormat, roleItems, useVisualData } from './useVisualData';
 
 /** Power BI's colours for a KPI that has met its target and one that has not. */
-const GOOD = '#1AAB40';
-const BAD = '#D64554';
+export const GOOD = '#1AAB40';
+export const BAD = '#D64554';
 
 export interface KpiModel { value: Literal; goal: Literal; trend: Literal[]; met?: boolean; distance?: number }
 
