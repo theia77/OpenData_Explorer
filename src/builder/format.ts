@@ -132,6 +132,12 @@ export const THEME_PRESETS: ThemePreset[] = [
   { id: 'earth', name: 'Earth', dataColors: ['#9C4A1A', '#C88A3D', '#5F6B3C', '#3B5249', '#B5542F', '#D9B26F', '#6E4F3A', '#8F9779'], background: '#F5F1E8', foreground: '#2F2A24', card: '#FFFDF7', border: '#E2D9C6' },
   { id: 'forest', name: 'Forest', dataColors: ['#14532D', '#3F8F5B', '#A3B86C', '#D08C34', '#1F6F78', '#8C3B2E', '#5C6E58', '#C9C27F'], background: '#F1F5F0', foreground: '#14241A', card: '#FFFFFF', border: '#D8E2D6' },
   { id: 'night', name: 'Night', dataColors: ['#4EC3A5', '#F2C14E', '#F06C5B', '#A7C4BC', '#E0915A', '#8FBF6A', '#C9B79C', '#D87C93'], background: '#161616', foreground: '#F3F2F1', card: '#222222', border: '#3A3A3A' },
+  { id: 'ember', name: 'Ember', dataColors: ['#F28C38', '#E5533D', '#F4C95D', '#B8A48C', '#7FA66A', '#D98B73', '#C9A227', '#8FB5A3'], background: '#1F1814', foreground: '#F7EFE8', card: '#2B221D', border: '#46382F' },
+  { id: 'sunrise', name: 'Sunrise', dataColors: ['#E4572E', '#F3A712', '#A8C686', '#669B8B', '#C1443C', '#F0C987', '#7A5C46', '#B5B09F'], background: '#FFF7EC', foreground: '#3A2A1E', card: '#FFFFFF', border: '#F0DEC6' },
+  { id: 'lagoon', name: 'Lagoon', dataColors: ['#0B7A75', '#F2A65A', '#58A89A', '#D7263D', '#19535F', '#C9B458', '#8FC1B5', '#7B6D62'], background: '#EAF4F2', foreground: '#12312F', card: '#FFFFFF', border: '#CBE2DD' },
+  { id: 'berry', name: 'Berry', dataColors: ['#9B2242', '#D9777F', '#5B6B4E', '#E0A458', '#5C1A2B', '#A9B18F', '#C44F4F', '#A08F88'], background: '#FBF1F1', foreground: '#35181F', card: '#FFFFFF', border: '#EBD6D7' },
+  { id: 'mono', name: 'Mono', dataColors: ['#2B2B2B', '#F2C811', '#6B6B6B', '#A19F9D', '#B88A00', '#484644', '#C8C6C4', '#8A8886'], background: '#F3F2F1', foreground: '#201F1E', card: '#FFFFFF', border: '#D2D0CE' },
+  { id: 'contrast', name: 'High contrast', dataColors: ['#FFE500', '#3DF28B', '#FF8A3D', '#FFFFFF', '#FF6B6B', '#C5E86C', '#FFC2A1', '#BDBDBD'], background: '#000000', foreground: '#FFFFFF', card: '#000000', border: '#FFFFFF' },
 ];
 
 /** The colours a theme gives the frame of a visual; a theme that doesn't say has the built-in ones. */

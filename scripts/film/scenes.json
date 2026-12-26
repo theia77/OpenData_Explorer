@@ -70,7 +70,6 @@
     "actions": [
       {"id":"page1","do":"click","target":"button:Page 1","line":0,"at":-0.2,"zoom":1,"wait":2500,"quiet":true},
       {"id":"design","do":"click","target":"tab:Design","line":0,"at":0.7,"zoom":1.2,"wait":1000},
-      {"id":"theme","do":"click","target":"button:Report theme","line":0,"at":1.5,"zoom":1.35,"wait":1200},
       {"id":"earth","do":"click","target":"button:Earth","line":0,"at":2.4,"zoom":1.35,"then":[375,400,1.7],"wait":3000}] },
   { "id": "save", "title": "Export and save",
     "lines": [["Export a page as a picture, or the whole report as a PDF.","Export a page as a picture, or the whole report as a P D F."],["Or save everything in one file, and carry on later."]],

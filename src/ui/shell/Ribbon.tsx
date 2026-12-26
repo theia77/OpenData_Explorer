@@ -23,8 +23,8 @@ export interface RibbonCommand {
   busy?: boolean;
   /** Accessible name and label while busy; defaults to the label. */
   busyLabel?: string;
-  /** Large: icon above the label (the default). Small: icon beside the label, stacked up to three high. */
-  size?: 'large' | 'small';
+  /** Large: icon above the label (the default). Small: icon beside the label, stacked up to three high. Tile: a picture above the label. */
+  size?: 'large' | 'small' | 'tile';
   buttonRef?: Ref<HTMLButtonElement>;
 }
 
@@ -88,7 +88,7 @@ function CommandButton({ command, menuProps }: {
     >
       {checked !== undefined
         ? <span className="odx-ribbon__box" aria-hidden="true">{checked && <Check size={11} strokeWidth={3} />}</span>
-        : <span className="odx-ribbon__icon" aria-hidden="true">{busy ? <Spinner size={size === 'large' ? 18 : 14} label={name} /> : icon}</span>}
+        : <span className="odx-ribbon__icon" aria-hidden="true">{busy ? <Spinner size={size === 'small' ? 14 : 18} label={name} /> : icon}</span>}
       <span className="odx-ribbon__label">
         {name}
         {menuProps && <ChevronDown className="odx-ribbon__caret" size={12} aria-hidden="true" />}
