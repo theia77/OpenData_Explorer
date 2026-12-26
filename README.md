@@ -48,12 +48,14 @@ A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load
 Imported data opens in the Report view, ready to build on. The title bar has **Save**, **Undo**, **Redo** and a search box that finds any command or page by name (Alt+Q). Under it is the ribbon, with a **File** menu and seven tabs:
 
 - **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export**.
-- **Insert**: **New page** (blank, or a copy of this page) and each visual type.
+- **Insert**: **New page** (blank, or a copy of this page), each visual type, and **Text box**, **Buttons**, **Shapes** and **Image**.
 - **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **Date table** and **Time comparison**.
 - **Design**: the themes side by side, **Customise theme**, **Download theme**, **Import theme**, **Page size**, **Page background** and **Wallpaper**.
 - **View**: see [The ribbon and the View tab](#the-ribbon-and-the-view-tab).
 - **Optimize**: **Pause visuals**, **Refresh visuals** and **Performance analyzer**.
 - **Help**: **Show the guide**, **Watch the video** and **Keyboard shortcuts**.
+
+A shape, picture or button can do something when clicked, set under **Action** in the Format tab: go to a page, go back, open a web address, or clear the page's slicers. While you edit, a click selects it and Ctrl+click tries it. Pictures are kept inside the report and made smaller when they are large; a picture is never loaded from the internet. Reports with these open in this version of the app or newer.
 
 **Format painter** gives the look of the selected visual to the next one you click; its title words, fields and colour rules stay its own. Copied visuals can be pasted on any page of the same report, not into other programs. **Quick measure** writes an ordinary formula you can edit later. A theme file is Power BI's own `.json` format: the colours are used, but not its fonts or its styles for single visual types. While visuals are paused, one whose numbers would be out of date says so instead of showing the old ones.
 

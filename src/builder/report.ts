@@ -7,7 +7,7 @@ import type { AggFn, Condition, FieldRef, FilterDef, Page, Projection, Report, T
 import { drillFields } from '../query/drill';
 import { friendlyName } from './names';
 import { lit, propsOf, solid, withProp } from './pbir';
-import { DRILL_LEVELS, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, ROLE_SPEC, VISUAL_TYPES, type BuilderVisualType, type RoleSpec } from './roles';
+import { DRILL_LEVELS, FORMAT_SPEC, isBuilderType, isElement, labelOfType, LEGEND_CHARTS, ROLE_SPEC, type BuilderVisualType, type RoleSpec } from './roles';
 
 export * from './names';
 export * from './roles';
@@ -75,6 +75,9 @@ export const DEFAULT_SIZE: Record<BuilderVisualType, { width: number; height: nu
   pivotTable: { width: 560, height: 320 },
   slicer: { width: 240, height: 280 },
   textbox: { width: 560, height: 64 },
+  shape: { width: 200, height: 140 },
+  image: { width: 320, height: 200 },
+  actionButton: { width: 160, height: 44 },
 };
 
 /** Types whose title shows by default (Power BI hides it on cards, tables, slicers and text boxes). */
@@ -197,7 +200,7 @@ const specsOf = (type: string): RoleSpec[] => (isBuilderType(type) ? ROLE_SPEC[t
 function roleSpec(type: string, role: string): RoleSpec {
   return specsOf(type).find((s) => s.role === role) ?? fail(`A ${typeLabel(type)} has no ${role} well`);
 }
-const typeLabel = (type: string) => (VISUAL_TYPES.find((t) => t.type === type)?.label ?? type).toLowerCase();
+const typeLabel = (type: string) => labelOfType(type).toLowerCase();
 
 // ---------------------------------------------------------------------------------------------------------------
 // Titles
@@ -427,7 +430,7 @@ function containerObjects(type: BuilderVisualType, theme: Theme): Record<string,
   const raw = theme.raw as { card?: string; border?: string };
   let vc: Record<string, unknown> = {};
   const set = (obj: string, prop: string, value: unknown) => { vc = withProp(vc, obj, prop, value); };
-  if (type !== 'textbox') {
+  if (type !== 'textbox' && !isElement(type)) {
     set('background', 'show', lit(true));
     set('background', 'color', solid(raw.card ?? '#FFFFFF'));
     set('border', 'show', lit(true));
@@ -542,6 +545,7 @@ export function moveResize(r: Report, visual: string, rect: Partial<Rect>): Repo
 export function changeType(r: Report, visual: string, type: BuilderVisualType): Report {
   if (!isBuilderType(type)) fail(`Visual type ${type} can't be used`);
   return mapVisual(r, visual, (v) => {
+    if (isElement(type) !== isElement(v.type)) fail(`A ${typeLabel(v.type)} can't become a ${typeLabel(type)}`);
     const old = isBuilderType(v.type) ? ROLE_SPEC[v.type].map((s) => s.role) : Object.keys(v.roles);
     const all = old.flatMap((role) => v.roles[role] ?? []);
     const used = new Set<number>();

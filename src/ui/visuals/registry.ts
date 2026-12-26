@@ -6,6 +6,7 @@ import type { Page, Visual } from '../../report/types';
 import type { InteractionAction } from '../interaction';
 import { BarColumn } from './BarColumn';
 import { Card } from './Card';
+import { Element } from './Element';
 import { Kpi } from './Kpi';
 import { Line } from './Line';
 import { Matrix } from './Matrix';
@@ -46,4 +47,11 @@ export const visualRegistry: Record<string, FC<VisualProps>> = {
   tableEx: TableEx,
   pivotTable: Matrix,
   textbox: Textbox,
+};
+
+/** Drawn only in reports built here: a Power BI file's own shapes and buttons have more settings than these draw. */
+export const elementRegistry: Record<string, FC<VisualProps>> = {
+  shape: Element,
+  image: Element,
+  actionButton: Element,
 };

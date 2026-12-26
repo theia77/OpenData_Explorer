@@ -10,6 +10,8 @@ import { findColumn } from '../../model/load';
 import { slicerStyle, type SlicerStyle } from '../../query/slicer';
 import type { Literal, Report, Visual } from '../../report/types';
 import { IconButton } from '../kit';
+import { isElement } from '../../builder/roles';
+import { ElementFormat } from './ElementFormat';
 import { ConditionalFormat } from './ConditionalFormat';
 import { chartModel } from '../visuals/BarColumn';
 import { pieModel } from '../visuals/Pie';
@@ -21,7 +23,7 @@ export type Edit = (op: (r: Report) => Report, opts?: { merge?: string }) => boo
 const MAX_SERIES = 20;
 const SLICER_MODES: Record<SlicerStyle, string> = { list: 'Basic', dropdown: 'Dropdown', range: 'Between', relative: 'Relative' };
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="odx-fmt">
       <h3 className="odx-fmt__title">{title}</h3>
@@ -30,7 +32,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="odx-fmt__check">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
@@ -139,6 +141,19 @@ export function FormatTab({ visual, view, edit }: Props) {
   const fieldType = slicerField && findColumn(view.project.model, slicerField.table, slicerField.name)?.dataType;
   const style = slicerStyle(visual, fieldType);
 
+  const place = (
+    <Section title="Size and position">
+      <div className="odx-fmt__grid">
+        <NumberField label="X" value={visual.x} onCommit={(n) => edit((r) => moveResize(r, v, { x: n }))} />
+        <NumberField label="Y" value={visual.y} onCommit={(n) => edit((r) => moveResize(r, v, { y: n }))} />
+        <NumberField label="Width" value={visual.width} onCommit={(n) => edit((r) => moveResize(r, v, { width: n }))} />
+        <NumberField label="Height" value={visual.height} onCommit={(n) => edit((r) => moveResize(r, v, { height: n }))} />
+      </div>
+    </Section>
+  );
+  if (isElement(visual.type)) {
+    return <div className="odx-fmtlist"><ElementFormat visual={visual} report={view.project.report} edit={edit} />{place}</div>;
+  }
   return (
     <div className="odx-fmtlist">
       {visual.type === 'textbox' && (
@@ -296,14 +311,7 @@ export function FormatTab({ visual, view, edit }: Props) {
           {numberOf('Corner radius', 'border', 'radius', 0)}
         </div>
       </Section>
-      <Section title="Size and position">
-        <div className="odx-fmt__grid">
-          <NumberField label="X" value={visual.x} onCommit={(n) => edit((r) => moveResize(r, v, { x: n }))} />
-          <NumberField label="Y" value={visual.y} onCommit={(n) => edit((r) => moveResize(r, v, { y: n }))} />
-          <NumberField label="Width" value={visual.width} onCommit={(n) => edit((r) => moveResize(r, v, { width: n }))} />
-          <NumberField label="Height" value={visual.height} onCommit={(n) => edit((r) => moveResize(r, v, { height: n }))} />
-        </div>
-      </Section>
+      {place}
     </div>
   );
 }

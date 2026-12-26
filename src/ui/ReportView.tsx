@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { designTab, ThemeDialog, type ThemePart } from './view/designTab';
 import { helpTab, optimizeTab } from './view/moreTabs';
 import { PerformancePane } from './view/PerformancePane';
+import { actionOf, addElement, elementText, SHAPE_LABELS, SHAPES, type ElementAction, type NewElement } from '../builder/elements';
+import { isElement, labelOfType } from '../builder/roles';
+import { slicerKey } from '../query/slicer';
+import { openInBrowser } from '../app/native';
+import { PICTURE_ACCEPT, readPicture, startSize } from './builder/readPicture';
+import { describeAction, ElementActionContext } from './visuals/Element';
 import { duplicatePage, paintFormat, pasteVisual } from '../builder/clipboard';
 import { importTheme, themeFile } from '../builder/themeFile';
 import { QuickMeasureDialog } from './builder/QuickMeasureDialog';
@@ -9,7 +15,7 @@ import { EnterDataDialog } from './data/EnterDataDialog';
 import { CommandSearch, commandsOf } from './shell/CommandSearch';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
-import { ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
+import { ButtonIcon, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileText, House, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
@@ -94,7 +100,7 @@ interface Props {
 
 /** Add data always extends the open dataset, so the engine factory is never used. */
 const noEngine = () => Promise.reject(new Error('There is no dataset to add to.'));
-const typeLabel = (t: string) => VISUAL_TYPES.find((x) => x.type === t)?.label ?? t;
+const typeLabel = labelOfType;
 const sameField = (a: FieldRef, b: FieldRef) => a.table.toLowerCase() === b.table.toLowerCase()
   && a.name.toLowerCase() === b.name.toLowerCase() && (a.kind === 'measure') === (b.kind === 'measure');
 
@@ -379,7 +385,10 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     setView('data');
     setReveal((r) => ({ table, seq: (r?.seq ?? 0) + 1 }));
   };
-  const selectPage = (i: number, list: Page[] = pages) => {
+  /** The pages looked at before this one, for a Back button. */
+  const trail = useRef<string[]>([]);
+  const selectPage = (i: number, list: Page[] = pages, back = false) => {
+    if (!back && page && list[i] && list[i].name !== page.name) trail.current = [...trail.current.slice(-49), page.name];
     setCurrent(i);
     setSelected(undefined);
     if (list[i]) dispatch({ type: 'page', name: list[i].name });
@@ -455,6 +464,57 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     if (name) selectVisual(name, true);
     return name;
   };
+  /** A shape, picture or button from the ribbon, which works from the other views too. */
+  const insertElement = (e: NewElement) => {
+    if (!page) return;
+    setView('report');
+    const name = run((r) => {
+      const out = addElement(r, page.name, e);
+      return { report: out.report, value: out.visual };
+    });
+    if (name) selectVisual(name, true);
+  };
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const insertPicture = async (file: File) => {
+    try {
+      const picture = await readPicture(file);
+      insertElement({ type: 'image', size: startSize(picture), picture: picture.url });
+    } catch (e) {
+      say('error', messageOf(e));
+    }
+  };
+  const runAction = (a: ElementAction) => {
+    switch (a.type) {
+      case 'page': {
+        const i = pages.findIndex((p) => p.name === a.page);
+        if (i >= 0) selectPage(i);
+        else say('error', 'The page this goes to was deleted.');
+        break;
+      }
+      case 'back': {
+        let i = -1;
+        while (i < 0 && trail.current.length > 0) {
+          const name = trail.current.pop();
+          i = pages.findIndex((p) => p.name === name && p.name !== page?.name);
+        }
+        if (i >= 0) selectPage(i, pages, true);
+        else say('error', 'There is no page to go back to yet.');
+        break;
+      }
+      case 'web':
+        if (!a.url) say('error', 'No web address is written for this yet.');
+        else if (isNative()) void openInBrowser(a.url).catch((e) => say('error', `Could not open ${a.url}: ${messageOf(e)}`));
+        else window.open(a.url, '_blank', 'noopener,noreferrer');
+        break;
+      case 'clearSlicers':
+        for (const v of page?.visuals ?? []) {
+          if (v.type !== 'slicer') continue;
+          dispatch({ type: 'slicer', visual: v.name, values: [] });
+          dispatch({ type: 'filter', name: slicerKey(v.name), condition: null });
+        }
+        break;
+    }
+  };
   /** Fills an empty page with visuals chosen from the first table's columns (one undo removes them). */
   const suggestCharts = async () => {
     const table = model.tables[0];
@@ -486,7 +546,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
   const [templateId, setTemplateId] = useState<TemplateId>();
   const builderVisual = visual && isBuilderType(visual.type) ? visual : undefined;
   const pickType = (type: BuilderVisualType) => {
-    if (builderVisual) edit((r) => changeType(r, builderVisual.name, type));
+    if (builderVisual && !isElement(builderVisual.type)) edit((r) => changeType(r, builderVisual.name, type));
     else addOfType(type);
   };
   /** Adds a field to a visual's sensible well, or says why it can't go there. */
@@ -538,7 +598,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     })) setFiltersOpen(true);
   };
   const describe = (v: Visual) => {
-    const title = titleState(v).text || autoTitle(v);
+    const title = isElement(v.type) ? elementText(v) : titleState(v).text || autoTitle(v);
     return title ? `${typeLabel(v.type)}: ${title}` : typeLabel(v.type);
   };
   const removeVisualNamed = (name: string) => {
@@ -589,6 +649,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     },
     describe,
     menuItems: (v) => [
+      ...(actionOf(v) ? [{ label: describeAction(actionOf(v)!, project.report), icon: <Link size={16} aria-hidden="true" />, onSelect: () => runAction(actionOf(v)!), divider: true }] : []),
       { label: 'Duplicate', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => duplicateVisualNamed(v.name), divider: true },
       { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
     ],
@@ -601,6 +662,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
     say('error', 'Grouped visuals can\u2019t be moved or deleted here yet.');
     return true;
   };
+  const elementActions = { run: runAction, editing: editable || layoutEditable };
   const layoutEditing: CanvasEditing | undefined = layoutEditable ? {
     onRect: (name, rect) => { if (!grouped(name)) edit((r) => moveLayout(r, name, rect)); },
     onRemove: (name) => { if (!grouped(name)) removeVisualNamed(name); },
@@ -884,15 +946,39 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
         },
         {
           id: 'charts', label: 'Charts', commands: [
-            visualCommand('clusteredColumnChart', 'large'), visualCommand('clusteredBarChart', 'large'), visualCommand('lineChart', 'large'),
+            visualCommand('clusteredColumnChart', 'large'),
+            // In threes, one column each: names of a like length together keep the tab narrow enough for a laptop.
+            visualCommand('clusteredBarChart', 'small'), visualCommand('lineChart', 'small'), visualCommand('areaChart', 'small'),
             visualCommand('columnChart', 'small'), visualCommand('barChart', 'small'), visualCommand('lineClusteredColumnComboChart', 'small'),
             visualCommand('hundredPercentStackedColumnChart', 'small'), visualCommand('hundredPercentStackedBarChart', 'small'), visualCommand('lineStackedColumnComboChart', 'small'),
-            visualCommand('areaChart', 'small'), visualCommand('pieChart', 'small'), visualCommand('donutChart', 'small'),
-            visualCommand('scatterChart', 'small'),
+            visualCommand('pieChart', 'small'), visualCommand('donutChart', 'small'), visualCommand('scatterChart', 'small'),
           ],
         },
         { id: 'figures', label: 'Data', commands: [visualCommand('tableEx', 'large'), visualCommand('pivotTable', 'large'), visualCommand('card', 'small'), visualCommand('kpi', 'small'), visualCommand('slicer', 'small')] },
-        { id: 'elements', label: 'Elements', commands: [visualCommand('textbox', 'large')] },
+        { id: 'elements', label: 'Elements', commands: [
+          visualCommand('textbox', 'large'),
+          {
+            id: 'buttons', label: 'Buttons', size: 'small', icon: <ButtonIcon size={16} aria-hidden="true" />, title: 'Add a button that does something when clicked', disabled: !page,
+            menu: [
+              { label: 'Blank', icon: <ButtonIcon size={16} aria-hidden="true" />, onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', 'Button']] }) },
+              ...pages.filter((p) => p !== page).slice(0, 12).map((p, i) => ({
+                label: p.displayName, icon: <FileText size={16} aria-hidden="true" />, section: i === 0 ? 'Go to page' : undefined,
+                onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', p.displayName]], action: { type: 'page', page: p.name } }),
+              })),
+              { label: 'Back', icon: <Undo2 size={16} aria-hidden="true" />, divider: true, onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', 'Back']], action: { type: 'back' } }) },
+              { label: 'Clear all slicers', icon: <RotateCcw size={16} aria-hidden="true" />, onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', 'Clear all slicers']], action: { type: 'clearSlicers' } }) },
+              { label: 'Web address', icon: <Link size={16} aria-hidden="true" />, onSelect: () => insertElement({ type: 'actionButton', settings: [['general.text', 'Open link']], action: { type: 'web', url: '' } }) },
+            ],
+          },
+          {
+            id: 'shapes', label: 'Shapes', size: 'small', icon: <Shapes size={16} aria-hidden="true" />, title: 'Add a shape to the page', disabled: !page,
+            menu: SHAPES.map((s) => ({
+              label: SHAPE_LABELS[s], icon: <Shapes size={16} aria-hidden="true" />,
+              onSelect: () => insertElement({ type: 'shape', settings: [['shape.tileShape', s]], ...(s === 'line' ? { size: { width: 320, height: 16 } } : {}) }),
+            })),
+          },
+          { id: 'image', label: 'Image', size: 'small', icon: <Image size={16} aria-hidden="true" />, title: 'Add a picture from this device', disabled: !page, onSelect: () => pictureInput.current?.click() },
+        ] },
       ],
     },
     {
@@ -963,6 +1049,16 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';
               void addData(picked);
+            }}
+          />
+      )}
+      {ds && (
+          <input
+            ref={pictureInput} type="file" hidden accept={pickerTypes(PICTURE_ACCEPT)} aria-label="Picture file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void insertPicture(file);
             }}
           />
       )}
@@ -1048,6 +1144,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
                 {page
                   ? (
                     <QueryRunContext.Provider value={queries}>
+                    <ElementActionContext.Provider value={elementActions}>
                     <Canvas tracker={liveTracker}
                       key={page.name} project={project} page={page} state={state} dispatch={dispatch} grouping={grouping}
                       selected={selected} onSelect={chooseVisual} menus canvasRef={liveCanvas}
@@ -1057,6 +1154,7 @@ export function ReportView({ project, grouping, onHome, onProjectChange, onReloa
                         fit: viewPrefs.pageView, zoom, onScale: setScale,
                       }}
                     />
+                    </ElementActionContext.Provider>
                     </QueryRunContext.Provider>
                   )
                   : <p className="odx-shell__empty">This report has no pages.</p>}

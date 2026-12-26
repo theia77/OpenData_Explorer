@@ -1,3 +1,4 @@
+import { labelOfType } from '../../builder/roles';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { FormatTab } from './FormatTab';
 import type { VisualProps } from '../visuals/registry';
@@ -34,7 +35,7 @@ export interface DateChoices {
 }
 const GRAINS: { grain: DateGrain; label: string }[] = [{ grain: 'day', label: 'Date' }, { grain: 'month', label: 'Month' }, { grain: 'year', label: 'Year' }];
 
-const typeLabel = (t: string) => VISUAL_TYPES.find((x) => x.type === t)?.label ?? t;
+const typeLabel = labelOfType;
 
 /** The grid of visual types; the selected visual's type is pressed. Arrow keys move along the grid. */
 function TypeGrid({ current, onPick }: { current?: string; onPick: (t: BuilderVisualType) => void }) {
@@ -221,7 +222,7 @@ export function VisualizationsPane({ model, visual, view, onPickType, edit, onDr
           <div className="odx-wells">
             <p className="odx-vizpane__current">{typeLabel(builder.type)}</p>
             {ROLE_SPEC[builderType!].length === 0 && (
-              <p className="odx-pane-hint">A text box has no fields. Write its text under Format.</p>
+              <p className="odx-pane-hint">{builder.type === 'textbox' ? 'A text box has no fields. Write its text under Format.' : `${builder.type === 'image' ? 'An' : 'A'} ${typeLabel(builder.type).toLowerCase()} has no fields. Change it under Format.`}</p>
             )}
             {ROLE_SPEC[builderType!].map((spec) => (
               <Well key={spec.role} visual={builder} spec={spec} model={model} edit={edit} onDrop={(d) => onDropOnWell(d, spec.role)} dates={dates} />

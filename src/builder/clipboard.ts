@@ -26,7 +26,7 @@ export function pasteVisual(r: Report, page: string, visual: Visual): { report: 
   return { report: { ...r, lastFilterNumber: fresh.last(), pages: r.pages.map((q) => (q === p ? { ...q, visuals: [...q.visuals, copy] } : q)) }, visual: name };
 }
 
-/** Content, not looks: a text box's words and a slicer's search, and what a visual says about its own fields. */
+/** Content, not looks: an element's words or picture, a text box's words and a slicer's search, and what a visual says about its own fields. */
 const CONTENT = new Set(['general', 'data']);
 type Entry = { selector?: unknown };
 const forAll = (list: unknown) => (Array.isArray(list) ? (list as Entry[]).filter((e) => !e.selector) : []);
@@ -47,7 +47,7 @@ export function paintFormat(r: Report, from: Visual, to: string): Report {
     }
     return out;
   };
-  const vcObjects = merge(from.vcObjects, target.vcObjects, () => false);
+  const vcObjects = merge(from.vcObjects, target.vcObjects, (k) => k === 'visualLink'); // what a click does is no look
   const propsOf = (o: Record<string, unknown>) => (forAll(o.title)[0] as { properties?: Record<string, unknown> } | undefined)?.properties;
   const { text: _, ...look } = propsOf(from.vcObjects) ?? {};
   const words = propsOf(target.vcObjects)?.text;

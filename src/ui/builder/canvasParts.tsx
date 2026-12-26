@@ -1,6 +1,8 @@
+import { pictureOf } from '../../builder/elements';
+import { labelOfType } from '../../builder/roles';
 import { useEffect } from 'react';
 import { CircleAlert, CircleCheck, LayoutDashboard, MousePointerClick, X } from '../icons';
-import { isBuilderType, ROLE_SPEC, textboxText, VISUAL_TYPES, type BuilderVisualType } from '../../builder/report';
+import { isBuilderType, ROLE_SPEC, textboxText, type BuilderVisualType } from '../../builder/report';
 import { TEMPLATES, type TemplateId } from '../../builder/templates';
 import type { Visual } from '../../report/types';
 import { IconButton } from '../kit';
@@ -45,9 +47,10 @@ export function missingWells(v: Visual): string[] | undefined {
 export function VisualGhost({ visual, editing }: { visual: Visual; editing: boolean }) {
   if (!isBuilderType(visual.type)) return null;
   const Icon = VISUAL_ICONS[visual.type];
-  const label = VISUAL_TYPES.find((t) => t.type === visual.type)?.label ?? visual.type;
+  const label = labelOfType(visual.type);
   const missing = missingWells(visual);
   const text = visual.type === 'textbox' ? 'Write its text under Format'
+    : visual.type === 'image' ? 'Choose a picture under Format'
     : missing && missing.length > 0 ? `Add fields to ${joinLabels(missing)}` : 'Add data fields';
   return (
     <div className="odx-ghost" data-ghost="">
@@ -61,6 +64,7 @@ export function VisualGhost({ visual, editing }: { visual: Visual; editing: bool
 /** Whether the visual shows its ghost instead of itself. */
 export function showsGhost(v: Visual, editing: boolean): boolean {
   if (v.type === 'textbox') return editing && textboxText(v).trim() === '';
+  if (v.type === 'image') return editing && pictureOf(v) === undefined;
   return missingWells(v) !== undefined;
 }
 
