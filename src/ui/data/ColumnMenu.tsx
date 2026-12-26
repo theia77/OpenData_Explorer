@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { MoreVertical, Pencil, Trash2, Type } from '../icons';
+import { ColumnSplit, FillDown, MoreVertical, Pencil, Replace, RowsDismiss, Trash2, Type } from '../icons';
 import type { StepResult } from '../../data/dataset';
 import { TYPE_LABELS } from '../../data/steps';
 import type { DataType } from '../../model/types';
@@ -11,17 +11,27 @@ interface MenuProps {
   onRename: () => void;
   onRemove: () => void;
   onChangeType: () => void;
+  onSplit: () => void;
+  onReplace: () => void;
+  onFillDown: () => void;
+  onRemoveDuplicates: () => void;
+  /** Only text can be split. */
+  isText: boolean;
 }
 
-/** The options button in a column header and its menu: Rename, Remove, Change type. */
-export function ColumnMenu({ column, buttonRef, onRename, onRemove, onChangeType }: MenuProps) {
+/** The options button in a column header and its menu: the steps that work on one column. */
+export function ColumnMenu({ column, buttonRef, isText, onRename, onRemove, onChangeType, onSplit, onReplace, onFillDown, onRemoveDuplicates }: MenuProps) {
   return (
     <Menu
-      align="end"
+      align="end" fixed
       items={[
         { label: 'Rename', icon: <Pencil size={16} aria-hidden="true" />, onSelect: onRename },
         { label: 'Remove', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: onRemove },
         { label: 'Change type', icon: <Type size={16} aria-hidden="true" />, onSelect: onChangeType },
+        { label: 'Split column', icon: <ColumnSplit size={16} aria-hidden="true" />, onSelect: onSplit, disabled: !isText, divider: true },
+        { label: 'Replace values', icon: <Replace size={16} aria-hidden="true" />, onSelect: onReplace },
+        { label: 'Fill down', icon: <FillDown size={16} aria-hidden="true" />, onSelect: onFillDown },
+        { label: 'Remove duplicates', icon: <RowsDismiss size={16} aria-hidden="true" />, onSelect: onRemoveDuplicates },
       ]}
       trigger={({ open, toggle, ref }) => (
         <IconButton
@@ -46,10 +56,10 @@ interface DialogProps {
   onClose: () => void;
 }
 
-function useSubmit(onSubmit: (v: string) => Promise<StepResult>) {
+export function useSubmit<T>(onSubmit: (v: T) => Promise<StepResult>) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const submit = async (value: string) => {
+  const submit = async (value: T) => {
     if (busy) return;
     setBusy(true);
     setError('');

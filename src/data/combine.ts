@@ -3,7 +3,7 @@ import { sqlIdent } from '../engine/engine';
 import { MODEL_TYPE_MAP } from '../m/toSql';
 import type { DataType } from '../model/types';
 import { addDerivedTable, checkNewTableName, type Dataset, type ImportedTable, type TableResult } from './dataset';
-import { decimalText } from './queryTypes';
+import { textOf } from './cellText';
 import { freeName, numbered } from './order';
 import { TYPE_LABELS, type DataColumn } from './steps';
 
@@ -158,18 +158,6 @@ export async function mergeTables(ds: Dataset, s: MergeSpec): Promise<TableResul
 
 export interface AppendSpec { tables: string[]; name: string }
 export type AppendPlan = { ok: true; select: string; columns: DataColumn[]; notes: string[]; source: string } | Refused;
-
-/** SQL text of a value as the grid shows it (12.5 not 12.5000, True/False, a midnight date-time as its date). */
-function textOf(x: string, type: DataType): string {
-  switch (type) {
-    case 'string': return x;
-    case 'int64': return `CAST(${x} AS VARCHAR)`;
-    case 'double': return `regexp_replace(CAST(${x} AS VARCHAR), '\\.0$', '')`;
-    case 'decimal': return decimalText(x);
-    case 'boolean': return `CASE WHEN ${x} THEN 'True' WHEN NOT ${x} THEN 'False' END`;
-    case 'dateTime': return `regexp_replace(CAST(${x} AS VARCHAR), ' 00:00:00$', '')`;
-  }
-}
 
 /** Fixed decimal numbers hold 15 digits before the point. */
 const FIXED_LIMIT = '999999999999999';

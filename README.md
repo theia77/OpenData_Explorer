@@ -64,6 +64,15 @@ The **Selection** pane lists the page's visuals from front to back. For imported
 
 The Data view has the tables list on the left, a grid of rows in the middle, and each column's name and type in its header. Each column's menu lets you **Rename**, **Remove** or **Change type** (Whole number, Decimal number, Fixed decimal number, Text, True/False, Date/time). Every change is listed under **Applied steps** on the right, and deleting a step undoes it while the others stay. If some values can't be converted to a new type, the change is refused and the app tells you how many values are the problem. Changing to Whole number or Fixed decimal number rounds values, as Power BI does.
 
+The same menu cleans a column:
+
+- **Split column** makes two columns from a text one, at a comma, a space or any text you choose, such as "Pune, MH" into city and state.
+- **Replace values** changes one value into another, fills blanks with a value, or empties cells such as "N/A". Capital and small letters count as different.
+- **Fill down** gives each blank the value above it, for sheets that write a region only once.
+- **Remove duplicates** keeps the first row for each value of the column.
+
+Above the grid are the steps for the whole table. **Remove duplicate rows** drops rows that repeat another in every column. **Columns to rows** turns a column for each month into one column of months and one of values, which is what charts need. **Group rows** makes one row for each value of the columns you choose, with counts, sums, averages, medians, lowest and highest values. If one of these leaves repeats in a column that another table is related to, the relationship is removed and the app says so.
+
 Renaming a column renames it in the report's visuals and filters and in measure formulas too. A visual or measure that uses a removed column shows why instead of a number, and another column can't take that name while a measure still refers to it: the app names the measure and asks you to edit or delete it first.
 
 A CSV column loads as Text, with a note saying why, when its numbers have more digits than a number column can hold, when its dates could be read as either day/month or month/day, when it has two-digit years, or when its times have fractions of a second. A sheet with Excel error cells (such as `#N/A` or `#DIV/0!`) or formulas with no saved result is flagged with a warning.

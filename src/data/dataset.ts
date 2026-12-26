@@ -7,7 +7,8 @@ import type { Measure, Model, Relationship, Table } from '../model/types';
 import type { Literal, Report } from '../report/types';
 import { newBuiltReport, renameColumns } from '../builder/report';
 import { messageOf, OUT_OF_MEMORY_MESSAGE } from '../app/loadProject';
-import { planSteps, duckToModelType, DATE_PART_FORMATS, TYPE_LABELS, type DataColumn, type Step } from './steps';
+import { oneSideProblem } from './relationships';
+import { planSteps, replaceSql, duckToModelType, DATE_PART_FORMATS, TYPE_LABELS, type DataColumn, type Step } from './steps';
 import { skippedLinesNote } from './csvTop';
 import { normaliseLineEnds, toUtf8 } from './text';
 import { normaliseQueryTable } from './queryTypes';
@@ -70,8 +71,8 @@ async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: Dat
   const plan = planSteps(raw, steps);
   if (!plan.ok) return plan;
   if (plan.columns.length === 0) return { ok: false as const, step: steps.length, reason: 'A table needs at least one column' };
-  // A single-table SELECT keeps the raw table's stored order (see ./order.ts).
-  await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(name)} AS SELECT ${plan.select} FROM ${sqlIdent(rawTable)}`);
+  // Steps that change the rows carry their order themselves. Without one, a single-table SELECT keeps the raw table's stored order (see ./order.ts).
+  await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(name)} AS SELECT ${plan.select} FROM ${(plan.from ?? String)(sqlIdent(rawTable))}`);
   return plan;
 }
 
@@ -378,14 +379,24 @@ const ADDED = '\u0000';
 function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
   let cols = raw.map((c) => ({ name: c.name, raw: c.name }));
   const added = new Map<string, number>();
+  const add = (to: string) => {
+    const name = to.trim();
+    const n = added.get(name.toLowerCase()) ?? 0;
+    added.set(name.toLowerCase(), n + 1);
+    cols.push({ name, raw: `${ADDED}${name.toLowerCase()}#${n}` });
+  };
   for (const s of steps) {
     if (s.kind === 'remove') cols = cols.filter((c) => c.name !== s.column);
     else if (s.kind === 'rename') cols = cols.map((c) => (c.name === s.column ? { ...c, name: s.to.trim() } : c));
-    else if (s.kind === 'datePart') {
-      const name = s.to.trim();
-      const n = added.get(name.toLowerCase()) ?? 0;
-      added.set(name.toLowerCase(), n + 1);
-      cols.push({ name, raw: `${ADDED}${name.toLowerCase()}#${n}` });
+    else if (s.kind === 'datePart') add(s.to);
+    else if (s.kind === 'split') s.to.forEach(add);
+    else if (s.kind === 'unpivot') {
+      cols = cols.filter((c) => !s.columns.includes(c.name));
+      add(s.name);
+      add(s.value);
+    } else if (s.kind === 'groupBy') {
+      cols = [...new Set(s.by)].flatMap((n) => cols.filter((c) => c.name === n));
+      s.values.forEach((v) => add(v.to));
     }
   }
   return new Map(cols.map((c) => [c.raw, c.name]));
@@ -471,7 +482,7 @@ async function commit(ds: Dataset, t: ImportedTable, steps: Step[], engineErrorP
     t.columns = plan.columns;
     ds.measures = followed.measures;
     ds.report = renameColumns(ds.report, t.name, renames);
-    const notice = pruneRelationships(ds, t, renames);
+    const notice = [pruneRelationships(ds, t, renames), await pruneOneSides(ds, t)].filter(Boolean).join(' ');
     return notice ? { ok: true, notice } : { ok: true };
   } catch (e) {
     return { ok: false, reason: engineErrorPrefix + messageOf(e) };
@@ -514,6 +525,49 @@ function pruneRelationships(ds: Dataset, t: ImportedTable, renames: Map<string, 
   return said.length ? said.join(' ') : undefined;
 }
 
+/** Drops the relationships to a key of `t` whose values the steps left repeated or blank, and says so. */
+async function pruneOneSides(ds: Dataset, t: ImportedTable): Promise<string> {
+  const said: string[] = [];
+  for (const r of ds.relationships.filter((x) => x.toTable.toLowerCase() === t.name.toLowerCase())) {
+    const c = t.columns.find((x) => x.name.toLowerCase() === r.toColumn.toLowerCase());
+    if (!c) continue;
+    const problem = await oneSideProblem(ds, { table: t, column: c.name, type: c.type });
+    if (!problem) continue;
+    ds.relationships = ds.relationships.filter((x) => x !== r);
+    said.push(`The relationship ${relText(r)} was removed: ${problem}`);
+  }
+  return said.join(' ');
+}
+
+/** What a cleaning step will do to the rows as they are now, for the user; a step that would do nothing is refused. */
+async function effectOf(ds: Dataset, t: ImportedTable, step: Step): Promise<StepResult> {
+  const from = sqlIdent(t.name);
+  const count = async (sql: string) => Number((await ds.engine.query(sql))[0].n);
+  const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  if (step.kind === 'removeDuplicates') {
+    const by = (step.columns.length ? step.columns : t.columns.map((c) => c.name)).map(sqlIdent).join(', ');
+    const n = await count(`SELECT (SELECT COUNT(*) FROM ${from}) - (SELECT COUNT(*) FROM (SELECT DISTINCT ${by} FROM ${from})) AS n`);
+    return n > 0 ? { ok: true, notice: `${many(n, 'row')} removed.` } : { ok: false, reason: 'There are no duplicates to remove.' };
+  }
+  if (step.kind !== 'replace' && step.kind !== 'fillDown') return { ok: true };
+  const type = t.columns.find((c) => c.name === step.column)!.type;
+  const x = sqlIdent(step.column);
+  if (step.kind === 'fillDown') {
+    const n = await count(`SELECT COUNT(*) AS n FROM ${from} WHERE ${type === 'string' ? `NULLIF(${x}, '')` : x} IS NULL`);
+    return n > 0 ? { ok: true } : { ok: false, reason: `${step.column} has no blanks to fill.` };
+  }
+  const r = replaceSql(x, type, step);
+  if ('reason' in r) return { ok: false, reason: r.reason };
+  const n = await count(`SELECT COUNT(*) AS n FROM ${from} WHERE ${x} IS DISTINCT FROM ${r.sql}`);
+  if (n > 0) return { ok: true, notice: `${many(n, 'value')} replaced.` };
+  if (step.find === '') return { ok: false, reason: `${step.column} has no blanks to replace.` };
+  const text = type === 'string';
+  return {
+    ok: false,
+    reason: `Nothing to replace: no value of ${step.column} ${step.whole || !text ? 'is' : 'contains'} "${step.find}".${text ? ' Capital and small letters count as different.' : ''}`,
+  };
+}
+
 export async function applyStep(ds: Dataset, table: string, step: Step): Promise<StepResult> {
   const t = findTable(ds, table);
   const steps = [...t.steps, step];
@@ -547,7 +601,16 @@ export async function applyStep(ds: Dataset, table: string, step: Step): Promise
       return { ok: false, reason: `Column ${step.column} can't be converted to ${TYPE_LABELS[step.to]}. The type was not changed.` };
     }
   }
-  return commit(ds, t, steps);
+  let effect: StepResult;
+  try {
+    effect = await effectOf(ds, t, step);
+  } catch (e) {
+    return { ok: false, reason: messageOf(e) };
+  }
+  if (!effect.ok) return effect;
+  const done = await commit(ds, t, steps);
+  const notice = [effect.notice, done.ok ? done.notice : ''].filter(Boolean).join(' ');
+  return done.ok && notice ? { ok: true, notice } : done;
 }
 
 export async function removeStep(ds: Dataset, table: string, index: number): Promise<StepResult> {
@@ -555,9 +618,15 @@ export async function removeStep(ds: Dataset, table: string, index: number): Pro
   return commit(ds, t, t.steps.filter((_, i) => i !== index), 'Removing this step would break a later step: ');
 }
 
-/** Names of the raw columns that still feed a shaped column after `steps`. */
+/** Names of the raw columns that still feed a shaped column after `steps`, on their own or through a column made from them. */
 function liveRawColumns(t: ImportedTable): Set<string> {
-  return new Set([...shapedNames(t.raw, t.steps).keys()].filter((k) => !k.startsWith(ADDED)));
+  const live = new Set(shapedNames(t.raw, t.steps).keys());
+  t.steps.forEach((s, i) => {
+    const used = s.kind === 'datePart' || s.kind === 'split' ? [s.column] : s.kind === 'unpivot' ? s.columns
+      : s.kind === 'groupBy' ? s.values.flatMap((v) => v.column ?? []) : [];
+    if (used.length) for (const [raw, name] of shapedNames(t.raw, t.steps.slice(0, i))) if (used.includes(name)) live.add(raw);
+  });
+  return new Set([...live].filter((k) => !k.startsWith(ADDED)));
 }
 
 const summarizeByFor = (name: string) => {

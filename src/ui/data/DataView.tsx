@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TriangleAlert } from '../icons';
+import { GroupRows, RowsDismiss, TriangleAlert, Unpivot } from '../icons';
 import type { LoadedProject } from '../../app/loadProject';
 import { applyStep, removeStep, type StepResult } from '../../data/dataset';
 import type { Step } from '../../data/steps';
 import { datasetProject } from '../../data/workspace';
 import type { DataType } from '../../model/types';
-import { Banner } from '../kit';
+import { Banner, Button } from '../kit';
 import { isNarrow } from '../shell/narrow';
 import { SidePane } from '../shell/SidePane';
 import { AppliedSteps } from './AppliedSteps';
+import { GroupDialog, ReplaceDialog, SplitDialog, UnpivotDialog } from './CleanDialogs';
 import { ChangeTypeDialog, ColumnMenu, RenameDialog } from './ColumnMenu';
 import { DataGrid } from './DataGrid';
 
@@ -26,7 +27,7 @@ interface Props {
 
 const BUSY = 'Another change is still running. Try again in a moment.';
 
-type Dialog = { kind: 'rename' | 'type'; column: string };
+type Dialog = { kind: 'rename' | 'type' | 'split' | 'replace'; column: string } | { kind: 'unpivot' | 'group' };
 type Focus = { column: string } | { columnIndex: number } | { step: number } | { table: string };
 
 /** The Data view: the model's tables on the left and the selected table's grid; an imported dataset can also be shaped. */
@@ -42,7 +43,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
   const stepBusy = useRef(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState('');
-  /** What a shaping change also did (a relationship it removed). */
+  /** What a shaping change did to the rows, and what else it did (a relationship it removed). */
   const [info, setInfo] = useState('');
   const [stepError, setStepError] = useState('');
   const [stepsOpen, setStepsOpen] = useState(() => !isNarrow());
@@ -135,16 +136,24 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
     if (result.ok) changed();
     return result;
   });
-  const closeDialog = (column: string) => {
-    pendingFocus.current = { column };
+  const closeDialog = (focus: string | Focus) => {
+    pendingFocus.current = typeof focus === 'string' ? { column: focus } : focus;
     setDialog(null);
   };
-  const remove = async (column: string) => {
+  /** A cleaning step that needs no dialog: a refusal is shown above the grid. */
+  const runNow = async (step: Step, focus: Focus) => {
     setNotice('');
-    const columnIndex = table!.columns.findIndex((c) => c.name === column);
-    const result = await run({ kind: 'remove', column }, { columnIndex });
+    const result = await run(step, focus);
     if (!result.ok && result.reason !== BUSY) setNotice(result.reason);
   };
+  /** A cleaning step from a dialog, which stays open to show a refusal. */
+  const runFrom = (focus: Focus) => async (step: Step) => {
+    setNotice('');
+    const result = await run(step);
+    if (result.ok) closeDialog(focus);
+    return result;
+  };
+  const remove = (column: string) => runNow({ kind: 'remove', column }, { columnIndex: table!.columns.findIndex((c) => c.name === column) });
   const deleteStep = async (index: number) => {
     setStepError('');
     const result = await exclusive(async () => {
@@ -164,10 +173,15 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
         onRename={() => setDialog({ kind: 'rename', column })}
         onChangeType={() => setDialog({ kind: 'type', column })}
         onRemove={() => void remove(column)}
+        isText={table.columns.find((c) => c.name === column)?.dataType === 'string'}
+        onSplit={() => setDialog({ kind: 'split', column })}
+        onReplace={() => setDialog({ kind: 'replace', column })}
+        onFillDown={() => void runNow({ kind: 'fillDown', column }, { column })}
+        onRemoveDuplicates={() => void runNow({ kind: 'removeDuplicates', columns: [column] }, { column })}
       />
     )
     : undefined;
-  const dialogColumn = dialog && table?.columns.find((c) => c.name === dialog.column);
+  const dialogColumn = dialog && 'column' in dialog && table?.columns.find((c) => c.name === dialog.column);
 
   return (
     <div className="odx-dataview">
@@ -203,7 +217,7 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
         )}
         {info && (
           <div className="odx-dataview__banner">
-            <Banner tone="info" title="Relationship removed" onDismiss={() => setInfo('')}>{info}</Banner>
+            <Banner tone="info" onDismiss={() => setInfo('')}>{info}</Banner>
           </div>
         )}
         {table && reasons.length > 0 && (
@@ -218,6 +232,13 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
             <Banner tone="info">
               <ul className="odx-dataview__reasons">{imported.notes.map((n) => <li key={n}>{n}</li>)}</ul>
             </Banner>
+          </div>
+        )}
+        {imported && (
+          <div className="odx-dataview__tools" role="group" aria-label="Clean this table">
+            <Button size="sm" variant="subtle" icon={<RowsDismiss size={16} aria-hidden="true" />} onClick={() => void runNow({ kind: 'removeDuplicates', columns: [] }, { columnIndex: 0 })}>Remove duplicate rows</Button>
+            <Button size="sm" variant="subtle" icon={<Unpivot size={16} aria-hidden="true" />} onClick={() => setDialog({ kind: 'unpivot' })}>Columns to rows</Button>
+            <Button size="sm" variant="subtle" icon={<GroupRows size={16} aria-hidden="true" />} onClick={() => setDialog({ kind: 'group' })}>Group rows</Button>
           </div>
         )}
         {table && (
@@ -244,6 +265,18 @@ export function DataView({ project, onChange, onStatus, focusOnMount, reveal }: 
             return result;
           }}
         />
+      )}
+      {imported && dialog?.kind === 'split' && (
+        <SplitDialog column={dialog.column} columns={imported.columns} onSubmit={runFrom({ column: dialog.column })} onClose={() => closeDialog(dialog.column)} />
+      )}
+      {imported && dialog?.kind === 'replace' && (
+        <ReplaceDialog column={dialog.column} columns={imported.columns} onSubmit={runFrom({ column: dialog.column })} onClose={() => closeDialog(dialog.column)} />
+      )}
+      {imported && dialog?.kind === 'unpivot' && (
+        <UnpivotDialog columns={imported.columns} onSubmit={runFrom({ columnIndex: 0 })} onClose={() => closeDialog({ columnIndex: 0 })} />
+      )}
+      {imported && dialog?.kind === 'group' && (
+        <GroupDialog columns={imported.columns} onSubmit={runFrom({ columnIndex: 0 })} onClose={() => closeDialog({ columnIndex: 0 })} />
       )}
       {dialog?.kind === 'type' && dialogColumn && (
         <ChangeTypeDialog

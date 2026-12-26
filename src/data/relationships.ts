@@ -69,7 +69,7 @@ function check(ds: Dataset, many: ColumnRef, one: ColumnRef): { many: Resolved; 
  * Why `one` can't be the one side, from its data: every row needs a value, and the values must be unique (text
  * compared ignoring case, as the engine matches keys).
  */
-async function oneSideProblem(ds: Dataset, one: Resolved): Promise<string | undefined> {
+export async function oneSideProblem(ds: Dataset, one: Resolved): Promise<string | undefined> {
   const c = sqlIdent(one.column);
   const text = one.type === 'string';
   const key = text ? `lower(${c})` : c;
