@@ -66,8 +66,7 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
     () => planQueries({ project, page, visual, state }, chart),
     [project.layoutOnly, project.layoutOnlyReason, project.report, project.model, page, visual, state, chart],
   );
-  // Filters are in the key as well as the specs: a TopN filter's SQL is a function, which JSON leaves out.
-  const key = JSON.stringify([plan, [...state.filterOverrides], project.report.filters, page.filters, visual.filters]);
+  const key = planKey(plan);
 
   useEffect(() => {
     let live = true;
@@ -106,6 +105,12 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
 type Plan =
   | { reason: string }
   | { spec: VisualSpec; selected?: Literal[]; hSpec?: VisualSpec; highlightReason?: string };
+
+/**
+ * Equal exactly when two plans run the same queries. A filter's SQL is a function of its column, which JSON would leave
+ * out: it is written with a stand-in for the column, or another slicer value would look like no change at all.
+ */
+export const planKey = (plan: unknown) => JSON.stringify(plan, (_, v: unknown) => (typeof v === 'function' ? (v as (x: string) => string)('x') : v));
 
 /** The queries a visual runs under the interaction state (see useVisualData), or why it can't run. */
 function planQueries({ project, page, visual, state }: Pick<VisualProps, 'project' | 'page' | 'visual' | 'state'>, chart?: 'split' | 'filter'): Plan {
