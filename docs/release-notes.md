@@ -7,9 +7,9 @@ OpenData Explorer turns CSV and Excel files into interactive reports, on your ow
 
 **Windows:** run the file. Windows may say "Windows protected your PC", because the installer is not signed by a registered publisher. If you downloaded it from this page, choose **More info**, then **Run anyway**.
 
-**Android:** open the file on your phone. Android asks you to allow your browser or file app to install apps; you can turn that off again afterwards. If you have an older test version of the app, uninstall it first: that deletes the reports kept in the app, so save them as files before.
+**Android:** open the file on your phone. Android asks you to allow your browser or file app to install apps; you can turn that off again afterwards. Only if you have a test version from before 0.2.0, uninstall it first: that deletes the reports kept in the app, so save them as files before.
 
-If you already have the app, install this version over it. Don't uninstall the old one first. From 0.3.0 on, the app tells you when there is a newer version and can install it.
+If you already have 0.2.0 or later, install this version over it, without uninstalling. From 0.3.0 on, the app tells you when there is a newer version and can install it.
 
 ## What's new in 0.3.0
 
