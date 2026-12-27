@@ -75,7 +75,7 @@ const limits = (today: string) => `- Every visual also has "by", "top" and "filt
 - Today is ${today}.
 - The visuals cannot do any other sorting, group by week, quarter or weekday, filter on a total or measure, or calculate new values such as growth or shares. If the request needs any of that, or anything else they cannot do, say what was left out in "notDone" in one short sentence. Never imply it was done.`;
 const NEWER_RULES = `- More types, for when the request names one or clearly calls for it; otherwise keep to the ones above:
-  - stacked_bar, stacked_column, stacked_area: like bar, column and area, with the legend stacked. bar_100, column_100, area_100: the same as shares of 100%, and always with a legend. ribbon: the rank of each legend value along the category.
+  - stacked_bar, stacked_column, stacked_area: like bar, column and area, with the legend stacked. bar_100, column_100, area_100: the same as shares of 100%, always with a legend: use one for the share of one thing within another. ribbon: the rank of each legend value along the category.
   - column_line: columns and a line together. The last value is the line, the ones before it are columns; at least two values.
   - waterfall, funnel, treemap, narrative (the main points in words): category and one value. treemap may have a legend for a second level.
   - matrix: category for the rows, legend for the columns (or null), one or more values.
@@ -83,8 +83,8 @@ const NEWER_RULES = `- More types, for when the request names one or clearly cal
   - kpi: like gauge, and with a dateTime category (usually "by":"month") it shows the latest period and the trend.
   - cards: several values in one card, no category. multi_row_card: a card for each category, with values.
   - button_slicer, list_slicer, text_slicer (search in a text column): "category" only.
-  - key_influencers: what goes with a column being high, low or a certain value. "category" is that column, "explain" the 1 to 10 other columns to look at, "values" is [].
-  - decomposition_tree: one value to split step by step by the columns in "explain"; category is null.
+  - key_influencers: what goes with a column being high, low or a certain value. "category" is that column, "explain" the 1 to 10 other columns to look at (no dates, no ids), "values" is [].
+  - decomposition_tree: one value to break down step by step (or drill into) by the columns in "explain"; category is null.
 - explain: [] for every other type.
 - legend also goes with stacked, 100%, ribbon, column_line, matrix and treemap. With a legend, a chart has one value (a matrix may have more).
 - stacked, 100%, ribbon, waterfall and treemap need a value that adds up: sum, count or a measure, never avg.
