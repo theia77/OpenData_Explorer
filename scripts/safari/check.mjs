@@ -12,7 +12,7 @@ import { preview } from 'vite';
 const on = process.argv[2] ?? 'mac';
 const phone = on === 'iphone';
 const half = process.argv[3];
-const FRESH = ['reloaded six times', 'six new addresses'];
+const FRESH = ['reloaded six times', 'six new addresses', 'Back'];
 const PORT = 5395, DRIVER = 4445;
 const out = 'safari-out';
 mkdirSync(out, { recursive: true });
@@ -193,6 +193,14 @@ try {
       return took.join(', ');
     });
   }
+  await part(FRESH[2], async () => {
+    await run("(window.__old=true,setTimeout(()=>history.back(),50),true)");
+    await wait(2500);
+    must(await until("!window.__old&&document.querySelectorAll('input[type=file]').length>0", 30), 'no start page');
+    await start('location.reload()'); // puts this script's helpers in
+    await run(saved());
+    return `the start page, and a report after ${await opened()} s`;
+  });
   await part('layout', async () => {
     const d = await run('({page:document.documentElement.scrollWidth,screen:innerWidth})');
     must(d.page <= d.screen + 1, `the page is ${d.page} wide on a ${d.screen} wide screen`);

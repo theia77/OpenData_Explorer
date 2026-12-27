@@ -35,6 +35,7 @@ import {
 import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
 import { saveOdx, savedSignature, type SavedView } from '../data/odx';
 import { askBeforeClosing, isNative, pickerTypes } from '../app/native';
+import { work } from '../engine/leaving';
 import { pickSaveTarget } from '../app/saveFile';
 import type { Engine } from '../engine/engine';
 import { OthersHere } from './account/OthersHere';
@@ -381,6 +382,10 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   // Unsaved work lives only in this tab: a refresh, Back or closing the tab asks first, as Home does. The guard goes
   // when the view does (leaving through Home unmounts it).
   const losable = unsaved || folderUnsaved;
+  useEffect(() => {
+    work.unsaved = losable;
+    return () => { work.unsaved = false; };
+  }, [losable]);
   useEffect(() => {
     if (!losable) return undefined;
     const ask = (e: BeforeUnloadEvent) => {

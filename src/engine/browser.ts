@@ -5,6 +5,7 @@ import ehWasm from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url';
 import ehWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url';
 import { arrowRows, type ArrowTableLike } from './arrowConvert';
 import type { Engine } from './engine';
+import { whenLeft } from './leaving';
 import { SANDBOX_SQL, sandboxedPath } from './sandbox';
 
 export async function createBrowserEngine(): Promise<Engine> {
@@ -13,11 +14,8 @@ export async function createBrowserEngine(): Promise<Engine> {
     eh: { mainModule: ehWasm, mainWorker: ehWorker },
   });
   const worker = new Worker(bundle.mainWorker!);
-  // A page being reloaded or closed gives its memory back at once: iPhones and iPads otherwise keep it, and the next page
-  // finds none. A page the browser keeps for the Back button (`persisted`) still needs its engine.
-  const leave = (e: PageTransitionEvent) => { if (!e.persisted) stop(); };
-  const stop = () => { window.removeEventListener('pagehide', leave); worker.terminate(); };
-  window.addEventListener('pagehide', leave);
+  const stay = whenLeft(() => worker.terminate());
+  const stop = () => { stay(); worker.terminate(); };
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
   let conn: duckdb.AsyncDuckDBConnection;
   try {
