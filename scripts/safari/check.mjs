@@ -56,7 +56,7 @@ if (on === 'chrome') {
   await call('POST', `${s}/url`, { url: `http://localhost:${PORT}/` });
   say(true, `Safari ${session.capabilities.browserVersion ?? '?'} on ${session.capabilities.platformName ?? '?'} ${session.capabilities['safari:platformVersion'] ?? ''}`);
   run = async (js) => {
-    const { v, e } = await call('POST', `${s}/execute/async`, { args: [], script: `const done=arguments[arguments.length-1];(async()=>(${js}))().then((v)=>done({v:v??null}),(e)=>done({e:String(e&&e.stack||e)}))` });
+    const { v, e } = await call('POST', `${s}/execute/async`, { args: [], script: `const done=arguments[arguments.length-1];(async()=>(${js}))().then((v)=>done({v:v??null}),(e)=>done({e:String(e)+' '+String(e&&e.stack||'').slice(0,300)}))` });
     if (e) throw new Error(e);
     return v;
   };
@@ -77,9 +77,9 @@ const must = (ok, why) => { if (!ok) throw new Error(why); };
 const DATA = "[...document.querySelectorAll('button')].some((b)=>(b.getAttribute('aria-label')??b.textContent).trim()==='Export'||(b.getAttribute('aria-label')??b.textContent).trim()==='File')&&!!document.querySelector('.odx-shell__stage')";
 /** Reads the start page afresh, with the things this script needs in the page. */
 const start = async (go = "location.href='./?'+Date.now()") => {
-  await run(`(localStorage.setItem('odx-theme','light'),['start','build','layout'].forEach((s)=>localStorage.setItem('odx-guide:'+s,'1')),addEventListener('pagehide',(e)=>sessionStorage.setItem('left',e.persisted?'kept for Back':'closed')),setTimeout(()=>{${go}},50),true)`);
+  await run(`(window.__old=true,localStorage.setItem('odx-theme','light'),['start','build','layout'].forEach((s)=>localStorage.setItem('odx-guide:'+s,'1')),addEventListener('pagehide',(e)=>sessionStorage.setItem('left',e.persisted?'kept for Back':'closed')),setTimeout(()=>{${go}},50),true)`);
   await wait(1500);
-  must(await until("document.querySelectorAll('input[type=file]').length>0", 60), 'the start page did not appear');
+  must(await until("!window.__old&&document.readyState==='complete'&&document.querySelectorAll('input[type=file]').length>0", 60), 'the start page did not appear');
   await run(`(()=>{
     window.__errors=[]; window.__warned=[]; const warn=console.warn; console.warn=(...a)=>{__warned.push(a.map(String).join(' ').slice(0,500)); warn(...a)};
     window.__files=[];
@@ -153,10 +153,12 @@ try {
   const saved = () => { const b = readFileSync(half === 'fresh' ? 'scripts/safari/visuals.odx' : join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
   const opened = async () => {
     const from = Date.now();
+    let slow = '';
+    if (!(await until(DATA, 9))) slow = ` (after 9 s: ${await run("[...document.querySelectorAll('[role=status],[aria-live],progress')].map((x)=>x.textContent.trim()).filter(Boolean).join(' / ').slice(0,120)||'nothing said'")})`;
     must(await until(DATA, 60), `not open: ${await run("(document.body.innerText.match(/This report file[^]{0,160}/)||[document.body.innerText.slice(0,200)])[0]+' | '+__warned.join(' ; ')")}`);
     await wait(2500);
     must((await visuals()).length > 0, 'no visuals');
-    return ((Date.now() - from) / 1000 - 2.5).toFixed(1);
+    return ((Date.now() - from) / 1000 - 2.5).toFixed(1) + slow;
   };
   // A day's work without closing the tab: each report needs the engine's memory anew.
   await part('eight reports one after another', async () => {
