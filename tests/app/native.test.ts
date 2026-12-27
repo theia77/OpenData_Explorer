@@ -95,7 +95,7 @@ test('closingTheWindowWaitsForTheAnswerAndAsksOnce', async () => {
   expect(readFileSync('src-tauri/capabilities/default.json', 'utf8')).toContain('core:window:allow-destroy');
 });
 
-test('onlyTheAndroidAppLeavesOutTheFileTypes', () => {
+test('phonesThatDoNotKnowAFileTypeAreNotAskedForIt', () => {
   const agent = vi.spyOn(navigator, 'userAgent', 'get');
   agent.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/140');
   expect(pickerTypes('.odx')).toBe('.odx');
@@ -104,6 +104,17 @@ test('onlyTheAndroidAppLeavesOutTheFileTypes', () => {
   vi.stubGlobal('__TAURI_INTERNALS__', undefined);
   Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
   expect(pickerTypes('.odx')).toBe('.odx'); // the website in Chrome
+  // An iPhone greys out a type it doesn't know: seen on a real iPhone 14, where a saved report could not be picked.
+  const touch = (n: number) => Object.defineProperty(navigator, 'maxTouchPoints', { value: n, configurable: true });
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15';
+  for (const [name, points, known] of [['Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15', 5, false], [mac, 5, false], [mac, 0, true]] as const) {
+    agent.mockReturnValue(name);
+    touch(points);
+    expect(pickerTypes('.odx,.zip')).toBe(known ? '.odx,.zip' : undefined);
+    expect(pickerTypes('.pbix')).toBe(known ? '.pbix' : undefined);
+    expect(pickerTypes('.csv,.xlsx')).toBe('.csv,.xlsx');
+  }
+  Reflect.deleteProperty(navigator, 'maxTouchPoints');
   agent.mockRestore();
   // Every file input goes through it.
   for (const f of ['src/ui/OpenScreen.tsx', 'src/ui/ReportView.tsx', 'src/app/fileAccess.ts']) {

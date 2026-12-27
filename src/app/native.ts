@@ -26,12 +26,16 @@ export function onAndroidBack(back: () => void): () => void {
   return () => stop();
 }
 
+/** An iPhone or iPad, in Safari or in the app. An iPad calls itself a Mac, but no Mac has a touch screen. */
+const isIOS = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /**
- * The `accept` of a file input. The Android app leaves it out: the phone knows no type for .odx or .pbix, and the
- * app's web view fails on a list without one. What was picked is checked by its name anyway.
+ * The `accept` of a file input. Phones know no type for .odx or .pbix. The Android app's web view fails on a list
+ * without a type it knows, and an iPhone greys such files out so that they can't be picked, so there it is left out.
+ * What was picked is checked by its name anyway.
  */
 export const pickerTypes = (accept: string): string | undefined =>
-  (isAndroidApp() ? undefined : accept);
+  (isAndroidApp() || (isIOS() && /\.(odx|pbix)\b/.test(accept)) ? undefined : accept);
 
 /** Asks where to save. Undefined when cancelled. */
 export async function pickNativeTarget(fileName: string): Promise<((bytes: Uint8Array) => Promise<void>) | undefined> {
