@@ -14,13 +14,14 @@ test('aClosedPageGivesItsMemoryBackOnce', () => {
   expect(reload).not.toHaveBeenCalled();
 });
 
-test('aPageKeptForBackIsReadAfreshWhenShownAgain', () => {
+test('aPageKeptForBackIsReadAfreshWhenShownAgain', async () => {
   const release = vi.fn(), reload = vi.fn();
   whenLeft(release, reload);
   go('pagehide', true);
   expect(release).toHaveBeenCalledTimes(1);
   go('pageshow', true);
   go('pageshow', true);
+  await new Promise((ok) => { setTimeout(ok, 5); });
   expect(reload).toHaveBeenCalledTimes(1);
 });
 

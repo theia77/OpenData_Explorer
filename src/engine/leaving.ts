@@ -12,7 +12,7 @@ export function whenLeft(release: () => void, reload = () => window.location.rel
     if (e.persisted && work.unsaved) return;
     stop();
     release();
-    if (e.persisted) window.addEventListener('pageshow', reload, { once: true });
+    if (e.persisted) window.addEventListener('pageshow', () => setTimeout(reload), { once: true }); // once it is shown, not halfway
   };
   const stop = () => window.removeEventListener('pagehide', leave);
   window.addEventListener('pagehide', leave);

@@ -196,12 +196,20 @@ try {
     });
   }
   await part(FRESH[2], async () => {
-    await run("(window.__old=true,setTimeout(()=>history.back(),50),true)");
-    await wait(2500);
-    must(await until("!window.__old&&document.querySelectorAll('input[type=file]').length>0", 30), 'no start page');
+    const took = [];
+    for (let i = 0; i < 6; i++) {
+      await start(); // a new address, so there is a page to go back to
+      const from = Date.now();
+      await run("(sessionStorage.setItem('back',''),addEventListener('pagehide',()=>sessionStorage.setItem('back','left')),window.__old=true,setTimeout(()=>history.back(),50),true)");
+      await wait(500);
+      const there = await until("!window.__old&&document.querySelectorAll('input[type=file]').length>0", 60);
+      const now = await run("[location.search,document.readyState,'kept page '+!!window.__old,'way '+sessionStorage.getItem('back'),performance.getEntriesByType('navigation')[0]?.type,document.scripts.length+' scripts',(document.body?.innerText??'').slice(0,80)].join(' | ')").catch((e) => `no answer: ${e.message}`);
+      must(there, `number ${i + 1} (${took.join(', ')}): no start page after 60 s: ${now}`);
+      took.push(((Date.now() - from) / 1000).toFixed(1));
+    }
     await start('location.reload()'); // puts this script's helpers in
     await run(saved());
-    return `the start page, and a report after ${await opened()} s`;
+    return `the start page after ${took.join(', ')} s, and a report after ${await opened()} s`;
   });
   await part('layout', async () => {
     const d = await run('({page:document.documentElement.scrollWidth,screen:innerWidth})');
