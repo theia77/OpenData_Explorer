@@ -6,7 +6,8 @@ const h = vi.hoisted(() => ({
   toSvg: vi.fn(async () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg a="1"/>')}`),
   docs: [] as { ctorArgs: unknown[]; addPage: ReturnType<typeof vi.fn>; addImage: ReturnType<typeof vi.fn>; output: ReturnType<typeof vi.fn> }[],
 }));
-vi.mock('html-to-image', () => ({ toPng: h.toPng, toSvg: h.toSvg }));
+vi.mock('html-to-image', () => ({ toSvg: h.toSvg }));
+vi.mock('../../src/export/picture', () => ({ toPng: h.toPng }));
 vi.mock('jspdf', () => ({
   jsPDF: class {
     addPage = vi.fn();

@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ toPng: vi.fn(async () => 'data:image/png;base64,AAAA') }));
-vi.mock('html-to-image', () => ({ toPng: h.toPng, toSvg: vi.fn() }));
+vi.mock('../../src/export/picture', () => ({ toPng: h.toPng }));
 
 import { exportReportHtml } from '../../src/export/export';
 import { snapshotHtml, type SnapshotPage } from '../../src/export/html';

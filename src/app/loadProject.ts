@@ -113,7 +113,7 @@ export function formatGb(bytes: number): string {
 }
 
 const OOM_PATTERNS = [/out of memory|std::bad_alloc|memory limit/i, /\bOOM\b/]; // OOM is case-sensitive: "room" and "zoom" must not match
-const isOutOfMemory = (e: unknown) => {
+export const isOutOfMemory = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
   return OOM_PATTERNS.some((re) => re.test(m));
 };

@@ -14,10 +14,16 @@ export async function createBrowserEngine(): Promise<Engine> {
   });
   const worker = new Worker(bundle.mainWorker!);
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-  await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-  const conn = await db.connect();
-  // No network, no files outside the app's own folder, no extension downloads (see sandbox.ts).
-  for (const sql of SANDBOX_SQL) await conn.query(sql);
+  let conn: duckdb.AsyncDuckDBConnection;
+  try {
+    await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+    conn = await db.connect();
+    // No network, no files outside the app's own folder, no extension downloads (see sandbox.ts).
+    for (const sql of SANDBOX_SQL) await conn.query(sql);
+  } catch (e) {
+    worker.terminate(); // or what it did get of the memory is never given back
+    throw e;
+  }
 
   return {
     async exec(sql) {

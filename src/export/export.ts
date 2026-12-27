@@ -1,4 +1,5 @@
-import { toPng, toSvg } from 'html-to-image';
+import { toSvg } from 'html-to-image';
+import { toPng } from './picture';
 import { isNative, pickNativeTarget } from '../app/native';
 import type { Row } from '../engine/engine';
 import { snapshotHtml, type SnapshotPage } from './html';
