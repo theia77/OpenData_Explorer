@@ -6,6 +6,7 @@ import { newBuiltReport, removeFieldRefs } from '../../src/builder/report';
 import { applyStep, createDataset, datasetModel, importCsv, type Dataset } from '../../src/data/dataset';
 import { SqlEvaluator } from '../../src/dax/evaluator';
 import { buildVisualQuery } from '../../src/query/visualQuery';
+import { missingWells } from '../../src/ui/builder/canvasParts';
 import { createWasmEngine } from '../helpers/wasmEngine';
 
 const CSV = `region,product,amount,sold_on
@@ -125,4 +126,81 @@ test('aTopFewFollowsARenamedColumn', async () => {
   expect(ds.report.pages[0].visuals[0].filters[0].condition).toMatchObject({ op: 'topn', by: { name: 'revenue' } });
   // Nothing left to rank by: the filter goes with it.
   expect(removeFieldRefs(ds.report, (f) => f.name === 'revenue').pages[0].visuals[0].filters).toEqual([]);
+});
+
+const two = [...sum, { column: 'product', agg: 'count', measure: null }];
+test.each<[string, object, string, Record<string, string[]>]>([
+  ...(['stacked_bar', 'stacked_column', 'stacked_area', 'bar_100', 'column_100', 'area_100', 'ribbon'] as const).map((type, i): [string, object, string, Record<string, string[]>] => [
+    type, { legend: 'product' },
+    ['barChart', 'columnChart', 'stackedAreaChart', 'hundredPercentStackedBarChart', 'hundredPercentStackedColumnChart', 'hundredPercentStackedAreaChart', 'ribbonChart'][i],
+    { Category: ['region'], Y: ['amount'], Series: ['product'] },
+  ]),
+  ['column_line', { values: two }, 'lineClusteredColumnComboChart', { Category: ['region'], Y: ['amount'], Y2: ['product'] }],
+  ['column_line', { values: two, legend: 'product' }, 'lineClusteredColumnComboChart', { Category: ['region'], Y: ['amount'], Y2: ['product'], Series: ['product'] }],
+  ['waterfall', {}, 'waterfallChart', { Category: ['region'], Y: ['amount'] }],
+  ['funnel', {}, 'funnel', { Category: ['region'], Y: ['amount'] }],
+  ['narrative', {}, 'aiNarratives', { Category: ['region'], Y: ['amount'] }],
+  ['treemap', { legend: 'product' }, 'treemap', { Group: ['region'], Details: ['product'], Values: ['amount'] }],
+  ['matrix', { legend: 'product', values: two }, 'pivotTable', { Rows: ['region'], Columns: ['product'], Values: ['amount', 'product'] }],
+  ['gauge', { category: null, values: two }, 'gauge', { Y: ['amount'], TargetValue: ['product'] }],
+  ['kpi', { category: 'sold_on', values: two }, 'kpi', { Indicator: ['amount'], Goal: ['product'], TrendLine: ['sold_on'] }],
+  ['cards', { category: null, values: two }, 'cardVisual', { Data: ['amount', 'product'] }],
+  ['multi_row_card', {}, 'multiRowCard', { Values: ['region', 'amount'] }],
+  ['button_slicer', { values: [] }, 'advancedSlicerVisual', { Values: ['region'] }],
+  ['list_slicer', { values: [] }, 'listSlicer', { Values: ['region'] }],
+  ['text_slicer', { values: [] }, 'textSlicer', { Values: ['region'] }],
+  ['key_influencers', { category: 'amount', values: [], explain: ['region', 'amount', 'product'] }, 'keyDriversVisual', { Target: ['amount'], ExplainBy: ['region', 'product'] }],
+  ['decomposition_tree', { category: null, explain: ['region', 'product'] }, 'decompositionTreeVisual', { Analyze: ['amount'], ExplainBy: ['region', 'product'] }],
+])('theNewerVisual %s isFilledAndCanBeDrawn', async (type, over, expected, wells) => {
+  const r = await draw(bar({ type, explain: [], ...over }));
+  expect(r.skipped).toEqual([]);
+  const v = ds.report.pages[0].visuals[0];
+  expect(v.type).toBe(expected);
+  expect(Object.fromEntries(Object.entries(v.roles).filter(([, ps]) => ps.length).map(([k, ps]) => [k, ps.map((p) => p.field.name)]))).toEqual(wells);
+  expect(missingWells(v)).toBeUndefined();
+  expect(r.rows.length).toBeGreaterThan(0);
+});
+
+test('newerVisualsKeepTheTopFewAndDatesInOrder', async () => {
+  for (const type of ['stacked_column', 'funnel', 'treemap', 'multi_row_card', 'matrix']) {
+    ds.report = newBuiltReport();
+    const r = await draw(bar({ type, category: 'product', top: { n: 2, dir: 'top' } }));
+    expect(r.skipped, type).toEqual([]);
+    expect(r.rows.filter((x) => x[0] !== null).slice(0, 2), type).toEqual([['Tea', 115], ['Jam', 40]]);
+  }
+  ds.report = newBuiltReport();
+  const kpi = await draw(bar({ type: 'kpi', category: 'sold_on', by: 'year', filters: [{ column: 'sold_on', op: '>=', values: ['2025-01-01'] }] }));
+  expect(kpi.rows).toEqual([['2025-01-01T00:00:00', 75], ['2026-01-01T00:00:00', 107]]);
+});
+
+test('aNewerVisualThatWouldMisleadIsLeftOutWithTheReason', async () => {
+  const avg = [{ column: 'amount', agg: 'avg', measure: null }];
+  const bad: [object, string][] = [
+    [{ type: 'waterfall', values: avg }, 'adds up'], [{ type: 'treemap', values: avg }, 'adds up'], [{ type: 'stacked_column', legend: 'product', values: avg }, 'adds up'],
+    [{ type: 'column_100' }, 'split'], [{ type: 'column_line' }, 'two values'], [{ type: 'stacked_bar', legend: 'product', values: two }, 'one value'],
+    [{ type: 'kpi' }, 'date column'], [{ type: 'gauge' }, 'split by region'], [{ type: 'text_slicer', category: 'amount', values: [] }, 'not text'],
+    [{ type: 'gauge', category: null, values: [{ column: 'sold_on', agg: 'max', measure: null }] }, 'needs numbers'],
+    [{ type: 'waterfall', top: { n: 2, dir: 'top' } }, 'top 2'], [{ type: 'matrix', legend: 'region' }, 'twice'], [{ explain: ['product'] }, 'explain'],
+    [{ type: 'key_influencers', values: [], explain: ['region'] }, 'other columns'], [{ type: 'key_influencers', values: [], explain: ['nope'] }, 'nope'],
+    [{ type: 'decomposition_tree', category: null, explain: [] }, 'columns to split by'],
+  ];
+  for (const [over, why] of bad) {
+    const r = await draw(bar(over));
+    expect(r.out.visuals, JSON.stringify(over)).toEqual([]);
+    expect(r.skipped.join(), JSON.stringify(over)).toContain(why);
+  }
+});
+
+test('headlinesShareTheRowAtTheTop', async () => {
+  await draw(
+    bar({ type: 'kpi', category: null }), bar({ type: 'cards', category: null, values: two }), bar({ type: 'button_slicer', values: [] }), bar({ type: 'treemap' }), bar({ type: 'gauge', category: null }),
+  );
+  const at = ds.report.pages[0].visuals;
+  expect(at.map((v) => v.type)).toEqual(['kpi', 'cardVisual', 'advancedSlicerVisual', 'treemap', 'gauge']);
+  expect(at.map((v) => v.y)).toEqual([16, 16, 16, 208, 208]);
+  for (const a of at) {
+    expect(a.x + a.width).toBeLessThanOrEqual(1280);
+    expect(a.y + a.height).toBeLessThanOrEqual(720);
+    for (const b of at) if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+  }
 });
