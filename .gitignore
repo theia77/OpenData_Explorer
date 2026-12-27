@@ -9,3 +9,4 @@ src-tauri/gen/
 
 # Real reference report and its golden test: kept on this machine, never published.
 tests/local/
+safari-out/

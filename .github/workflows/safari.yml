@@ -1,0 +1,47 @@
+name: Safari on Mac, iPhone and iPad
+
+# The site in Apple's own browser, on GitHub's Macs: nobody here has one.
+on:
+  push:
+    branches: [safari]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [mac, iphone, ipad]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx vite build
+      - name: Let a script drive Safari
+        run: sudo safaridriver --enable
+      - name: Start the simulator
+        if: matrix.device != 'mac'
+        run: |
+          kind=$([ "${{ matrix.device }}" = iphone ] && echo iPhone || echo iPad)
+          id="$(xcrun simctl list devices available -j | node -e '
+            const { devices } = JSON.parse(require("fs").readFileSync(0));
+            const all = Object.entries(devices).filter(([os]) => os.includes("iOS")).sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).flatMap(([, d]) => d);
+            console.log(all.find((d) => d.name.startsWith(process.argv[1])).udid);' "$kind")"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+      - run: node scripts/safari/check.mjs ${{ matrix.device }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-${{ matrix.device }}
+          path: safari-out/
