@@ -1,4 +1,5 @@
-import { toPng, toSvg } from 'html-to-image';
+import { toSvg } from 'html-to-image';
+import { toPng } from './picture';
 import { isNative, pickNativeTarget } from '../app/native';
 import type { Row } from '../engine/engine';
 import { snapshotHtml, type SnapshotPage } from './html';
@@ -42,8 +43,8 @@ export async function downloadBlob(blob: Blob, fileName: string): Promise<void> 
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // Revoking in the same task can cancel the download in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  // Not at once: iPhones ask first, and read the file only after the answer.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Writes a visual's rows to a file: every row, however many the visual itself draws. `base` is the name without its ending. */

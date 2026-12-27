@@ -5,6 +5,7 @@ import ehWasm from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url';
 import ehWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url';
 import { arrowRows, type ArrowTableLike } from './arrowConvert';
 import type { Engine } from './engine';
+import { whenLeft } from './leaving';
 import { SANDBOX_SQL, sandboxedPath } from './sandbox';
 
 export async function createBrowserEngine(): Promise<Engine> {
@@ -13,11 +14,19 @@ export async function createBrowserEngine(): Promise<Engine> {
     eh: { mainModule: ehWasm, mainWorker: ehWorker },
   });
   const worker = new Worker(bundle.mainWorker!);
+  const stay = whenLeft(() => worker.terminate());
+  const stop = () => { stay(); worker.terminate(); };
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-  await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-  const conn = await db.connect();
-  // No network, no files outside the app's own folder, no extension downloads (see sandbox.ts).
-  for (const sql of SANDBOX_SQL) await conn.query(sql);
+  let conn: duckdb.AsyncDuckDBConnection;
+  try {
+    await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+    conn = await db.connect();
+    // No network, no files outside the app's own folder, no extension downloads (see sandbox.ts).
+    for (const sql of SANDBOX_SQL) await conn.query(sql);
+  } catch (e) {
+    stop(); // or what it did get of the memory is never given back
+    throw e;
+  }
 
   return {
     async exec(sql) {
@@ -48,7 +57,7 @@ export async function createBrowserEngine(): Promise<Engine> {
         await conn.close();
         await db.terminate();
       } finally {
-        worker.terminate();
+        stop();
       }
     },
   };

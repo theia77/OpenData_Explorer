@@ -10,7 +10,8 @@ type SaveWindow = Window & {
     Promise<{ createWritable(): Promise<Writable> }>;
 };
 
-const asBlob = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type: 'application/zip' });
+/** Not called a zip, though it is one: iPhones would save it as "name.odx.zip", which no longer looks like a report. */
+const asBlob = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type: 'application/octet-stream' });
 
 /**
  * Asks where to save: the browser's save dialog where it has one, otherwise a download. Call it straight from the
