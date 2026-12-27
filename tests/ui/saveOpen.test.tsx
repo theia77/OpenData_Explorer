@@ -103,7 +103,7 @@ test('aCancelledOrFailedSaveStaysNotSaved', async () => {
 const fileNamed = (name: string) => Object.assign(new File(['x'], name), { arrayBuffer: async () => new ArrayBuffer(1) });
 
 const choose = async (files: File[]) => {
-  const input = document.querySelector('input[type="file"][accept=".odx"]') as HTMLInputElement;
+  const input = document.querySelector('input[type="file"][accept^=".odx"]') as HTMLInputElement;
   await act(async () => { fireEvent.change(input, { target: { files } }); });
 };
 
@@ -114,7 +114,7 @@ test('theStartPageOpensASavedReport', async () => {
   const onLoaded = vi.fn();
   render(<OpenScreen createEngine={async () => engine} onLoaded={onLoaded} />);
   expect(screen.getByRole('button', { name: /Open a saved report/ })).toBeTruthy();
-  await choose([fileNamed('My sales.odx')]);
+  await choose([fileNamed('My sales.odx.zip')]); // as iPhones have saved it
   await waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1));
   expect(onLoaded.mock.calls[0][0]).toMatchObject({ project: { name: 'My sales' }, dataset: ds, saved });
 });

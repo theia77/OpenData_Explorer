@@ -84,7 +84,9 @@ async function withFolder(loaded: LoadedProject, files: ProjectFiles, handle: Di
   return { ...loaded, folder: { report, opened: report, original, disk: new Map(original), reportDir, handle } };
 }
 
-const isReportFile = (f: File) => f.name.toLowerCase().endsWith('.odx');
+/** iPhones have saved reports as "name.odx.zip". */
+const REPORT_ENDING = /\.odx(\.zip)?$/i;
+const isReportFile = (f: File) => REPORT_ENDING.test(f.name);
 
 /**
  * The start page, laid out like Power BI Desktop's: Home offers a blank report, a data file or something that exists;
@@ -136,7 +138,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     setStatus('Reading the report file');
     try {
       const { ds, view } = await openOdx(new Uint8Array(await file.arrayBuffer()), createEngine, setStatus);
-      onLoaded({ ...datasetProject(ds, file.name.replace(/\.odx$/i, '') || file.name), saved: view });
+      onLoaded({ ...datasetProject(ds, file.name.replace(REPORT_ENDING, '') || file.name), saved: view });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -382,7 +384,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             ref={reportPicker}
             type="file"
             hidden
-            accept={pickerTypes('.odx')}
+            accept={pickerTypes('.odx,.zip')}
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
               e.target.value = '';
