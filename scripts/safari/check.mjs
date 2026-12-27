@@ -77,7 +77,7 @@ const start = async () => {
   await wait(1500);
   must(await until("document.querySelectorAll('input[type=file]').length>0", 60), 'the start page did not appear');
   await run(`(()=>{
-    window.__errors=[]; window.__warned=[]; const warn=console.warn; console.warn=(...a)=>{__warned.push(a.map(String).join(' ').slice(0,200)); warn(...a)};
+    window.__errors=[]; window.__warned=[]; const warn=console.warn; console.warn=(...a)=>{__warned.push(a.map(String).join(' ').slice(0,500)); warn(...a)};
     window.__files=[];
     addEventListener('error',(e)=>__errors.push(e.message)); addEventListener('unhandledrejection',(e)=>__errors.push(String(e.reason)));
     const said=console.error; console.error=(...a)=>{__errors.push(a.map(String).join(' ').slice(0,300)); said(...a)};
@@ -146,16 +146,6 @@ try {
     must(bytes.subarray(0, 2).toString() === 'PK', 'not a zip file');
     return `${bytes.length} bytes`;
   });
-  await part('page as PNG', async () => {
-    await exportAs('This page as PNG', 'Export this page as PNG');
-    await file('.png', 60);
-    // A picture that came out blank, or without its charts, has few colours.
-    const c = await run("(async()=>{const f=__files.find((f)=>f.name.endsWith('.png')); const i=await createImageBitmap(f.blob); const k=document.createElement('canvas'); k.width=i.width;k.height=i.height; const x=k.getContext('2d'); x.drawImage(i,0,0); const d=x.getImageData(0,0,i.width,i.height).data; const seen=new Map(); for(let q=0;q<d.length;q+=4*13){const key=(d[q]>>4)+','+(d[q+1]>>4)+','+(d[q+2]>>4); seen.set(key,(seen.get(key)??0)+1)} const n=d.length/52; return {w:i.width,h:i.height,colours:[...seen.values()].filter((v)=>v/n>0.002).length}})()");
-    must(c.w > 1000 && c.colours >= 6, `${c.w} x ${c.h} with only ${c.colours} colours`);
-    return `${c.w} x ${c.h}, ${c.colours} main colours`;
-  });
-  await part('report as PDF', async () => { await exportAs('Report as PDF', 'Export report as PDF'); const b = await file('.pdf', 90); must(b.length > 40_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
-  await part('report as a web page', async () => { await exportAs('Report as a web page (HTML)', 'Export report as a web page (HTML)'); const b = await file('.html', 90); must(b.length > 100_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
   const saved = () => { const b = readFileSync(join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
   const opened = async () => {
     const from = Date.now();
@@ -164,8 +154,7 @@ try {
     must((await visuals()).length > 0, 'no visuals');
     return ((Date.now() - from) / 1000 - 2.5).toFixed(1);
   };
-  await part('open what was saved', async () => { await start(); await run(saved()); return `after ${await opened()} s; ${await run("__warned.join(' ; ')||'at once'")}`; });
-  // A day's work without closing the tab, then the page read afresh: each time the engine needs its memory anew.
+  // A day's work without closing the tab: each report needs the engine's memory anew.
   await part('eight reports one after another', async () => {
     const took = [];
     for (let i = 0; i < 8; i++) {
@@ -177,9 +166,20 @@ try {
     }
     return `${took.join(', ')} s; ${await run("__warned.join(' ; ')||'no retries'")}`;
   });
+  await part('page as PNG', async () => {
+    await exportAs('This page as PNG', 'Export this page as PNG');
+    await file('.png', 60);
+    // A picture that came out blank, or without its charts, has few colours.
+    const c = await run("(async()=>{const f=__files.find((f)=>f.name.endsWith('.png')); const i=await createImageBitmap(f.blob); const k=document.createElement('canvas'); k.width=i.width;k.height=i.height; const x=k.getContext('2d',{willReadFrequently:true}); x.drawImage(i,0,0); const d=x.getImageData(0,0,i.width,i.height).data; const seen=new Map(); for(let q=0;q<d.length;q+=4*13){const key=(d[q]>>4)+','+(d[q+1]>>4)+','+(d[q+2]>>4); seen.set(key,(seen.get(key)??0)+1)} const n=d.length/52; return {w:i.width,h:i.height,colours:[...seen.values()].filter((v)=>v/n>0.002).length}})()");
+    must(c.w > 1000 && c.colours >= 6, `${c.w} x ${c.h} with only ${c.colours} colours`);
+    return `${c.w} x ${c.h}, ${c.colours} main colours`;
+  });
+  await part('report as PDF', async () => { await exportAs('Report as PDF', 'Export report as PDF'); const b = await file('.pdf', 90); must(b.length > 40_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
+  await part('report as a web page', async () => { await exportAs('Report as a web page (HTML)', 'Export report as a web page (HTML)'); const b = await file('.html', 90); must(b.length > 100_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
+  await part('open what was saved', async () => { await start(); await run(saved()); return `after ${await opened()} s; ${await run("__warned.join(' ; ')||'at once'")}`; });
   await part('four fresh pages', async () => {
     const took = [];
-    for (let i = 0; i < 4; i++) { await start(); await run(saved()); took.push(await opened().catch((e) => { throw new Error(`number ${i + 1}: ${e.message}`); }) + (await run("__warned.length?' ('+__warned.length+' retries)':''"))); }
+    for (let i = 0; i < 4; i++) { await start(); await run(saved()); took.push(await opened().catch(async (e) => { await wait(15000); await run(saved()); const again = await opened().catch((x) => x.message); throw new Error(`number ${i + 1}: ${e.message}; 15 s later: ${again}`); }) + (await run("__warned.length?' ('+__warned.length+' retries)':''"))); }
     return `${took.join(', ')} s`;
   });
   await part('layout', async () => {

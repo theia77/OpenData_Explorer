@@ -117,7 +117,12 @@ export const isOutOfMemory = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
   return OOM_PATTERNS.some((re) => re.test(m));
 };
-export const messageOf = (e: unknown) => (isOutOfMemory(e) ? OUT_OF_MEMORY_MESSAGE : e instanceof Error ? e.message : String(e));
+export const messageOf = (e: unknown) => {
+  const said = e instanceof Error ? e.message : String(e);
+  if (!isOutOfMemory(e)) return said;
+  console.warn(`Out of memory: ${said}`); // the engine's own words, for whoever looks into it
+  return OUT_OF_MEMORY_MESSAGE;
+};
 
 /**
  * Loads a project into `engine`: model, report, one DuckDB table per M partition, then calculated tables/columns.
