@@ -124,7 +124,7 @@ const start = async (go = "location.href='./?'+Date.now()") => {
     const said=console.error; console.error=(...a)=>{__errors.push(a.map(String).join(' ').slice(0,300)); said(...a)};
     const click=HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click=function(){ if(this.download){const name=this.download; const got=fetch(this.href).then((r)=>r.blob()).then((blob)=>{__files.push({name,blob})}); ${on === 'mac' ? 'void got; click.call(this);' : 'void got;'} } else click.call(this); };
-    window.__pick=(accept,file)=>{const i=[...document.querySelectorAll('input[type=file]')].find((x)=>(x.accept||'').includes(accept)); const d=new DataTransfer(); d.items.add(file); i.files=d.files; i.dispatchEvent(new Event('change',{bubbles:true})); return true};
+    window.__pick=(accept,file)=>{const i=[...document.querySelectorAll('input[type=file]')].find((x)=>(x.accept||'').includes(accept)||(accept==='.odx'&&!x.accept&&!x.multiple&&!x.webkitdirectory)); const d=new DataTransfer(); d.items.add(file); i.files=d.files; i.dispatchEvent(new Event('change',{bubbles:true})); return true};
     window.__press=(names,role)=>{const b=[...document.querySelectorAll(role??'button')].filter((x)=>x.getClientRects().length).find((x)=>names.includes((x.getAttribute('aria-label')??x.textContent).trim())); b?.click(); return !!b};
     delete window.showSaveFilePicker;
     return true})()`);

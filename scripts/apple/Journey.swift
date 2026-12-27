@@ -37,8 +37,14 @@ final class Journey: XCTestCase {
 
     /// What can be read on the screen, for a note on the run.
     func tellScreen() {
-        let there = app.descendants(matching: .any).allElementsBoundByIndex.prefix(400).filter { !$0.label.isEmpty }
-        print("STEP on screen: " + there.map { "\($0.elementType.rawValue) \($0.label.prefix(40))" }.joined(separator: " | ").replacingOccurrences(of: "\n", with: " ").prefix(3000))
+        guard let all = try? app.snapshot() else { return print("STEP the screen could not be read") }
+        var there: [String] = []
+        func read(_ e: XCUIElementSnapshot) {
+            if !e.label.isEmpty { there.append("\(e.elementType.rawValue) \(e.label.prefix(40))\(e.isEnabled ? "" : " (greyed out)")") }
+            e.children.forEach(read)
+        }
+        read(all)
+        print("STEP on screen: " + there.joined(separator: " | ").replacingOccurrences(of: "\n", with: " ").prefix(3000))
     }
 
     func testSaveAndOpenAgain() {
@@ -48,7 +54,7 @@ final class Journey: XCTestCase {
         step("start")
         press("Blank report", starts: true)
         find("Skip", seconds: 6)?.tap()
-        press("File")
+        press("File", seconds: 120) // the engine starts slowly in some simulators
         step("file menu")
         press("Save")
         Thread.sleep(forTimeInterval: 4)
