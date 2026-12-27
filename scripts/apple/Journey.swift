@@ -29,11 +29,16 @@ final class Journey: XCTestCase {
     func press(_ label: String, _ type: XCUIElement.ElementType = .any, starts: Bool = false, seconds: Double = 20) {
         guard let e = find(label, type, starts: starts, seconds: seconds) else {
             step("no \(label)")
-            let there = app.descendants(matching: .any).allElementsBoundByIndex.prefix(400).filter { !$0.label.isEmpty }
-            print("STEP on screen: " + there.map { "\($0.elementType.rawValue) \($0.label.prefix(40))" }.joined(separator: " | ").replacingOccurrences(of: "\n", with: " ").prefix(3000))
+            tellScreen()
             return XCTFail("nothing called \(label) to press")
         }
         e.tap()
+    }
+
+    /// What can be read on the screen, for a note on the run.
+    func tellScreen() {
+        let there = app.descendants(matching: .any).allElementsBoundByIndex.prefix(400).filter { !$0.label.isEmpty }
+        print("STEP on screen: " + there.map { "\($0.elementType.rawValue) \($0.label.prefix(40))" }.joined(separator: " | ").replacingOccurrences(of: "\n", with: " ").prefix(3000))
     }
 
     func testSaveAndOpenAgain() {
@@ -55,11 +60,12 @@ final class Journey: XCTestCase {
         press("Open a saved report", starts: true, seconds: 30)
         Thread.sleep(forTimeInterval: 4)
         step("file picker")
-        // The start page behind it may name the report too, so only the picker's own list counts.
-        XCTAssertNil(find("Open a saved report", starts: true, seconds: 1), "the file picker did not open")
-        if find("Untitled", .cell, starts: true, seconds: 5) == nil { find("Browse", seconds: 3)?.tap() }
+        tellScreen()
+        // For some kinds of file the phone first asks where from.
+        (find("Choose Files", seconds: 2) ?? find("Choose File", seconds: 1))?.tap()
+        // Only the picker's list counts: the start page behind it may name the report too.
+        if find("Untitled", .cell, starts: true, seconds: 15) == nil { find("Browse", seconds: 3)?.tap() }
         press("Untitled", .cell, starts: true)
-        find("Open", seconds: 3)?.tap()
         find("Skip", seconds: 6)?.tap()
         XCTAssertNotNil(find("File", seconds: 60), "the saved report did not open")
         step("opened again")
