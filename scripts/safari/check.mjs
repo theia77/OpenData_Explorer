@@ -1,6 +1,7 @@
 // Does the app work in Safari? Drives the built site (dist/) through opening files, drawing every kind of visual, saving and exporting.
 //   node scripts/safari/check.mjs mac|iphone|ipad   on a Mac, with `sudo safaridriver --enable` done and, for the last two, a simulator started
 //   node scripts/safari/check.mjs chrome            on any computer, to try this script itself (CHROME: where Chrome is)
+// A further word runs half of it: `use` (one page, everything in it) or `fresh` (the page read anew, again and again).
 // Every finding is one line; on GitHub it is also a note on the run. Pictures and exported files go to safari-out/.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,8 @@ import { preview } from 'vite';
 
 const on = process.argv[2] ?? 'mac';
 const phone = on === 'iphone';
+const half = process.argv[3];
+const FRESH = ['reloaded six times', 'six new addresses'];
 const PORT = 5395, DRIVER = 4445;
 const out = 'safari-out';
 mkdirSync(out, { recursive: true });
@@ -66,14 +69,15 @@ const until = async (js, seconds) => {
 };
 /** One part of the check; a failure is told and the rest goes on. */
 const part = async (name, f) => {
+  if ((half === 'fresh' && !FRESH.includes(name) && name !== 'errors') || (half === 'use' && FRESH.includes(name))) return;
   try { say(true, `${name}: ${await f()}`); } catch (e) { say(false, `${name}: ${e.message}`); await shot(`failed-${name.replaceAll(/\W+/g, '-')}`); }
 };
 const must = (ok, why) => { if (!ok) throw new Error(why); };
 
 const DATA = "[...document.querySelectorAll('button')].some((b)=>(b.getAttribute('aria-label')??b.textContent).trim()==='Export'||(b.getAttribute('aria-label')??b.textContent).trim()==='File')&&!!document.querySelector('.odx-shell__stage')";
 /** Reads the start page afresh, with the things this script needs in the page. */
-const start = async () => {
-  await run("(localStorage.setItem('odx-theme','light'),['start','build','layout'].forEach((s)=>localStorage.setItem('odx-guide:'+s,'1')),setTimeout(()=>{location.href='./?'+Date.now()},50),true)");
+const start = async (go = "location.href='./?'+Date.now()") => {
+  await run(`(localStorage.setItem('odx-theme','light'),['start','build','layout'].forEach((s)=>localStorage.setItem('odx-guide:'+s,'1')),addEventListener('pagehide',(e)=>sessionStorage.setItem('left',e.persisted?'kept for Back':'closed')),setTimeout(()=>{${go}},50),true)`);
   await wait(1500);
   must(await until("document.querySelectorAll('input[type=file]').length>0", 60), 'the start page did not appear');
   await run(`(()=>{
@@ -146,7 +150,7 @@ try {
     must(bytes.subarray(0, 2).toString() === 'PK', 'not a zip file');
     return `${bytes.length} bytes`;
   });
-  const saved = () => { const b = readFileSync(join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
+  const saved = () => { const b = readFileSync(half === 'fresh' ? 'scripts/safari/visuals.odx' : join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
   const opened = async () => {
     const from = Date.now();
     must(await until(DATA, 60), `not open: ${await run("(document.body.innerText.match(/This report file[^]{0,160}/)||[document.body.innerText.slice(0,200)])[0]+' | '+__warned.join(' ; ')")}`);
@@ -177,18 +181,25 @@ try {
   await part('report as PDF', async () => { await exportAs('Report as PDF', 'Export report as PDF'); const b = await file('.pdf', 90); must(b.length > 40_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
   await part('report as a web page', async () => { await exportAs('Report as a web page (HTML)', 'Export report as a web page (HTML)'); const b = await file('.html', 90); must(b.length > 100_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
   await part('open what was saved', async () => { await start(); await run(saved()); return `after ${await opened()} s; ${await run("__warned.join(' ; ')||'at once'")}`; });
-  await part('four fresh pages', async () => {
-    const took = [];
-    for (let i = 0; i < 4; i++) { await start(); await run(saved()); took.push(await opened().catch(async (e) => { await wait(15000); await run(saved()); const again = await opened().catch((x) => x.message); throw new Error(`number ${i + 1}: ${e.message}; 15 s later: ${again}`); }) + (await run("__warned.length?' ('+__warned.length+' retries)':''"))); }
-    return `${took.join(', ')} s`;
-  });
+  for (const [name, go] of [[FRESH[0], 'location.reload()'], [FRESH[1], undefined]]) {
+    await part(name, async () => {
+      const took = [];
+      for (let i = 0; i < 6; i++) {
+        await start(go);
+        await run(saved());
+        const how = await run("sessionStorage.getItem('left')");
+        took.push(`${await opened().catch((e) => { throw new Error(`number ${i + 1} (${took.join(', ')}; old page ${how}): ${e.message}`); })} ${how}`);
+      }
+      return took.join(', ');
+    });
+  }
   await part('layout', async () => {
     const d = await run('({page:document.documentElement.scrollWidth,screen:innerWidth})');
     must(d.page <= d.screen + 1, `the page is ${d.page} wide on a ${d.screen} wide screen`);
     return `${d.screen} wide, no sideways scrolling`;
   });
   await part('errors', async () => { const e = await run('__errors'); must(e.length === 0, e.join(' | ').slice(0, 900)); return 'none'; });
-  if (on === 'mac') await part('real downloads', async () => { const f = readdirSync(join(homedir(), 'Downloads')); must(f.some((x) => x.endsWith('.pdf')), `Downloads holds: ${f.join(', ') || 'nothing'}`); return f.join(', '); });
+  if (on === 'mac' && half !== 'fresh') await part('real downloads', async () => { const f = readdirSync(join(homedir(), 'Downloads')); must(f.some((x) => x.endsWith('.pdf')), `Downloads holds: ${f.join(', ') || 'nothing'}`); return f.join(', '); });
 } finally {
   await stop().catch(() => {});
   child.kill();

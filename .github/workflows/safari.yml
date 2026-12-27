@@ -20,7 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [mac, iphone, ipad]
+        include:
+          - { device: mac }
+          - { device: iphone, half: use }
+          - { device: iphone, half: fresh }
+          - { device: ipad, half: use }
+          - { device: ipad, half: fresh }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,9 +44,9 @@ jobs:
             console.log(all.find((d) => d.name.startsWith(process.argv[1])).udid);' "$kind")"
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
-      - run: node scripts/safari/check.mjs ${{ matrix.device }}
+      - run: node scripts/safari/check.mjs ${{ matrix.device }} ${{ matrix.half }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: safari-${{ matrix.device }}
+          name: safari-${{ matrix.device }}-${{ matrix.half || 'all' }}
           path: safari-out/

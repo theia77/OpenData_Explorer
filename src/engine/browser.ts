@@ -13,6 +13,11 @@ export async function createBrowserEngine(): Promise<Engine> {
     eh: { mainModule: ehWasm, mainWorker: ehWorker },
   });
   const worker = new Worker(bundle.mainWorker!);
+  // A page being reloaded or closed gives its memory back at once: iPhones and iPads otherwise keep it, and the next page
+  // finds none. A page the browser keeps for the Back button (`persisted`) still needs its engine.
+  const leave = (e: PageTransitionEvent) => { if (!e.persisted) stop(); };
+  const stop = () => { window.removeEventListener('pagehide', leave); worker.terminate(); };
+  window.addEventListener('pagehide', leave);
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
   let conn: duckdb.AsyncDuckDBConnection;
   try {
@@ -21,7 +26,7 @@ export async function createBrowserEngine(): Promise<Engine> {
     // No network, no files outside the app's own folder, no extension downloads (see sandbox.ts).
     for (const sql of SANDBOX_SQL) await conn.query(sql);
   } catch (e) {
-    worker.terminate(); // or what it did get of the memory is never given back
+    stop(); // or what it did get of the memory is never given back
     throw e;
   }
 
@@ -54,7 +59,7 @@ export async function createBrowserEngine(): Promise<Engine> {
         await conn.close();
         await db.terminate();
       } finally {
-        worker.terminate();
+        stop();
       }
     },
   };
