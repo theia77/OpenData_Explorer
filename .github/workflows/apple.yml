@@ -58,7 +58,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: mac-app-trial, path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg, if-no-files-found: error }
 
-  iphone:
+  ios-build:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -77,37 +77,61 @@ jobs:
           npx tauri icon public/icons/icon-maskable-512.png --ios-color '#F2C811'
           git checkout -- src-tauri/icons
       - run: bash scripts/apple/tell.sh "build for the simulator" npx tauri ios build --target aarch64-sim --features check --ci
-      - name: Try it on an iPhone
+      - name: Pack it
         run: |
           app="$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)"
-          echo "::notice title=iphone::$app, $(du -sh "$app" | cut -f1)"
-          start() {
-            id="$(xcrun simctl list devices available -j | node -e '
-              const { devices } = JSON.parse(require("fs").readFileSync(0));
-              const all = Object.entries(devices).filter(([os]) => os.includes("iOS")).sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).flatMap(([, d]) => d);
-              console.log(all.find((d) => d.name.startsWith(process.argv[1])).udid);' "$1")"
-            xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b && xcrun simctl install "$id" "$app"
-          }
-          failed=0
-          start iPhone
-          xcrun simctl launch "$id" io.github.theia77.opendataexplorer
-          node scripts/safari/check.mjs iphone-app use || failed=1
-          xcrun simctl terminate "$id" io.github.theia77.opendataexplorer
-          # Afresh, for the story a new person has.
-          xcrun simctl uninstall "$id" io.github.theia77.opendataexplorer
-          xcrun simctl install "$id" "$app"
+          echo "::notice title=size::$(du -sh "$app" | cut -f1)"
+          tar -cf ios-app.tar -C "$(dirname "$app")" "$(basename "$app")"
+      - uses: actions/upload-artifact@v4
+        with: { name: ios-simulator-app, path: ios-app.tar, if-no-files-found: error }
+
+  ios:
+    needs: ios-build
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [iphone-app, ipad-app, save and open again]
+    env:
+      APP: io.github.theia77.opendataexplorer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        if: endsWith(matrix.what, '-app')
+      - uses: actions/download-artifact@v4
+        with: { name: ios-simulator-app }
+      - name: Start the simulator with the app
+        run: |
+          mkdir app safari-out && tar -xf ios-app.tar -C app
+          id="$(xcrun simctl list devices available -j | node -e '
+            const { devices } = JSON.parse(require("fs").readFileSync(0));
+            const all = Object.entries(devices).filter(([os]) => os.includes("iOS")).sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).flatMap(([, d]) => d);
+            console.log(all.find((d) => d.name.startsWith(process.argv[1])).udid);' "$([ "${{ matrix.what }}" = ipad-app ] && echo iPad || echo iPhone)")"
+          echo "ID=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" app/*.app
+      - name: Try it
+        if: endsWith(matrix.what, '-app')
+        run: |
+          xcrun simctl launch "$ID" "$APP"
+          node scripts/safari/check.mjs ${{ matrix.what }} use
+      - name: Save and open again
+        if: matrix.what == 'save and open again'
+        run: |
+          which xcodegen || brew install xcodegen
           (cd scripts/apple && xcodegen generate -q)
-          bash scripts/apple/tell.sh "save and open again" xcodebuild test -project scripts/apple/Journey.xcodeproj -scheme Journey -destination "id=$id" -resultBundlePath journey.xcresult | tee journey.txt | sed -n 's/^STEP /::notice title=journey::/p; /^::error/p'
-          [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1
+          failed=0
+          bash scripts/apple/tell.sh "save and open again" xcodebuild test -project scripts/apple/Journey.xcodeproj -scheme Journey -destination "id=$ID" -resultBundlePath journey.xcresult > journey.txt || failed=1
+          grep '^::error' journey.txt || true
+          echo "::notice title=journey::$(sed -n 's/^STEP //p' journey.txt | awk '{printf "%s%%0A", $0}')"
+          echo "::notice title=journey::sizes of the saved reports on the phone: $(find ~/Library/Developer/CoreSimulator/Devices/"$ID"/data -name 'Untitled*.odx' -exec ls -l {} + | awk '{print $5}' | tr '\n' ' ')"
+          cp journey.txt safari-out/
           xcrun xcresulttool export attachments --path journey.xcresult --output-path safari-out/journey || true
-          saved="$(find ~/Library/Developer/CoreSimulator/Devices/"$id"/data -name 'Untitled*.odx' -exec ls -l {} + | awk '{print $5}' | tr '\n' ' ')"
-          echo "::notice title=journey::sizes of the saved reports on the phone: ${saved:-none}"
-          xcrun simctl shutdown "$id"
-          start iPad
-          xcrun simctl launch "$id" io.github.theia77.opendataexplorer
-          node scripts/safari/check.mjs ipad-app use || failed=1
-          cp journey.txt safari-out/ || true
           exit $failed
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: iphone-screens, path: safari-out/ }
+        with: { name: "${{ matrix.what }} screens", path: safari-out/ }

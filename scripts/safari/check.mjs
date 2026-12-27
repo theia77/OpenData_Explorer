@@ -23,9 +23,11 @@ const out = 'safari-out';
 mkdirSync(out, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
+const fine = []; // GitHub shows ten notes of a step, so the apps' findings go in one
 const say = (ok, what) => {
   if (!ok) bad++;
-  console.log(process.env.GITHUB_ACTIONS ? `::${ok ? 'notice' : 'error'} title=${on}::${what.replaceAll('\n', ' ')}` : `${ok ? 'ok ' : 'BAD'} ${what}`);
+  if (ok && app) fine.push(what.replaceAll('\n', ' '));
+  console.log(process.env.GITHUB_ACTIONS && !(ok && app) ? `::${ok ? 'notice' : 'error'} title=${on}::${what.replaceAll('\n', ' ')}` : `${ok ? 'ok ' : 'BAD'} ${what}`);
 };
 
 const began = Date.now();
@@ -304,5 +306,6 @@ try {
   child?.kill();
   await server?.close().catch(() => {});
 }
+if (process.env.GITHUB_ACTIONS && app) console.log(`::notice title=${on}::${fine.join('%0A')}`);
 console.log(bad ? `${bad} to look at` : 'all fine');
 process.exit(bad ? 1 : 0);

@@ -13,9 +13,11 @@ final class Journey: XCTestCase {
         add(picture)
     }
 
-    /// The first thing on screen whose label starts like this.
-    func find(_ label: String, _ type: XCUIElement.ElementType = .button, seconds: Double = 20) -> XCUIElement? {
-        let all = app.descendants(matching: type).matching(NSPredicate(format: "label BEGINSWITH %@", label))
+    /// Something on screen called this, whatever kind it is: a button with a menu counts as a pop-up button, a menu
+    /// item as something else again. `starts`: its name goes on after this.
+    func find(_ label: String, _ type: XCUIElement.ElementType = .any, starts: Bool = false, seconds: Double = 20) -> XCUIElement? {
+        let named = NSPredicate(format: starts ? "label BEGINSWITH %@" : "label == %@", label)
+        let all = app.descendants(matching: type).matching(named)
         let end = Date().addingTimeInterval(seconds)
         repeat {
             if let e = all.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { return e }
@@ -24,10 +26,11 @@ final class Journey: XCTestCase {
         return nil
     }
 
-    func press(_ label: String, _ type: XCUIElement.ElementType = .button, seconds: Double = 20) {
-        guard let e = find(label, type, seconds: seconds) else {
+    func press(_ label: String, _ type: XCUIElement.ElementType = .any, starts: Bool = false, seconds: Double = 20) {
+        guard let e = find(label, type, starts: starts, seconds: seconds) else {
             step("no \(label)")
-            print(app.debugDescription)
+            let there = app.descendants(matching: .any).allElementsBoundByIndex.prefix(400).filter { !$0.label.isEmpty }
+            print("STEP on screen: " + there.map { "\($0.elementType.rawValue) \($0.label.prefix(40))" }.joined(separator: " | ").replacingOccurrences(of: "\n", with: " ").prefix(3000))
             return XCTFail("nothing called \(label) to press")
         }
         e.tap()
@@ -38,23 +41,24 @@ final class Journey: XCTestCase {
         app.launch()
         find("Skip", seconds: 60)?.tap()
         step("start")
-        press("Blank report")
+        press("Blank report", starts: true)
         find("Skip", seconds: 6)?.tap()
         press("File")
         step("file menu")
-        // In the app's menu it is a menu item, which the web view may give as a button or as something else.
-        press("Save", .any)
+        press("Save")
         Thread.sleep(forTimeInterval: 4)
         step("where to save")
         press("Save")
         Thread.sleep(forTimeInterval: 4)
         step("saved")
         press("Home")
-        press("Open a saved report", seconds: 30)
+        press("Open a saved report", starts: true, seconds: 30)
         Thread.sleep(forTimeInterval: 4)
         step("file picker")
-        if find("Untitled", .any, seconds: 5) == nil { find("Browse", seconds: 3)?.tap() }
-        press("Untitled", .any)
+        // The start page behind it may name the report too, so only the picker's own list counts.
+        XCTAssertNil(find("Open a saved report", starts: true, seconds: 1), "the file picker did not open")
+        if find("Untitled", .cell, starts: true, seconds: 5) == nil { find("Browse", seconds: 3)?.tap() }
+        press("Untitled", .cell, starts: true)
         find("Open", seconds: 3)?.tap()
         find("Skip", seconds: 6)?.tap()
         XCTAssertNotNil(find("File", seconds: 60), "the saved report did not open")
