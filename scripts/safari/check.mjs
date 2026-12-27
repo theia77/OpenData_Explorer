@@ -47,7 +47,7 @@ if (on === 'chrome') {
     : { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceType': phone ? 'iPhone' : 'iPad' };
   let session;
   for (let i = 0; !session; i++) {
-    try { session = await call('POST', '/session', { capabilities: { alwaysMatch: wanted } }); } catch (e) { if (i > 12) throw e; await wait(5000); }
+    try { session = await call('POST', '/session', { capabilities: { alwaysMatch: wanted } }); } catch (e) { if (i > 30) { say(false, `Safari did not start, so nothing was checked: ${e.message}`); child.kill(); process.exit(1); } await wait(5000); }
   }
   const s = `/session/${session.sessionId}`;
   stop = () => call('DELETE', s);
