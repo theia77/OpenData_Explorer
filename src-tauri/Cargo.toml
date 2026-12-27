@@ -10,6 +10,9 @@ rust-version = "1.94"
 name = "opendata_explorer_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+check = [] # lets a test script drive the app; see src/check.rs
+
 [build-dependencies]
 tauri-build = "2.8"
 

@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { isAndroidApp, isNative, openInBrowser } from '../../app/native';
+import { isAndroidApp, isAppleApp, isNative, openInBrowser } from '../../app/native';
 import {
   checkForUpdate, downloadUpdate, installUpdate, laterUpdate, RELEASES, startPageOpened, updateState, watchUpdate,
 } from '../../app/update';
@@ -64,6 +64,7 @@ export function UpdateBanner() {
 export function AppVersion() {
   const s = useUpdate();
   if (!isNative() || !s.version) return null;
+  if (isAppleApp()) return <span className="odx-update__version">Version {s.version}</span>;
   const waiting = s.step === 'checking' && s.asked === true;
   const note = waiting ? 'Checking\u2026' : s.step === 'newest' ? 'You have the newest version.' : s.step === 'unknown' ? "Couldn't check. Are you connected?" : '';
   return (

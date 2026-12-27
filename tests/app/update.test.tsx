@@ -134,6 +134,18 @@ test('theWebsiteNeverAsks', async () => {
   expect(container.textContent).toBe('');
 });
 
+test('theMacAndIPhoneAppsTellTheirVersionAndDoNotAsk', async () => {
+  published('9.0.0');
+  for (const agent of ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15']) {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
+    const { container } = await start();
+    await screen.findByText('Version 0.2.1');
+    expect(container.querySelector('button')).toBeNull();
+    cleanup();
+  }
+  expect(h.check).not.toHaveBeenCalled();
+});
+
 test('theProgramAllowsWhatTheUpdateNeeds', async () => {
   const { RELEASES } = await import('../../src/app/update');
   const json = (f: string) => JSON.parse(readFileSync(`src-tauri/${f}`, 'utf8'));

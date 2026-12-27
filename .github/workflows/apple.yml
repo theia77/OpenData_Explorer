@@ -1,0 +1,113 @@
+name: Mac and iPhone apps (trial)
+
+# Free of charge, so without Apple's signature: the Mac app opens only after its owner allows it, and the iPhone app
+# runs only in a simulator. Nothing here is released.
+on:
+  push:
+    branches: [apple-apps]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, cache-on-failure: true }
+      - run: npm ci
+      - run: bash scripts/apple/tell.sh "build for the check" npx tauri build --bundles app --features check
+      - name: Try it
+        run: |
+          export MAC_APP="$(echo "$PWD"/src-tauri/target/release/bundle/macos/*.app/Contents/MacOS/*)"
+          node scripts/safari/check.mjs mac-app use
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-screens, path: safari-out/ }
+
+  # The one to download: for Apple's own chips and for Intel, and without the door the check uses.
+  mac-package:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, cache-on-failure: true }
+      - run: npm ci
+      - run: bash scripts/apple/tell.sh "package" npx tauri build --target universal-apple-darwin
+      - name: Look inside
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle
+          program="$(echo macos/*.app/Contents/MacOS/*)"
+          codesign --verify --deep --strict macos/*.app
+          echo "::notice title=package::$(ls -lh dmg/*.dmg | awk '{print $5}'), for $(lipo -archs "$program"), from macOS $(plutil -extract LSMinimumSystemVersion raw macos/*.app/Contents/Info.plist), sign-in link $(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw macos/*.app/Contents/Info.plist)"
+          if grep -aq odx-check "$program"; then echo "::error::the door for the check is in it"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-app-trial, path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg, if-no-files-found: error }
+
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-ios-sim aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, cache-on-failure: true }
+      - run: npm ci
+      # The Xcode project is made afresh each time from tauri.conf.json, so it is not kept in the repository.
+      - name: Make the Xcode project
+        run: |
+          which xcodegen || brew install xcodegen
+          bash scripts/apple/tell.sh "Xcode project" npx tauri ios init --ci
+          npx tauri icon public/icons/icon-maskable-512.png --ios-color '#F2C811'
+          git checkout -- src-tauri/icons
+      - run: bash scripts/apple/tell.sh "build for the simulator" npx tauri ios build --target aarch64-sim --features check --ci
+      - name: Try it on an iPhone
+        run: |
+          app="$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)"
+          echo "::notice title=iphone::$app, $(du -sh "$app" | cut -f1)"
+          start() {
+            id="$(xcrun simctl list devices available -j | node -e '
+              const { devices } = JSON.parse(require("fs").readFileSync(0));
+              const all = Object.entries(devices).filter(([os]) => os.includes("iOS")).sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).flatMap(([, d]) => d);
+              console.log(all.find((d) => d.name.startsWith(process.argv[1])).udid);' "$1")"
+            xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b && xcrun simctl install "$id" "$app"
+          }
+          failed=0
+          start iPhone
+          xcrun simctl launch "$id" io.github.theia77.opendataexplorer
+          node scripts/safari/check.mjs iphone-app use || failed=1
+          xcrun simctl terminate "$id" io.github.theia77.opendataexplorer
+          # Afresh, for the story a new person has.
+          xcrun simctl uninstall "$id" io.github.theia77.opendataexplorer
+          xcrun simctl install "$id" "$app"
+          (cd scripts/apple && xcodegen generate -q)
+          bash scripts/apple/tell.sh "save and open again" xcodebuild test -project scripts/apple/Journey.xcodeproj -scheme Journey -destination "id=$id" -resultBundlePath journey.xcresult | tee journey.txt | sed -n 's/^STEP /::notice title=journey::/p; /^::error/p'
+          [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1
+          xcrun xcresulttool export attachments --path journey.xcresult --output-path safari-out/journey || true
+          saved="$(find ~/Library/Developer/CoreSimulator/Devices/"$id"/data -name 'Untitled*.odx' -exec ls -l {} + | awk '{print $5}' | tr '\n' ' ')"
+          echo "::notice title=journey::sizes of the saved reports on the phone: ${saved:-none}"
+          xcrun simctl shutdown "$id"
+          start iPad
+          xcrun simctl launch "$id" io.github.theia77.opendataexplorer
+          node scripts/safari/check.mjs ipad-app use || failed=1
+          cp journey.txt safari-out/ || true
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone-screens, path: safari-out/ }

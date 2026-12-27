@@ -1,0 +1,16 @@
+# Made into an Xcode project by xcodegen, only for the test in Journey.swift.
+name: Journey
+targets:
+  Journey:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.4"
+    sources: [Journey.swift]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.theia77.opendataexplorer.journey
+      CODE_SIGNING_ALLOWED: NO
+schemes:
+  Journey:
+    build: { targets: { Journey: [test] } }
+    test: { targets: [Journey] }

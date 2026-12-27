@@ -1,16 +1,21 @@
 // Does the app work in Safari? Drives the built site (dist/) through opening files, drawing every kind of visual, saving and exporting.
 //   node scripts/safari/check.mjs mac|iphone|ipad   on a Mac, with `sudo safaridriver --enable` done and, for the last two, a simulator started
 //   node scripts/safari/check.mjs chrome            on any computer, to try this script itself (CHROME: where Chrome is)
+//   node scripts/safari/check.mjs mac-app|iphone-app|ipad-app   the apps instead of the site, built with `--features check` and, for the last two,
+//                                                               started in a simulator (MAC_APP: the program inside the .app)
 // A further word runs half of it: `use` (one page, everything in it) or `fresh` (the page read anew, again and again); or the name of one part of `fresh`, such as `Back`.
 // Every finding is one line; on GitHub it is also a note on the run. Pictures and exported files go to safari-out/.
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { connect as dial } from 'node:net';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { preview } from 'vite';
 
 const on = process.argv[2] ?? 'mac';
-const phone = on === 'iphone';
+const phone = on.startsWith('iphone');
+const app = on.endsWith('-app');
+const macApp = on === 'mac-app';
 const half = process.argv[3];
 const FRESH = ['reloaded six times', 'six new addresses', 'Back'];
 const PORT = 5395, DRIVER = 4445;
@@ -23,7 +28,8 @@ const say = (ok, what) => {
   console.log(process.env.GITHUB_ACTIONS ? `::${ok ? 'notice' : 'error'} title=${on}::${what.replaceAll('\n', ' ')}` : `${ok ? 'ok ' : 'BAD'} ${what}`);
 };
 
-const server = await preview({ root: process.cwd(), logLevel: 'error', preview: { port: PORT, strictPort: true } });
+const began = Date.now();
+const server = app ? undefined : await preview({ root: process.cwd(), logLevel: 'error', preview: { port: PORT, strictPort: true } });
 let child, stop = async () => {}, run, picture;
 if (on === 'chrome') {
   const { connect } = await import('../film/cdp.mjs');
@@ -35,6 +41,32 @@ if (on === 'chrome') {
   await t.send('Page.navigate', { url: `http://localhost:${PORT}/` });
   run = (js) => t.run(`(async()=>(${js}))()`);
   picture = async () => (await t.send('Page.captureScreenshot', { format: 'png' })).data;
+} else if (app) {
+  // src-tauri/src/check.rs runs each line in the page; the page answers with an event.
+  if (macApp) child = spawn(process.env.MAC_APP, { stdio: 'inherit' });
+  let line;
+  for (let i = 0; !line; i++) {
+    line = await new Promise((ok) => { const c = dial(9444, '127.0.0.1', () => ok(c)); c.once('error', () => ok(undefined)); });
+    if (!line) { if (i > 60) { say(false, 'the app did not start, so nothing was checked'); process.exit(1); } await wait(1000); }
+  }
+  const waiting = new Map();
+  let got = '', n = 0;
+  line.setEncoding('utf8').on('error', () => {}).on('data', (d) => {
+    got += d;
+    for (let at; (at = got.indexOf('\n')) >= 0; got = got.slice(at + 1)) { const a = JSON.parse(got.slice(0, at)); waiting.get(a.id)?.(a); }
+  });
+  run = (js, seconds = 60) => new Promise((ok, no) => {
+    const id = ++n;
+    const late = setTimeout(() => { waiting.delete(id); no(new Error('the page did not answer')); }, seconds * 1000);
+    waiting.set(id, ({ v, e }) => { clearTimeout(late); waiting.delete(id); if (e) no(new Error(e)); else ok(v); });
+    line.write(`${JSON.stringify(`(()=>{const done=(a)=>window.__TAURI_INTERNALS__.invoke('plugin:event|emit',{event:'odx-check',payload:{id:${id},...a}});(async()=>(${js}))().then((v)=>done({v:v??null}),(e)=>done({e:String(e)+' '+String(e&&e.stack||'').slice(0,300)}))})()`)}\n`);
+  });
+  picture = async () => {
+    const to = join(out, 'now.png');
+    if (macApp) execFileSync('screencapture', ['-x', to]); else execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', to], { stdio: 'ignore' });
+    return readFileSync(to).toString('base64');
+  };
+  stop = async () => { line.destroy(); };
 } else {
   child = spawn('safaridriver', ['-p', String(DRIVER)], { stdio: 'inherit' });
   const call = async (method, path, body) => {
@@ -64,7 +96,7 @@ if (on === 'chrome') {
 }
 const shot = async (name) => { try { writeFileSync(join(out, `${on}-${name}.png`), Buffer.from(await picture(), 'base64')); } catch (e) { say(false, `picture ${name}: ${e.message}`); } };
 const until = async (js, seconds) => {
-  for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(400)) if (await run(js).catch(() => false)) return true;
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(400)) if (await run(js, 10).catch(() => false)) return true;
   return false;
 };
 /** One part of the check; a failure is told and the rest goes on. */
@@ -74,6 +106,8 @@ const part = async (name, f) => {
   try { say(true, `${name}: ${await f()}`); } catch (e) { say(false, `${name}: ${e.message}`); await shot(`failed-${name.replaceAll(/\W+/g, '-')}`); }
 };
 const must = (ok, why) => { if (!ok) throw new Error(why); };
+/** On an iPhone the question where to save is the system's, which no page can answer: scripts/apple/Journey.swift does that. */
+const saves = !app || macApp;
 
 const DATA = "[...document.querySelectorAll('button')].some((b)=>(b.getAttribute('aria-label')??b.textContent).trim()==='Export'||(b.getAttribute('aria-label')??b.textContent).trim()==='File')&&!!document.querySelector('.odx-shell__stage')";
 /** Reads the start page afresh, with the things this script needs in the page. */
@@ -94,7 +128,36 @@ const start = async (go = "location.href='./?'+Date.now()") => {
     return true})()`);
 };
 const visuals = () => run(`[...document.querySelectorAll('.odx-shell__stage [data-visual]')].map((e)=>{const p=e.querySelector('[class*=placeholder]'); const r=e.getBoundingClientRect(); return {name:e.getAttribute('aria-label')||'?',problem:p?p.textContent:r.width<20||r.height<20?'no size':!e.querySelector('svg,table,button,input,ul,p,select')&&!e.innerText.trim()?'empty':''}})`);
+/** Presses the keys a person would, in the Mac app. */
+const mac = (script) => execFileSync('osascript', ['-e', `tell application "System Events" to ${script}`], { encoding: 'utf8' }).trim();
+const PROCESS = '(first process whose bundle identifier is "io.github.theia77.opendataexplorer")';
+/** The Mac app asks where to save: Return takes the place it offers. The file is then looked for where that may be. */
+const savedByMac = async (ending, seconds) => {
+  let shown = false;
+  for (const end = Date.now() + seconds * 1000; !shown && Date.now() < end; await wait(500)) shown = mac(`exists sheet 1 of window 1 of ${PROCESS}`) === 'true';
+  must(shown, `no question where to save ${ending} after ${seconds} s`);
+  await wait(1000);
+  if (ending === '.odx') await shot('save-panel');
+  mac(`set frontmost of ${PROCESS} to true`);
+  mac('key code 36');
+  for (const end = Date.now() + 30_000; Date.now() < end; await wait(500)) {
+    for (const d of ['Documents', 'Desktop', 'Downloads', '.']) {
+      let names = [];
+      try { names = readdirSync(join(homedir(), d)); } catch { /* not there */ }
+      for (const name of names.filter((x) => x.endsWith(ending))) {
+        const at = join(homedir(), d, name), s = statSync(at);
+        if (s.mtimeMs < began || s.size === 0) continue;
+        await wait(500);
+        const b = readFileSync(at);
+        await run(`(__files.push({name:${JSON.stringify(name)},blob:new Blob([Uint8Array.from(atob('${b.toString('base64')}'),(c)=>c.charCodeAt(0))])}),true)`);
+        return b;
+      }
+    }
+  }
+  throw new Error(`no ${ending} file was written`);
+};
 const file = async (ending, seconds) => {
+  if (macApp) { const b = await savedByMac(ending, seconds); writeFileSync(join(out, `${on}${ending}`), b); return b; }
   must(await until(`__files.some((f)=>f.name.endsWith(${JSON.stringify(ending)}))`, seconds), `no ${ending} file after ${seconds} s${await run("' '+[...document.querySelectorAll('[role=alert]')].map((x)=>x.textContent).join(' ')")}`);
   const b64 = await run(`(async()=>{const f=__files.find((f)=>f.name.endsWith(${JSON.stringify(ending)})); return await new Promise((ok)=>{const r=new FileReader(); r.onload=()=>ok(r.result.split(',')[1]); r.readAsDataURL(f.blob)})})()`);
   const bytes = Buffer.from(b64, 'base64');
@@ -144,14 +207,14 @@ try {
     must(n >= 15 && problems.length === 0, `${n} visuals; ${problems.join('; ')}`);
     return `${n} drawn`;
   });
-  await part('save', async () => {
+  if (saves) await part('save', async () => {
     if (!(await run("__press(['Save'])||__press(['Save report'])"))) { await run("__press(['File'])||__press(['File'],'[role=tab]')"); await wait(500); }
     must(await run("__files.length>0||!!document.querySelector('[role=menuitem]')===false||__press(['Save'],'[role=menuitem]')"), `no Save among ${await run("[...document.querySelectorAll('button')].filter((b)=>b.getClientRects().length).map((b)=>(b.getAttribute('aria-label')??b.textContent).trim()).slice(0,14).join(', ')")}`);
     const bytes = await file('.odx', 40);
     must(bytes.subarray(0, 2).toString() === 'PK', 'not a zip file');
     return `${bytes.length} bytes`;
   });
-  const saved = () => { const b = readFileSync(half && half !== 'use' ? 'scripts/safari/visuals.odx' : join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
+  const saved = () => { const b = readFileSync(!saves || (half && half !== 'use') ? 'scripts/safari/visuals.odx' : join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
   const opened = async () => {
     const from = Date.now();
     let slow = '';
@@ -173,7 +236,7 @@ try {
     }
     return `${took.join(', ')} s; ${await run("__warned.join(' ; ')||'no retries'")}`;
   });
-  await part('page as PNG', async () => {
+  if (saves) await part('page as PNG', async () => {
     await exportAs('This page as PNG', 'Export this page as PNG');
     await file('.png', 60);
     // A picture that came out blank, or without its charts, has few colours.
@@ -181,10 +244,10 @@ try {
     must(c.w > 1000 && c.colours >= 6, `${c.w} x ${c.h} with only ${c.colours} colours`);
     return `${c.w} x ${c.h}, ${c.colours} main colours`;
   });
-  await part('report as PDF', async () => { await exportAs('Report as PDF', 'Export report as PDF'); const b = await file('.pdf', 90); must(b.length > 40_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
-  await part('report as a web page', async () => { await exportAs('Report as a web page (HTML)', 'Export report as a web page (HTML)'); const b = await file('.html', 90); must(b.length > 100_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
+  if (saves) await part('report as PDF', async () => { await exportAs('Report as PDF', 'Export report as PDF'); const b = await file('.pdf', 90); must(b.length > 40_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
+  if (saves) await part('report as a web page', async () => { await exportAs('Report as a web page (HTML)', 'Export report as a web page (HTML)'); const b = await file('.html', 90); must(b.length > 100_000, `only ${b.length} bytes`); return `${b.length} bytes`; });
   await part('open what was saved', async () => { await start(); await run(saved()); return `after ${await opened()} s; ${await run("__warned.join(' ; ')||'at once'")}`; });
-  for (const [name, go] of [[FRESH[0], 'location.reload()'], [FRESH[1], undefined]]) {
+  if (!app) for (const [name, go] of [[FRESH[0], 'location.reload()'], [FRESH[1], undefined]]) {
     await part(name, async () => {
       const took = [];
       for (let i = 0; i < 6; i++) {
@@ -196,7 +259,7 @@ try {
       return took.join(', ');
     });
   }
-  await part(FRESH[2], async () => {
+  if (!app) await part(FRESH[2], async () => {
     const took = [];
     for (let i = 0; i < 4; i++) {
       // A page with a report open is left for a new address. (One left before its engine has started keeps nothing, and is not read afresh.)
@@ -223,10 +286,23 @@ try {
   });
   await part('errors', async () => { const e = await run('__errors'); must(e.length === 0, e.join(' | ').slice(0, 900)); return 'none'; });
   if (on === 'mac' && (!half || half === 'use')) await part('real downloads', async () => { const f = readdirSync(join(homedir(), 'Downloads')); must(f.some((x) => x.endsWith('.pdf')), `Downloads holds: ${f.join(', ') || 'nothing'}`); return f.join(', '); });
+  if (macApp) await part('Quit with unsaved work asks first', async () => {
+    await run("__press(['Home'],'button')"); await wait(1500);
+    await start(); await run(rowsOf(100));
+    must(await until(DATA, 60), 'not open');
+    await run("__press(['Suggest charts from my data'])"); await wait(3000);
+    mac(`set frontmost of ${PROCESS} to true`);
+    mac('keystroke "q" using command down');
+    await wait(1500);
+    must(child.exitCode === null, 'the app closed at once');
+    must(await until("!!document.querySelector('[role=dialog],[role=alertdialog]')", 10), 'nothing was asked');
+    await shot('quit');
+    return await run("document.querySelector('[role=dialog],[role=alertdialog]').innerText.replaceAll('\\n',' ').slice(0,120)");
+  });
 } finally {
   await stop().catch(() => {});
-  child.kill();
-  await server.close().catch(() => {});
+  child?.kill();
+  await server?.close().catch(() => {});
 }
 console.log(bad ? `${bad} to look at` : 'all fine');
 process.exit(bad ? 1 : 0);

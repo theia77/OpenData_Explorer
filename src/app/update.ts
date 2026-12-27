@@ -1,8 +1,8 @@
-import { isAndroidApp, isNative } from './native';
+import { isAndroidApp, isAppleApp, isNative } from './native';
 
 /**
  * New versions of the Windows and Android apps. At the start the app asks GitHub which version is the newest; nothing
- * is downloaded before someone presses Update. The website, and the app installed from it, update themselves.
+ * is downloaded before someone presses Update. The Mac and iPhone apps are not published yet, so they don't ask. The website, and the app installed from it, update themselves.
  */
 export const RELEASES = 'https://github.com/theia77/OpenData_Explorer/releases/latest';
 
@@ -85,6 +85,10 @@ export async function checkForUpdate(quiet = false): Promise<void> {
   try {
     const { getVersion } = await import('@tauri-apps/api/app');
     const version = await getVersion();
+    if (isAppleApp()) {
+      set({ step: 'idle', version });
+      return;
+    }
     set({ step: 'checking', asked, version });
     const next = await inTime(newestVersion(version));
     set(isNewer(next, version) ? { step: 'offered', next } : { step: asked ? 'newest' : 'idle' });

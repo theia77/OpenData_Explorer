@@ -1,5 +1,5 @@
 /**
- * The Windows and Android apps (src-tauri): the same app inside a small Rust program. A browser does some things a
+ * The Windows, Android, Mac and iPhone apps (src-tauri): the same app inside a small Rust program. A browser does some things a
  * web view can't, so those go through the program instead: saving a file, and signing in with the real browser.
  * Its libraries are only loaded there.
  */
@@ -9,6 +9,9 @@ export const isNative = () => typeof window !== 'undefined' && '__TAURI_INTERNAL
 export const SIGN_IN_RETURN = 'opendata-explorer://signin';
 
 export const isAndroidApp = () => isNative() && /Android/.test(navigator.userAgent);
+
+/** On a Mac, iPhone or iPad (which may call itself a Mac). */
+export const isAppleApp = () => isNative() && /Macintosh|iPhone|iPad/.test(navigator.userAgent);
 
 /** Hands every press of Android's Back to `back`, in place of closing the app. Returns how to stop. */
 export function onAndroidBack(back: () => void): () => void {
