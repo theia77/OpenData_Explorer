@@ -36,7 +36,7 @@ test('aSignedInPersonGetsAPlanAndSeesWhatIsLeft', async () => {
   expect(res.headers.get('access-control-allow-origin')).toBe('*');
 });
 
-test.each([['an older app', {}, 3], ['this app', { today: '2026-12-24' }, 5]])('theAiIsHeldToTheExactShapeOfAnAnswer for %s', async (_name, more, expected) => {
+test.each([['an older app', {}, 3], ['an app with filters', { today: '2026-12-24' }, 5], ['this app', { today: '2026-12-24', newer: true }, 5]])('theAiIsHeldToTheExactShapeOfAnAnswer for %s', async (_name, more, expected) => {
   const e = env();
   await handle(ask({ ...good, ...more }), e.value);
   const sent = JSON.parse(String(e.calls.find((c) => c.url.includes('api.groq.com'))!.init.body));
@@ -131,5 +131,25 @@ test('onlyAnAppThatCanDrawThemIsOfferedFiltersAndATopFew', async () => {
     const said = await sent(old);
     expect(said).toContain('cannot filter');
     expect(said).not.toContain('Today is');
+  }
+});
+
+test('theNewerVisualsAreOfferedOnlyToAnAppThatDrawsThem', async () => {
+  const sent = async (more: object) => {
+    const e = env();
+    await handle(ask({ ...good, today: '2026-12-24', ...more }), e.value);
+    const body = JSON.parse(String(e.calls.find((c) => c.url.includes('api.groq.com'))!.init.body));
+    const visual = body.response_format.json_schema.schema.properties.visuals.items.properties;
+    return { types: visual.type.enum as string[], explain: 'explain' in visual, said: body.messages[0].content as string };
+  };
+  const now = await sent({ newer: true });
+  expect(now.types).toHaveLength(32);
+  expect(now.explain).toBe(true);
+  for (const t of now.types) expect(now.said).toContain(t);
+  for (const old of [{}, { newer: 'yes' }]) {
+    const said = await sent(old);
+    expect(said.types).toHaveLength(10);
+    expect(said.explain).toBe(false);
+    expect(said.said).not.toContain('treemap');
   }
 });

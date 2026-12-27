@@ -1,8 +1,10 @@
 import { addField, addFilter, addPage, addVisual, BuilderError, findVisual, newBuiltReport, ROLE_SPEC, setSort, type BuilderVisualType, type Rect } from '../builder/report';
+import { isSlicer, labelOfType } from '../builder/roles';
 import type { DatePart } from '../data/steps';
 import { findColumn } from '../model/load';
 import type { Model } from '../model/types';
 import type { AggFn, FieldRef, Report } from '../report/types';
+import { addsUp } from '../ui/visuals/additive';
 import { readFilters, type ColumnFilter } from './filters';
 
 /** What the AI is told about the data: names and types, never a value. */
@@ -30,7 +32,22 @@ export interface Applied {
 const TYPES: Record<string, BuilderVisualType> = {
   bar: 'clusteredBarChart', column: 'clusteredColumnChart', line: 'lineChart', area: 'areaChart', pie: 'pieChart',
   donut: 'donutChart', scatter: 'scatterChart', card: 'card', table: 'tableEx', slicer: 'slicer',
+  stacked_bar: 'barChart', stacked_column: 'columnChart', stacked_area: 'stackedAreaChart',
+  bar_100: 'hundredPercentStackedBarChart', column_100: 'hundredPercentStackedColumnChart', area_100: 'hundredPercentStackedAreaChart',
+  column_line: 'lineClusteredColumnComboChart', ribbon: 'ribbonChart', waterfall: 'waterfallChart', funnel: 'funnel', treemap: 'treemap',
+  gauge: 'gauge', kpi: 'kpi', cards: 'cardVisual', multi_row_card: 'multiRowCard', matrix: 'pivotTable',
+  button_slicer: 'advancedSlicerVisual', list_slicer: 'listSlicer', text_slicer: 'textSlicer',
+  key_influencers: 'keyDriversVisual', decomposition_tree: 'decompositionTreeVisual', narrative: 'aiNarratives',
 };
+const has = (...types: BuilderVisualType[]): ReadonlySet<BuilderVisualType> => new Set(types);
+const FULL = has('hundredPercentStackedBarChart', 'hundredPercentStackedColumnChart', 'hundredPercentStackedAreaChart');
+/** Drawn as parts of a whole, so only a value that adds up fits. */
+const WHOLE = has(...FULL, 'barChart', 'columnChart', 'stackedAreaChart', 'ribbonChart', 'waterfallChart', 'treemap');
+/** Drawn to a scale, so the earliest date or the first name is not a value for them. */
+const SCALED = has(...WHOLE, 'lineClusteredColumnComboChart', 'funnel', 'gauge', 'kpi', 'decompositionTreeVisual', 'aiNarratives');
+const ONE_VALUE = has('pieChart', 'donutChart', 'waterfallChart', 'funnel', 'treemap', 'aiNarratives');
+const EXPLAINS = has('keyDriversVisual', 'decompositionTreeVisual');
+const NUMBERS = ['int64', 'double', 'decimal'];
 const AGGS: string[] = ['sum', 'avg', 'median', 'min', 'max', 'count', 'distinctcount'];
 export const MOST = 6;
 const GAP = 16;
@@ -61,32 +78,87 @@ function fieldsOf(type: BuilderVisualType, spec: Loose, model: Model): [string, 
   const category = text(spec.category);
   const legend = text(spec.legend);
   const values = Array.isArray(spec.values) ? spec.values.map(value) : [];
+  const explain = (Array.isArray(spec.explain) ? spec.explain : []).map((x) => text(x) ?? refuse('A column to explain by was not understood'));
+  const label = labelOfType(type).toLowerCase();
+  const typeOf = (name: string) => findColumn(model, table, name)?.dataType;
+  if (explain.length > 0 && !EXPLAINS.has(type)) refuse(`A ${label} can’t explain a value by other columns`);
+  const partial = WHOLE.has(type) ? values.find((f) => f.kind !== 'column' && !addsUp(f)) : undefined;
+  if (partial) refuse(`A ${label} needs a value that adds up, such as a sum or a count, not ${partial.name} summarised another way`);
+  const unscaled = SCALED.has(type) ? values.find((f) => f.kind === 'aggregation' && (f.fn === 'min' || f.fn === 'max') && !NUMBERS.includes(typeOf(f.name) ?? 'int64')) : undefined;
+  if (unscaled) refuse(`A ${label} needs numbers, and ${unscaled.name} is not one`);
   const roles = ROLE_SPEC[type].map((r) => r.role);
 
-  if (type === 'tableEx') {
+  if (type === 'tableEx' || type === 'multiRowCard') {
+    if (legend) refuse(`A ${label} can’t be split by ${legend}`);
     const fields = [...(category ? [column(category)] : []), ...values];
-    if (fields.length === 0) refuse('A table needs columns');
+    if (fields.length === 0) refuse(`A ${label} needs columns`);
     return fields.map((f) => ['Values', f]);
   }
-  if (type === 'slicer') {
-    return [['Values', column(category ?? refuse('A slicer needs a column'))]];
+  if (isSlicer(type)) {
+    const of = category ?? refuse('A slicer needs a column');
+    if (type === 'textSlicer' && (typeOf(of) ?? 'string') !== 'string') refuse(`A text slicer needs text, and ${of} is not text`);
+    return [['Values', column(of)]];
   }
-  if (legend && !roles.includes('Series')) refuse(`This visual can’t be split by ${legend}`);
+  if (type === 'keyDriversVisual') {
+    const of = category ?? refuse('Key influencers need a column to explain');
+    if (values.length > 0) refuse('Key influencers explain a column, not a total');
+    const by = explain.filter((x) => x.toLowerCase() !== of.toLowerCase());
+    if (by.length === 0 || by.length > 10) refuse('Key influencers need 1 to 10 other columns to explain by');
+    return [['Target', column(of)], ...by.map((x): [string, FieldRef] => ['ExplainBy', column(x)])];
+  }
+  if (type === 'decompositionTreeVisual') {
+    if (category || legend) refuse('A decomposition tree takes its columns as the ones to explain by');
+    if (values.length !== 1) refuse('A decomposition tree splits one value');
+    if (explain.length === 0 || explain.length > 10) refuse('A decomposition tree needs 1 to 10 columns to split by');
+    return [['Analyze', values[0]], ...explain.map((x): [string, FieldRef] => ['ExplainBy', column(x)])];
+  }
+  if (legend && !roles.includes('Series') && !roles.includes('Columns') && !roles.includes('Details')) refuse(`This visual can’t be split by ${legend}`);
   if (values.length === 0) refuse('There is nothing to measure');
   if (type === 'card') {
     if (category) refuse(`A card can’t be split by ${category}`);
     if (values.length > 1) refuse('A card shows one value');
     return [['Values', values[0]]];
   }
+  if (type === 'cardVisual') {
+    if (category) refuse(`A ${label} can’t be split by ${category}`);
+    return values.map((f) => ['Data', f]);
+  }
+  if (type === 'gauge') {
+    if (category) refuse(`A gauge can’t be split by ${category}`);
+    if (values.length > 2) refuse('A gauge shows one value and its target');
+    return [['Y', values[0]], ...(values[1] ? [['TargetValue', values[1]] as [string, FieldRef]] : [])];
+  }
+  if (type === 'kpi') {
+    if (values.length > 2) refuse('A KPI shows one value and its target');
+    // It shows the latest value along its trend, and only dates have a latest.
+    if (category && typeOf(category) !== undefined && typeOf(category) !== 'dateTime') refuse(`The trend of a KPI needs a date column, and ${category} is not one`);
+    return [
+      ['Indicator', values[0]], ...(values[1] ? [['Goal', values[1]] as [string, FieldRef]] : []),
+      ...(category ? [['TrendLine', column(category)] as [string, FieldRef]] : []),
+    ];
+  }
   if (type === 'scatterChart') {
     if (values.length !== 2) refuse('A scatter chart needs two values');
     return [['X', values[0]], ['Y', values[1]], ...(category ? [['Category', column(category)] as [string, FieldRef]] : [])];
   }
   if (!category) refuse('A chart needs something to group by');
-  if ((type === 'pieChart' || type === 'donutChart') && values.length > 1) refuse('A pie chart shows one value');
+  if (ONE_VALUE.has(type) && values.length > 1) refuse(`A ${label} shows one value`);
+  if (legend && legend.toLowerCase() === category!.toLowerCase()) refuse(`A ${label} can’t be split by ${legend} twice`);
+  if (type === 'pivotTable') {
+    return [['Rows', column(category!)], ...(legend ? [['Columns', column(legend)] as [string, FieldRef]] : []), ...values.map((f): [string, FieldRef] => ['Values', f])];
+  }
+  if (type === 'treemap') {
+    return [['Group', column(category!)], ...(legend ? [['Details', column(legend)] as [string, FieldRef]] : []), ['Values', values[0]]];
+  }
+  const combo = type === 'lineClusteredColumnComboChart';
+  if (combo && values.length < 2) refuse(`A ${label} needs two values: one for the columns and one for the line`);
+  const bars = combo ? values.slice(0, -1) : values;
+  if (legend && bars.length > 1) refuse(`A chart split by ${legend} shows one value`);
+  if (FULL.has(type) && !legend && values.length < 2) refuse(`A ${label} needs something to split each part by`);
   return [
     ['Category', column(category!)],
-    ...values.map((f): [string, FieldRef] => ['Y', f]),
+    ...bars.map((f): [string, FieldRef] => ['Y', f]),
+    ...(combo ? [['Y2', values[values.length - 1]] as [string, FieldRef]] : []),
     ...(legend ? [['Series', column(legend)] as [string, FieldRef]] : []),
   ];
 }
@@ -104,14 +176,23 @@ export interface Wanted {
 }
 
 const isDate = (model: Model, f: FieldRef) => findColumn(model, f.table, f.name)?.dataType === 'dateTime';
-const RANKED: BuilderVisualType[] = ['clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart', 'pieChart', 'donutChart', 'tableEx'];
+const UPRIGHT = has(
+  'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart', 'hundredPercentStackedColumnChart',
+  'lineClusteredColumnComboChart',
+);
+/** Not the waterfall and the narrative: both state a total, which would be that of the few that are left. */
+const RANKED = has(
+  ...UPRIGHT, 'lineChart', 'areaChart', 'stackedAreaChart', 'hundredPercentStackedAreaChart', 'ribbonChart', 'pieChart', 'donutChart',
+  'funnel', 'treemap', 'tableEx', 'multiRowCard', 'pivotTable',
+);
+const LISTS = has('tableEx', 'multiRowCard', 'pivotTable');
 
 function topOf(x: unknown, type: BuilderVisualType, category: FieldRef | undefined): Top | undefined {
   if (x === undefined || x === null) return undefined;
   if (!object(x) || (x.dir !== 'top' && x.dir !== 'bottom') || !Number.isInteger(x.n) || (x.n as number) < 1 || (x.n as number) > 1000) {
     return refuse('How many to keep was not understood');
   }
-  if (!category || !RANKED.includes(type)) return refuse(`This visual can’t keep only the ${x.dir} ${x.n}`);
+  if (!category || !RANKED.has(type)) return refuse(`This visual can’t keep only the ${x.dir} ${x.n}`);
   return { n: x.n as number, dir: x.dir };
 }
 
@@ -120,13 +201,13 @@ function put(report: Report, page: string, wanted: Wanted, model: Model, at?: Pa
   let out = wanted.fields.reduce((r, [role, f]) => addField(r, visual, role, f, model), empty);
   for (const f of wanted.filters) out = addFilter(out, { visual }, f.field, model, f.condition).report;
   const { category, top } = wanted;
-  const upright = wanted.type === 'clusteredBarChart' || wanted.type === 'clusteredColumnChart';
+  const upright = UPRIGHT.has(wanted.type);
   if (category && top) {
     const by = Object.values(findVisual(out, visual)!.visual.roles).flat().find((p) => p.field.kind !== 'column')?.field
       ?? refuse(`There is no value to rank ${category.name} by`);
     out = addFilter(out, { visual }, category, model, { op: 'topn', n: top.n, by, dir: top.dir }).report;
     // Best (or worst) first, except where the order of the categories is the point.
-    if (upright || wanted.type === 'tableEx') out = setSort(out, visual, { field: by, dir: top.dir === 'top' ? 'desc' : 'asc' });
+    if (upright || LISTS.has(wanted.type)) out = setSort(out, visual, { field: by, dir: top.dir === 'top' ? 'desc' : 'asc' });
   } else if (category && upright && isDate(model, category)) {
     out = setSort(out, visual, { field: category, dir: 'asc' }); // dates in order, not by value
   }
@@ -161,20 +242,34 @@ export function readVisual(asked: Record<string, unknown>, model: Model): Wanted
   return wanted;
 }
 
+/** How much of the row at the top a visual takes; undefined: it goes under it. */
+const headline = (w: Wanted): number | undefined => {
+  if (w.type === 'card' || w.type === 'kpi' || w.type === 'textSlicer') return 1;
+  if (w.type === 'cardVisual') return Math.min(3, w.fields.length);
+  return w.type === 'advancedSlicerVisual' ? 2 : undefined;
+};
+
 /** Headline cards in a row at the top, the rest in two columns under them. */
 function layout(wanted: Wanted[]): (Rect | undefined)[] {
   if (wanted.length < 2) return [undefined];
-  const cards = wanted.filter((w) => w.type === 'card');
+  const parts = wanted.map(headline);
+  const cards = parts.filter((p): p is number => p !== undefined);
   const rest = wanted.length - cards.length;
+  const unit = (WIDTH - GAP * (cards.length + 1)) / cards.reduce((a, b) => a + b, 0);
+  const tall = wanted.some((w) => w.type === 'kpi') ? 176 : 128;
   const across = (n: number) => Math.floor((WIDTH - GAP * (n + 1)) / n);
-  const top = cards.length > 0 ? GAP + 128 + GAP : GAP;
+  const top = cards.length > 0 ? GAP + tall + GAP : GAP;
   const perRow = rest === 1 ? 1 : 2;
   const rows = Math.ceil(rest / perRow);
   const height = rows ? Math.floor((HEIGHT - top - GAP * rows) / rows) : 0;
-  let card = 0;
+  let x = GAP;
   let other = 0;
-  return wanted.map((w) => {
-    if (w.type === 'card') return { x: GAP + card++ * (across(cards.length) + GAP), y: GAP, width: across(cards.length), height: 128 };
+  return parts.map((part) => {
+    if (part !== undefined) {
+      const place = { x, y: GAP, width: Math.floor(unit * part), height: tall };
+      x += place.width + GAP;
+      return place;
+    }
     const i = other++;
     return { x: GAP + (i % perRow) * (across(perRow) + GAP), y: top + Math.floor(i / perRow) * (height + GAP), width: across(perRow), height };
   });

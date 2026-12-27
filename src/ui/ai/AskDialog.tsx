@@ -44,7 +44,7 @@ export function AskDialog({ account, model, onPlan, onClose }: Props) {
     setDone(undefined);
     setBusy(true);
     try {
-      const { plan, left } = await account.ask!({ question: question.trim(), tables: describeModel(model), today: today() });
+      const { plan, left } = await account.ask!({ question: question.trim(), tables: describeModel(model), today: today(), newer: true });
       const outcome = await onPlan(plan);
       if (outcome.added > 0 && outcome.skipped.length === 0 && !outcome.notDone) onClose();
       else setDone({ ...outcome, left });
@@ -67,7 +67,7 @@ export function AskDialog({ account, model, onPlan, onClose }: Props) {
     >
       <label className="odx-ask">
         <span>What do you want to see?</span>
-        <textarea rows={3} maxLength={500} value={question} placeholder="Top 5 products by sales this year, and sales by month" onChange={(e) => setQuestion(e.target.value)} />
+        <textarea rows={3} maxLength={500} value={question} placeholder="Top 5 products by sales this year, and a matrix of region by product" onChange={(e) => setQuestion(e.target.value)} />
       </label>
       <p className="odx-ask__privacy">Your question and the names of your tables and columns go to Groq, an AI service in the US. Groq does not train AI on them, but may keep them for up to 30 days to look into problems. Your rows are not sent.</p>
       {error && <Banner tone="error">{error}</Banner>}

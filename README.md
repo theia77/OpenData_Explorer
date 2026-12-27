@@ -216,11 +216,12 @@ The AI receives your question and the names of your tables and columns, never yo
 
 You can also ask for:
 
+- Any kind of visual by its name: “a matrix of region by product”, “sales by month as a KPI”, “a treemap of sales by category”, “what influences the rating”. A visual that would mislead, such as a waterfall of averages, is left out with the reason.
 - The highest or lowest: “top 5 products by sales”.
 - Only some rows: “sales in the North region”, “orders over 1000”, “sales this year”. The filter is on the visual, in the Filters pane. “This year” becomes fixed dates, so it does not move on when the year ends. A value that isn’t in your data is reported, not drawn as an empty chart.
 - Dates by month or year: “sales by month”. This adds a column such as “Order date (Month)” to the table; **Undo** removes the visuals but keeps the column.
 
-It can’t group by week or quarter, filter on totals, or work out growth or shares.
+It can’t group by week or quarter, filter on totals, work out growth, or use a target you type as a number: a KPI’s or gauge’s target has to be a column or a measure.
 
 To set it up in your own Supabase project:
 
