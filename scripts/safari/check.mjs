@@ -1,7 +1,7 @@
 // Does the app work in Safari? Drives the built site (dist/) through opening files, drawing every kind of visual, saving and exporting.
 //   node scripts/safari/check.mjs mac|iphone|ipad   on a Mac, with `sudo safaridriver --enable` done and, for the last two, a simulator started
 //   node scripts/safari/check.mjs chrome            on any computer, to try this script itself (CHROME: where Chrome is)
-// A further word runs half of it: `use` (one page, everything in it) or `fresh` (the page read anew, again and again).
+// A further word runs half of it: `use` (one page, everything in it) or `fresh` (the page read anew, again and again); or the name of one part of `fresh`, such as `Back`.
 // Every finding is one line; on GitHub it is also a note on the run. Pictures and exported files go to safari-out/.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -69,6 +69,7 @@ const until = async (js, seconds) => {
 };
 /** One part of the check; a failure is told and the rest goes on. */
 const part = async (name, f) => {
+  if (half && !['use', 'fresh'].includes(half) && name !== half) return;
   if ((half === 'fresh' && !FRESH.includes(name) && name !== 'errors') || (half === 'use' && FRESH.includes(name))) return;
   try { say(true, `${name}: ${await f()}`); } catch (e) { say(false, `${name}: ${e.message}`); await shot(`failed-${name.replaceAll(/\W+/g, '-')}`); }
 };
@@ -150,7 +151,7 @@ try {
     must(bytes.subarray(0, 2).toString() === 'PK', 'not a zip file');
     return `${bytes.length} bytes`;
   });
-  const saved = () => { const b = readFileSync(half === 'fresh' ? 'scripts/safari/visuals.odx' : join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
+  const saved = () => { const b = readFileSync(half && half !== 'use' ? 'scripts/safari/visuals.odx' : join(out, `${on}.odx`)).toString('base64'); return `__pick('.odx',new File([Uint8Array.from(atob('${b}'),(c)=>c.charCodeAt(0))],'saved.odx'))`; };
   const opened = async () => {
     const from = Date.now();
     let slow = '';
@@ -197,8 +198,12 @@ try {
   }
   await part(FRESH[2], async () => {
     const took = [];
-    for (let i = 0; i < 6; i++) {
-      await start(); // a new address, so there is a page to go back to
+    for (let i = 0; i < 4; i++) {
+      // A page with a report open is left for a new address. (One left before its engine has started keeps nothing, and is not read afresh.)
+      await start('location.reload()');
+      await run(saved());
+      await opened();
+      await start();
       const from = Date.now();
       await run("(sessionStorage.setItem('back',''),addEventListener('pagehide',()=>sessionStorage.setItem('back','left')),window.__old=true,setTimeout(()=>history.back(),50),true)");
       await wait(500);
@@ -217,7 +222,7 @@ try {
     return `${d.screen} wide, no sideways scrolling`;
   });
   await part('errors', async () => { const e = await run('__errors'); must(e.length === 0, e.join(' | ').slice(0, 900)); return 'none'; });
-  if (on === 'mac' && half !== 'fresh') await part('real downloads', async () => { const f = readdirSync(join(homedir(), 'Downloads')); must(f.some((x) => x.endsWith('.pdf')), `Downloads holds: ${f.join(', ') || 'nothing'}`); return f.join(', '); });
+  if (on === 'mac' && (!half || half === 'use')) await part('real downloads', async () => { const f = readdirSync(join(homedir(), 'Downloads')); must(f.some((x) => x.endsWith('.pdf')), `Downloads holds: ${f.join(', ') || 'nothing'}`); return f.join(', '); });
 } finally {
   await stop().catch(() => {});
   child.kill();
