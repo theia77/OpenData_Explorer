@@ -11,29 +11,17 @@ OpenData Explorer turns CSV and Excel files into interactive reports, on your ow
 
 If you already have 0.2.0 or later, install this version over it, without uninstalling. From 0.3.0 on, the app tells you when there is a newer version and can install it.
 
-## What's new in 0.4.0
+## What's new in 0.4.1
 
-- **34 kinds of visual, up from 11.** New are matrix, KPI, gauge, treemap, funnel, waterfall, ribbon, stacked and combined charts, more cards, button, list and text slicers, key influencers, decomposition tree and narrative. Tables and charts can have colour scales, rules and data bars.
-- **A ribbon laid out like Power BI's**, with copy and paste, Format painter, Enter data, Quick measure, Pause visuals and a command search.
-- **Shapes, pictures and buttons** on report pages. A button can go to a page, go back, open a web address or show a bookmark.
-- **Export a visual's data to Excel**, as well as CSV, with every row and with real numbers and dates.
-- **Export the report as a web page**: one HTML file that opens in any browser, with a tab for each page.
-- **Bookmarks** keep a page as it looks, to come back to.
-- **Slicers** as dropdowns, ranges and relative dates, with search. They can follow each other across pages, or wait for an **Apply all slicers** button.
-- **Dates**: a date table, time comparisons such as year to date, and drilling from year to month to day.
-- **New column and New table** from formulas, and six more ways to clean data.
-- **A layout for phones** for each page.
-- **Themes side by side**, with six more of them.
-- **Default formats** for numbers, money and dates: Indian or international digits, lakh and crore, ₹ and other symbols, set once for a report or for all new ones.
-- **Simple mode** for beginners: only the tools a first report needs, with everything else one click away.
+- **Ask AI can make the newer visuals**: matrix, KPI, gauge, treemap, funnel, waterfall, ribbon, stacked and combined charts, cards, slicers, key influencers, decomposition tree and narrative. When one would mislead, it is left out and you are told why.
 
 ## Fixed
 
-- Numbers could stay out of date after changing a slicer from one value to another.
-- Count and Count (Distinct) were swapped in reports opened from Power BI.
-- **Check for updates** now says that it is checking, and always answers.
+- Pictures, PDFs and web pages exported from a report could come out empty on a device without a graphics chip.
+- Opening one report straight after another tries again when the first one's memory is not free yet, instead of saying the file is too large.
+- Reports that a phone saved as `.odx.zip` can be opened.
 
-Reports that use the newer features don't open in 0.3.0. Update the app on all your devices.
+Coming from 0.3.0 or earlier? [What was new in 0.4.0](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.0) is a much longer list. Reports that use the features new in 0.4.0 don't open in 0.3.0, so update the app on all your devices.
 
 ## Good to know
 
