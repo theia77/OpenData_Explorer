@@ -107,6 +107,9 @@ const rowsOf = (n) => `(()=>{const c=['Mumbai','Delhi','Chennai','Pune'],p=['Tea
 
 try {
   await part('start page', async () => { must(await until("document.querySelectorAll('input[type=file]').length>0", 90), 'it did not appear'); await shot('start'); await start(); return 'shown'; });
+  await part('probe canvas', () => run(`(async()=>{const o=[];for(const [w,h] of [[100,100],[1280,720],[2560,1440]])for(const f of [false,true]){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:f});x.fillStyle='red';x.fillRect(0,0,w,h);const b=await new Promise((r)=>c.toBlob(r));let p;try{p=[...x.getImageData(5,5,1,1).data].join('/')}catch(e){p=e.message}o.push(w+(f?' cpu':' gpu')+' url '+c.toDataURL().length+' blob '+(b&&b.size)+' px '+p)}
+    const svg='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:1280px;height:720px;background:green">hello</div></foreignObject></svg>');
+    const i=new Image();i.src=svg;await i.decode();for(const f of [false,true]){const c=document.createElement('canvas');c.width=2560;c.height=1440;const x=c.getContext('2d',{willReadFrequently:f});x.drawImage(i,0,0,2560,1440);let u;try{u=c.toDataURL().length}catch(e){u=e.message}o.push('svg'+(f?' cpu ':' gpu ')+u)}return o.join('; ')})()`));
   await part('CSV of 100,000 rows', async () => {
     const from = Date.now();
     await run(rowsOf(100_000));
@@ -159,7 +162,7 @@ try {
     const saved = readFileSync(join(out, `${on}.odx`)).toString('base64');
     await start();
     await run(`__pick('.odx',new File([Uint8Array.from(atob('${saved}'),(c)=>c.charCodeAt(0))],'saved.odx'))`);
-    must(await until(DATA, 90), 'not open');
+    must(await until(DATA, 90), `not open: ${await run("document.body.innerText.slice(0,500)+' | errors: '+__errors.join(' ; ')+' | memory: '+[16,256,1024].map((m)=>{try{new WebAssembly.Memory({initial:m*16,maximum:65536});return m+' ok'}catch(e){return m+' '+e.message}}).join(', ')")}`);
     await wait(4000);
     return `${(await visuals()).length} visuals`;
   });
