@@ -11,16 +11,15 @@ OpenData Explorer turns CSV and Excel files into interactive reports, on your ow
 
 If you already have 0.2.0 or later, install this version over it, without uninstalling. From 0.3.0 on, the app tells you when there is a newer version and can install it.
 
-## What's new in 0.4.3
+## What's new in 0.4.4
 
-- **The app tells you about a new version by itself**: also while it stays open, and over an open report. Before, it looked only once, when it started. **Later** puts it off until the next day or the next start.
-- **Format** is in the menu of each visual (**…**), and the two tabs in the Visualizations pane now have their names, **Build** and **Format**.
+- **Small multiples**: split a bar, column, line or area chart into one small chart for each value of a field, such as one for each region. Put the field in the chart's **Small multiples** box, under **Build**. They share one scale, so they can be compared.
 
 ## Fixed
 
-- On a phone, the menu of a visual (**…**) was too small to read and tap.
+- **Export PNG** and **Export SVG** of a single visual could give a picture that was shifted, with its right and bottom edges cut off.
 
-Coming from 0.4.1 or earlier? See also [what was new in 0.4.2](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.2): Update data, recovery of unsaved work, version history, Explain measure, trend line and forecast, and comments. Reports that use the features new in 0.4.0 don't open in 0.3.0.
+A report with small multiples doesn't open in 0.4.3 or earlier. Coming from 0.4.2 or earlier? See also [what was new in 0.4.3](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.3) and [in 0.4.2](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.2).
 
 ## Good to know
 
