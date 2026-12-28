@@ -89,6 +89,7 @@ import type { Page } from '../report/types';
 import { outspaceColor, strProp } from './theme';
 import { Banner, Button, confirmDialog, Dialog, IconButton, Spinner, type MenuItem } from './kit';
 import { AppHeader } from './shell/AppHeader';
+import { UpdateNotice } from './shell/AppUpdate';
 import { Ribbon, type RibbonTab } from './shell/Ribbon';
 import { useImport } from './data/ImportFlow';
 import { datasetProject, IMPORT_EXTENSIONS } from '../data/workspace';
@@ -1582,6 +1583,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
           tracker={stageTracker} onReady={onStageReady}
         />
       )}
+      {onHome && <UpdateNotice onHome={() => void goHome()} />}
     </div>
   );
 }

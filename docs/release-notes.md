@@ -30,4 +30,4 @@ Coming from 0.4.0 or earlier? See also [what was new in 0.4.1](https://github.co
 
 - Your files stay on your device unless you save a report to your account. Comments are kept in the account. Ask AI sends your question and the names of your tables and columns, not your rows.
 - Everything except signing in, account reports, sharing and Ask AI works without a connection.
-- When it starts, the app asks GitHub which version is the newest. Nothing about you or your files is sent, and nothing is downloaded until you press Update.
+- When it starts, and about every hour while it is open, the app asks GitHub which version is the newest. Nothing about you or your files is sent, and nothing is downloaded until you press Update.

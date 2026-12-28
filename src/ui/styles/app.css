@@ -1556,6 +1556,10 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-recover__actions { display: flex; gap: var(--odx-s-2); margin-left: auto; }
 
 /* The Windows and Android apps: a newer version, at the top of the start page and in its footer (AppUpdate.tsx) */
+.odx-update__notice {
+  position: fixed; right: var(--odx-s-4); bottom: calc(28px + var(--odx-s-4)); z-index: 80; width: min(380px, calc(100vw - 32px));
+  border-radius: var(--odx-r-lg); background: var(--odx-surface); box-shadow: var(--odx-shadow-2);
+}
 .odx-update__text { margin: 2px 0 0; }
 .odx-update__actions { display: flex; flex-wrap: wrap; gap: var(--odx-s-2); margin-top: var(--odx-s-3); }
 .odx-update__progress { display: block; width: 100%; height: 6px; margin-top: var(--odx-s-2); accent-color: var(--odx-accent); }

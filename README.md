@@ -29,7 +29,7 @@ The installed app has its own icon and window and updates itself from the site. 
 
 ### Windows and Android programs
 
-The folder `src-tauri` wraps the same app in a small Rust program ([Tauri](https://tauri.app)): an installer for Windows and an APK for Android. Everything is inside, so they work without a connection from the first start. When they start with a connection they ask GitHub which version is the newest, and offer it on the start page. **Update** downloads and installs it; nothing is downloaded before you press it. On Android the phone asks you to confirm. Versions before 0.3.0 can't do this: install the newer version over them once.
+The folder `src-tauri` wraps the same app in a small Rust program ([Tauri](https://tauri.app)): an installer for Windows and an APK for Android. Everything is inside, so they work without a connection from the first start. With a connection they ask GitHub which version is the newest: when they start, about every hour while they are open, and when you come back to them. A newer one is offered in a message, on the start page or over an open report. **Update** downloads it; nothing is downloaded before you press it. It is installed on the start page, so an open report is never closed by it. **Later** puts it off until the next day or the next start. On Android the phone asks you to confirm. Versions before 0.3.0 can't do this: install the newer version over them once.
 
 Press **Download the apps** at the top of the website's start page, or go to the [releases page](https://github.com/theia77/OpenData_Explorer/releases).
 
