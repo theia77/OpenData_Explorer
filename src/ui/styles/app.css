@@ -1141,6 +1141,22 @@ a.odx-btn { text-decoration: none; }
   background: var(--odx-danger-bg); color: var(--odx-text); font-size: var(--odx-fs-sm); overflow-wrap: anywhere;
 }
 
+/* How a measure is worked out */
+.odx-dialog:has(.odx-explain) { max-width: 720px; }
+.odx-explain__words { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.odx-explain__pick { display: flex; flex-wrap: wrap; gap: var(--odx-s-3); }
+.odx-explain__pick > * { flex: 1 1 200px; min-width: 0; }
+.odx-explain__check { display: flex; align-items: center; gap: var(--odx-s-2); font-size: var(--odx-fs-sm); }
+.odx-explain__check input { accent-color: var(--odx-accent); }
+.odx-explain ul { margin: 0; padding: 0; list-style: none; }
+.odx-explain__steps ul { margin-left: var(--odx-s-2); padding-left: var(--odx-s-3); border-left: 1px solid var(--odx-border-strong); }
+.odx-explain__row { display: flex; align-items: baseline; gap: var(--odx-s-3); padding: var(--odx-s-2) 0; border-bottom: 1px solid var(--odx-border); }
+.odx-explain__what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--odx-fs-md); overflow-wrap: anywhere; }
+.odx-explain__what code { color: var(--odx-text-2); font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace; font-size: var(--odx-fs-xs); }
+.odx-explain__what small { color: var(--odx-text-2); font-size: var(--odx-fs-xs); }
+.odx-explain__value { max-width: 45%; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.odx-explain__value--none { color: var(--odx-text-2); font-weight: 400; }
+
 @media (max-width: 899px) {
   .odx-sidepane--build.odx-sidepane--open { width: min(248px, calc(100% - 52px)); }
   .odx-getstarted__quick { grid-template-columns: 1fr; }

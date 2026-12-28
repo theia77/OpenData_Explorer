@@ -60,6 +60,8 @@ import { DataPane, type FilterTarget } from './builder/DataPane';
 import type { FieldDrag } from './builder/fieldDrag';
 import { VISUAL_ICONS } from './builder/icons';
 import { TemplateDialog } from './builder/TemplateDialog';
+import { ExplainDialog } from './builder/ExplainDialog';
+import { findMeasure } from '../model/load';
 import { MeasureDialog } from './builder/MeasureDialog';
 import { ColumnFormatDialog, DefaultFormatsDialog, groupingOf } from './builder/FormatsDialog';
 import { deviceCurrency } from '../data/formats';
@@ -428,6 +430,12 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   const onSql = view === 'sql';
   const onModel = view === 'model';
   /** Away from the Report view (Data or SQL): report editing, export and the report panes are off. */
+  const [explaining, setExplaining] = useState<{ measure: Measure; visual?: Visual }>();
+  /** The measures a visual shows, each once. */
+  const explainable = (v: Visual): Measure[] => [...new Set(Object.values(v.roles).flat().flatMap((p) => {
+    const m = p.field.kind === 'measure' ? findMeasure(project.model, p.field.name, p.field.table) : undefined;
+    return m ? [m] : [];
+  }))];
   const offReport = view !== 'report';
   // "Go to Data view" unmounts the button that had focus; the Data view takes it (`handoff`) when it mounts.
   const selectView = (id: string) => {
@@ -766,6 +774,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     describe,
     menuItems: (v) => [
       ...(actionOf(v) ? [{ label: describeAction(actionOf(v)!, project.report), icon: <Link size={16} aria-hidden="true" />, onSelect: () => runAction(actionOf(v)!), divider: true }] : []),
+      ...explainable(v).map((m, i) => ({ label: `Explain ${m.name}`, icon: <CircleHelp size={16} aria-hidden="true" />, onSelect: () => setExplaining({ measure: m, visual: v }), divider: i === 0 })),
       { label: 'Duplicate', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => duplicateVisualNamed(v.name), divider: true },
       { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
     ],
@@ -1430,6 +1439,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
             <DataPane
               model={model} visual={visual} onToggle={toggleField} onAddToRole={addToRole} onAddFilter={addFilterOn}
               onNewMeasure={(t) => newMeasure(t)} onEditMeasure={(m) => setMeasureDialog({ measure: m })}
+              onExplainMeasure={(m) => setExplaining({ measure: m })}
               onDeleteMeasure={(m) => void deleteMeasure(m)}
             />
           </SidePane>
@@ -1497,6 +1507,12 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
             }}
           />
         </>
+      )}
+      {explaining && (
+        <ExplainDialog
+          project={project} measure={explaining.measure} page={offReport ? undefined : page} visual={explaining.visual} state={state} grouping={grouping}
+          onEdit={() => { setMeasureDialog({ measure: explaining.measure }); setExplaining(undefined); }} onClose={() => setExplaining(undefined)}
+        />
       )}
       {ds && (
         <MeasureDialog
