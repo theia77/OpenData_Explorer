@@ -86,6 +86,26 @@ test('theSupabaseRoomIsPrivateTracksMeAndPassesWordOfSaves', async () => {
   expect(e.people).toHaveBeenLastCalledWith([]);
 });
 
+test('wordOfACommentTravelsWithWhoIsHereSoViewersCanGiveIt', async () => {
+  const { client, made } = fakeClient();
+  const e = { ...events(), commented: vi.fn() };
+  const room = supabaseRooms(client as never)('r1', { ...me, role: 'viewer' }, e);
+  await vi.advanceTimersByTimeAsync(0);
+  const [c] = made;
+  room.commented(); // before the connection: said on arrival
+  expect(c.track).not.toHaveBeenCalled();
+  c.status('SUBSCRIBED');
+  expect(c.track).toHaveBeenLastCalledWith({ name: 'Ann', role: 'viewer', commented: Date.now() });
+  c.state = { bob: [{ name: 'Bob', role: 'viewer' }] };
+  c.fire('presence');
+  expect(e.commented).not.toHaveBeenCalled();
+  c.state = { bob: [{ name: 'Bob', role: 'viewer', commented: 5 }, { commented: 'x' }] };
+  c.fire('presence');
+  c.fire('presence');
+  expect(e.commented).toHaveBeenCalledTimes(1);
+  expect(c.send).not.toHaveBeenCalled();
+});
+
 test('aRoomThatIsRefusedRestsInsteadOfTryingForever', async () => {
   const { client, made } = fakeClient();
   supabaseRooms(client as never)('r1', me, events());

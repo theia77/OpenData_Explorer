@@ -1709,3 +1709,25 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 
 /* The words under a chart: what its forecast is, or what it leaves out. */
 .odx-chartnote { padding: 2px 4px; font-size: 11px; line-height: 1.35; opacity: 0.75; }
+
+/* Comments on an account report */
+/* Where open panes lie over each other (a narrow window), comments are on top. */
+.odx-sidepane--comments { z-index: 21; }
+.odx-comments { align-items: stretch; }
+.odx-comments__about { margin: 0; font-size: var(--odx-fs-xs); color: var(--odx-text-2); overflow-wrap: anywhere; }
+.odx-comments__about b { color: var(--odx-text); }
+.odx-comments__writer { display: grid; gap: var(--odx-s-2); }
+.odx-comments__writer textarea { width: 100%; height: auto; min-height: 64px; padding: var(--odx-s-2); resize: vertical; font: inherit; }
+.odx-comments__acts { display: flex; flex-wrap: wrap; gap: var(--odx-s-1); }
+.odx-comments__list { display: grid; margin: 0; padding: 0; list-style: none; }
+.odx-comments__thread { display: grid; gap: var(--odx-s-2); padding: var(--odx-s-3) 0; border-top: 1px solid var(--odx-border); min-width: 0; }
+.odx-comments__thread--done .odx-comments__said { color: var(--odx-text-2); }
+.odx-comments__place { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--odx-fs-xs); color: var(--odx-text-2); text-align: left; overflow-wrap: anywhere; }
+.odx-comments__place svg { flex: none; }
+button.odx-comments__place, .odx-comments__link { cursor: pointer; }
+button.odx-comments__place:hover, .odx-comments__link:hover { color: var(--odx-text); text-decoration: underline; }
+.odx-comments__said p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.odx-comments__who { font-size: var(--odx-fs-xs); overflow-wrap: anywhere; }
+.odx-comments__who span { color: var(--odx-text-2); }
+.odx-comments__link { padding: 2px 0; border: 0; background: none; font: inherit; font-size: var(--odx-fs-xs); color: var(--odx-text-2); }
+.odx-comments__replies { display: grid; gap: var(--odx-s-2); padding-left: var(--odx-s-3); border-left: 2px solid var(--odx-border); }

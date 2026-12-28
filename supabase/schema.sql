@@ -261,3 +261,66 @@ create policy "versions: drop" on public.report_versions for delete to authentic
 drop policy if exists "shared report files: read" on storage.objects;
 create policy "shared report files: read" on storage.objects for select to authenticated
   using (bucket_id = 'reports' and exists (select 1 from private.file_role(name) f where f.current or f.role = 'editor'));
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Comments: anyone who can open a report can comment on it, viewers too. They are not part of its file.
+create or replace function private.can_open(report uuid) returns boolean language sql stable security definer set search_path = '' as $$
+  select private.owns(report) or private.shared_role(report) is not null
+$$;
+revoke all on function private.can_open(uuid) from public;
+grant execute on function private.can_open(uuid) to authenticated;
+
+create table if not exists public.report_comments (
+  id uuid primary key default gen_random_uuid(),
+  report_id uuid not null references public.reports (id) on delete cascade,
+  reply_to uuid references public.report_comments (id) on delete cascade,
+  -- What it is about, by the report's own names, and in words for when that is no longer there.
+  page text not null check (char_length(page) <= 200),
+  visual text check (char_length(visual) <= 200),
+  about text not null check (char_length(about) <= 200),
+  body text not null check (char_length(btrim(body)) between 1 and 2000),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  author text not null default (auth.jwt() ->> 'email'),
+  created_at timestamptz not null default now(),
+  resolved boolean not null default false
+);
+create index if not exists report_comments_report on public.report_comments (report_id, created_at);
+create index if not exists report_comments_reply on public.report_comments (reply_to);
+create index if not exists report_comments_user on public.report_comments (user_id);
+
+-- A reply belongs to a first comment of the same report. A report holds at most 1000.
+create or replace function private.check_comment() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.reply_to is not null and not exists (
+    select 1 from public.report_comments c where c.id = new.reply_to and c.report_id = new.report_id and c.reply_to is null
+  ) then
+    raise exception 'The comment you are replying to is no longer there.';
+  end if;
+  if (select count(*) from public.report_comments c where c.report_id = new.report_id) >= 1000 then
+    raise exception 'This report has 1000 comments, the most it can hold. Delete some first.';
+  end if;
+  return new;
+end $$;
+revoke all on function private.check_comment() from public;
+drop trigger if exists check_comment on public.report_comments;
+create trigger check_comment before insert on public.report_comments for each row execute function private.check_comment();
+
+-- Who wrote it and when can't be sent, and the words can't be changed afterwards: only the listed columns are open.
+alter table public.report_comments enable row level security;
+revoke all on public.report_comments from anon, authenticated;
+grant select, delete on public.report_comments to authenticated;
+grant insert (report_id, reply_to, page, visual, about, body) on public.report_comments to authenticated;
+grant update (resolved) on public.report_comments to authenticated;
+drop policy if exists "comments: read" on public.report_comments;
+create policy "comments: read" on public.report_comments for select to authenticated using (private.can_open(report_id));
+drop policy if exists "comments: write" on public.report_comments;
+create policy "comments: write" on public.report_comments for insert to authenticated
+  with check (private.can_open(report_id) and user_id = (select auth.uid()));
+-- Marking as done: the writer, the owner and editors. Deleting: the writer and the owner.
+drop policy if exists "comments: done" on public.report_comments;
+create policy "comments: done" on public.report_comments for update to authenticated
+  using (private.can_save(report_id) or (private.can_open(report_id) and user_id = (select auth.uid())))
+  with check (private.can_save(report_id) or (private.can_open(report_id) and user_id = (select auth.uid())));
+drop policy if exists "comments: delete" on public.report_comments;
+create policy "comments: delete" on public.report_comments for delete to authenticated
+  using (private.owns(report_id) or (private.can_open(report_id) and user_id = (select auth.uid())));

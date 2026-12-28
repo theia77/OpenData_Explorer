@@ -44,6 +44,9 @@ import { OthersHere } from './account/OthersHere';
 import { ShareDialog } from './account/ShareDialog';
 import { HistoryDialog } from './account/HistoryDialog';
 import { useCloudReport } from './account/useCloudReport';
+import { useComments } from './account/useComments';
+import { CommentsPane } from './account/CommentsPane';
+import { openCount, type CommentPlace } from '../sync/comments';
 import type { Measure } from '../model/types';
 import type { Bookmark, FieldRef, Report, Visual } from '../report/types';
 import { suggestPage } from '../builder/suggest';
@@ -257,6 +260,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   const [selectionPane, setSelectionPane] = useState<'off' | 'open' | 'collapsed'>('off');
   const [bookmarksPane, setBookmarksPane] = useState<'off' | 'open' | 'collapsed'>('off');
   const [syncPane, setSyncPane] = useState<'off' | 'open' | 'collapsed'>('off');
+  const [commentsPane, setCommentsPane] = useState<'off' | 'open' | 'collapsed'>(project.resume?.commentsOpen ? 'open' : 'off');
   const [mobilePaneOpen, setMobilePaneOpen] = useState(true);
   /** The phone layout, when chosen; undefined: only on a phone, for a page that has one. */
   const [mobileChosen, setMobileChosen] = useState<boolean>();
@@ -316,7 +320,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     setSavedAs, createEngine,
     onReload: onReload && ((next) => { void forget.current(); onReload(next); }),
     // Not over a query being written, an import or an export.
-    resume: () => (view === 'sql' || exporting || imp.status !== '' ? undefined : { page: pages[current]?.name, view, filtersOpen, vizOpen, dataOpen, zoom }),
+    resume: () => (view === 'sql' || exporting || imp.status !== '' ? undefined : { page: pages[current]?.name, view, filtersOpen, vizOpen, dataOpen, commentsOpen: commentsPane === 'open', zoom }),
   });
   /** Said for a moment after a newer version came in by itself. */
   const [updated, setUpdated] = useState(project.resume !== undefined);
@@ -326,6 +330,8 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     return () => clearTimeout(timer);
   }, [updated]);
   const { account, link, writable: linked } = cloud;
+  const comments = useComments(cloud);
+  const commentsOpen = openCount(comments?.comments ?? []);
   forget.current = useRecovery({
     ds, name: link?.name ?? project.project.name, cloud: link, viewNow: () => viewOf(stateNow.current), signature, unsaved,
     from: project.recovered, warn: (message) => say('error', message),
@@ -725,6 +731,24 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     const title = isElement(v.type) ? elementText(v) : titleState(v).text || autoTitle(v);
     return title ? `${typeLabel(v.type)}: ${title}` : typeLabel(v.type);
   };
+  /** Where a comment made now would go: the selected visual, or the page. */
+  const commentTarget: CommentPlace | undefined = page && (visual
+    ? { page: page.name, visual: visual.name, about: describe(visual).slice(0, 200) } : { page: page.name, about: page.displayName.slice(0, 200) });
+  const commentPlace = (c: CommentPlace) => {
+    const at = c.visual ? findVisual(project.report, c.visual)?.page.name : c.page;
+    return pages.findIndex((p) => p.name === at);
+  };
+  const goToComment = (c: CommentPlace) => {
+    const i = commentPlace(c);
+    if (i < 0) return;
+    if (i !== pageIndex) selectPage(i);
+    selectVisual(c.visual ?? undefined);
+  };
+  const commentItem = (v: Visual): MenuItem[] => {
+    if (!comments) return [];
+    const n = openCount(comments.comments, v.name);
+    return [{ label: n ? `Comments (${n})` : 'Comment', icon: <MessageSquare size={16} aria-hidden="true" />, onSelect: () => { selectVisual(v.name); setCommentsPane('open'); }, divider: true }];
+  };
   const removeVisualNamed = (name: string) => {
     if (edit((r) => removeVisual(r, name))) {
       setSelected(undefined);
@@ -775,6 +799,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     menuItems: (v) => [
       ...(actionOf(v) ? [{ label: describeAction(actionOf(v)!, project.report), icon: <Link size={16} aria-hidden="true" />, onSelect: () => runAction(actionOf(v)!), divider: true }] : []),
       ...explainable(v).map((m, i) => ({ label: `Explain ${m.name}`, icon: <CircleHelp size={16} aria-hidden="true" />, onSelect: () => setExplaining({ measure: m, visual: v }), divider: i === 0 })),
+      ...commentItem(v),
       { label: 'Duplicate', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => duplicateVisualNamed(v.name), divider: true },
       { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
     ],
@@ -804,7 +829,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     onDuplicate: () => say('error', 'Duplicate visuals on the desktop layout.'),
     onDropField: () => say('error', 'Fields are added on the desktop layout.'),
     describe,
-    menuItems: (v) => [{ label: 'Take off the phone layout', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => { edit((r) => removeMobile(r, page.name, v.name)); } }],
+    menuItems: (v) => [...commentItem(v), { label: 'Take off the phone layout', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => { edit((r) => removeMobile(r, page.name, v.name)); } }],
   } : undefined;
   const renderEmpty = ds ? (v: Visual) => (showsGhost(v, editable) ? <VisualGhost visual={v} editing={editable} /> : undefined) : undefined;
 
@@ -997,6 +1022,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     ...(ds ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void save(), disabled: saving }] : []),
     ...(ds && account && !linked ? [{ label: 'Save to account', icon: <CloudUpload size={16} aria-hidden="true" />, onSelect: () => void saveToAccount(), disabled: saving }] : []),
     ...(ds && canShare ? [{ label: 'Share', icon: <Share2 size={16} aria-hidden="true" />, onSelect: () => setShareOpen(true) }] : []),
+    ...(comments ? [{ label: 'Comments', icon: <MessageSquare size={16} aria-hidden="true" />, onSelect: () => { setView('report'); setCommentsPane('open'); } }] : []),
     ...(ds && linked ? [{ label: 'Version history', icon: <History size={16} aria-hidden="true" />, onSelect: () => setHistoryOpen(true), disabled: saving }] : []),
     ...(ds && linked ? [{ label: 'Save a copy to this computer', icon: <Download size={16} aria-hidden="true" />, onSelect: () => void saveFile(), disabled: saving }] : []),
     ...(folder ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void saveFolder(), disabled: !folderUnsaved || saving }] : []),
@@ -1227,7 +1253,21 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
         title="OpenData Explorer" subtitle={project.project.name} badge={ds ? (unsaved ? 'Not saved' : viewOnly ? 'View only' : linked ? 'Saved to account' : 'Saved') : folder ? (folderUnsaved ? 'Not saved' : 'Layout editing') : 'Read-only'}
         onHome={onHome ? () => void goHome() : undefined}
         quick={quick} search={<CommandSearch items={searchable} />}
-        actions={cloud.others.length > 0 ? <OthersHere others={cloud.others} /> : undefined}
+        actions={comments || cloud.others.length > 0 ? (
+          <>
+            {cloud.others.length > 0 && <OthersHere others={cloud.others} />}
+            {comments && (
+              <button
+                type="button" className="odx-btn odx-btn--subtle" aria-pressed={commentsPane === 'open' && !offReport} title="Comments"
+                aria-label={commentsOpen ? `Comments, ${commentsOpen} open` : 'Comments'}
+                onClick={() => { const shut = commentsPane === 'open' && !offReport; setView('report'); setCommentsPane(shut ? 'off' : 'open'); }}
+              >
+                <MessageSquare size={16} aria-hidden="true" />
+                {commentsOpen > 0 && <span>{commentsOpen}</span>}
+              </button>
+            )}
+          </>
+        ) : undefined}
       />
       <Ribbon
         tabs={ribbon} file={fileMenu}
@@ -1369,6 +1409,11 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
             </>
           )}
         </main>
+        {comments && commentTarget && !offReport && commentsPane !== 'off' && (
+          <SidePane title="Comments" className="odx-sidepane--comments" open={commentsPane === 'open'} onToggle={() => setCommentsPane((x) => (x === 'open' ? 'collapsed' : 'open'))}>
+            <CommentsPane data={comments} target={commentTarget} exists={(c) => commentPlace(c) >= 0} onGo={goToComment} />
+          </SidePane>
+        )}
         {page && !offReport && selectionPane !== 'off' && (
           <SidePane
             title="Selection" open={selectionPane === 'open'} className="odx-sidepane--selection"

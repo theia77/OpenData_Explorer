@@ -28,7 +28,7 @@ const left = vi.fn();
 const account = (id: string): Account => ({
   user: { id, email: `${id}@x.com` }, backend: async () => store.backend,
   signIn: vi.fn(), signOut: vi.fn(async () => {}), signOutOthers: vi.fn(async () => {}),
-  joinRoom: async () => (_id, me, events) => { room = { me, events }; return { saved: told, leave: left }; },
+  joinRoom: async () => (_id, me, events) => { room = { me, events }; return { saved: told, commented: vi.fn(), leave: left }; },
 });
 const saved = { slicers: [], filters: [] };
 const project = () => datasetProject(createDataset(engine), 'sales');
