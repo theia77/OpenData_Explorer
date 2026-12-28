@@ -288,8 +288,9 @@ create index if not exists report_comments_report on public.report_comments (rep
 create index if not exists report_comments_reply on public.report_comments (reply_to);
 create index if not exists report_comments_user on public.report_comments (user_id);
 
--- A reply belongs to a first comment of the same report. A report holds at most 1000.
-create or replace function private.check_comment() returns trigger language plpgsql set search_path = '' as $$
+-- A reply belongs to a first comment of the same report. A report holds at most 1000. It counts past row-level security,
+-- which would ask about every comment; who may write is still decided by the rules below.
+create or replace function private.check_comment() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if new.reply_to is not null and not exists (
     select 1 from public.report_comments c where c.id = new.reply_to and c.report_id = new.report_id and c.reply_to is null
