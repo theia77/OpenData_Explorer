@@ -41,6 +41,8 @@ export interface LoadedProject {
   saved?: SavedView;
   /** Set when opened from the signed-in account. */
   cloud?: CloudRef;
+  /** Set when it was opened from a recovery copy: which one. Its changes count as not saved. */
+  recovered?: string;
   /** Set when a newer version replaced the open one by itself: where the person was, so the screen does not jump. */
   resume?: Resume;
   /** Set for a .pbip project whose layout can be edited and written back into its folder. */

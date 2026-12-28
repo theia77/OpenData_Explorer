@@ -1530,6 +1530,14 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
   .odx-story__step--on { transition-delay: .1s; }
 }
 
+/* Work that was not saved when the app stopped (RecoverBanner.tsx) */
+.odx-recover__text { margin: 2px 0 0; }
+.odx-recover__list { margin: var(--odx-s-2) 0 0; padding: 0; list-style: none; }
+.odx-recover__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--odx-s-1) var(--odx-s-3); padding: var(--odx-s-2) 0; }
+.odx-recover__name { font-weight: 600; overflow-wrap: anywhere; }
+.odx-recover__when { color: var(--odx-text-2); }
+.odx-recover__actions { display: flex; gap: var(--odx-s-2); margin-left: auto; }
+
 /* The Windows and Android apps: a newer version, at the top of the start page and in its footer (AppUpdate.tsx) */
 .odx-update__text { margin: 2px 0 0; }
 .odx-update__actions { display: flex; flex-wrap: wrap; gap: var(--odx-s-2); margin-top: var(--odx-s-3); }

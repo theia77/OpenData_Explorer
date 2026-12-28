@@ -178,6 +178,12 @@ The Model view shows each table with its columns, and its relationships as lines
 
 **Save** (Ctrl+S) writes your tables, their applied steps, measures, relationships, report pages and slicer and filter choices to one `.odx` file. Where the browser has no save dialog, the file is downloaded. Each table is read back and compared while saving; if it would not come back the same, nothing is saved. The header shows **Saved** or **Not saved**. Open the file from the start page. Undo history is not kept. The file holds a copy of your data, so share it only with people who may see the data.
 
+### Recovering unsaved work
+
+While a report is not saved, the app keeps a copy of it on your device, a few seconds after each change. If the browser, the app or the computer stops, the start page shows **Recover unsaved work** next time, with **Recover** and **Discard** for each report. A recovered report counts as not saved until you save it.
+
+The copy goes when you save, or when you leave the report through **Home** and choose **Leave**. Otherwise it is removed after 7 days, the next time the start page opens. A report with more than 4 million values (rows × columns, such as 500,000 rows of 8 columns), or 800,000 on a phone, gets no copy; the app says so when that happens. Layout changes to a `.pbip` project are not covered.
+
 ### How much data it takes
 
 Measured with `scripts/big-file.mjs` on a laptop with 8 GB of memory, about 2 GB of it free, in Chrome. The file is a CSV of sales with 8 columns; the charts are the seven visuals of the suggested first page.
@@ -196,7 +202,7 @@ So on such a laptop, up to about two million rows can be opened, charted and sav
 
 Everything runs on your device. Your project files and data are not uploaded unless you choose **Save to account** (below), **Ask AI** sends only your question and column names, and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
 
-The one thing the app stores is, in your browser's IndexedDB on your computer, a handle to a data file you located by hand (for example a CSV that lives outside the project folder), so you are not asked again. It never leaves your machine, and you can clear it by clearing the site's data in your browser.
+The app stores two things in your browser's IndexedDB on your computer: a handle to a data file you located by hand (for example a CSV that lives outside the project folder), so you are not asked again, and a copy of a report you have not saved, with its rows, so it can be recovered (above). Neither leaves your machine. On a computer you share, save or leave your reports before you go, or clear the site's data in your browser.
 
 ## Accounts and sync
 
