@@ -35,7 +35,7 @@ for scene in scenes:
     timeline.append({'id': scene['id'], 'title': scene['title'], 'lines': cues, 'start': round(t, 3), 'end': round(end, 3)})
     t = end
 total = round(t, 2)
-(root / 'out' / 'timeline.json').write_text(json.dumps({'total': total, 'scenes': timeline, 'events': events}), encoding='utf-8')
+(root / 'out' / 'timeline.json').write_text(json.dumps({'total': total, 'credit': (root / 'vo' / 'credit.txt').read_text(encoding='utf-8'), 'scenes': timeline, 'events': events}), encoding='utf-8')
 chapters = [{'title': s['title'], 'at': round(s['start'] + 0.25, 2)} for s in timeline if s['title']]
 (root / 'out' / 'chapters.json').write_text('[\n' + ',\n'.join('  ' + json.dumps(c) for c in chapters) + '\n]\n', encoding='utf-8')
 

@@ -1,121 +1,61 @@
 WEBVTT
 
-00:00.350 --> 00:02.706
-This is OpenData Explorer.
+00:00.350 --> 00:03.370
+You have a spreadsheet, and someone wants a report.
 
-00:02.726 --> 00:07.181
-It turns a spreadsheet into a report you can click, filter and share.
+00:03.390 --> 00:05.790
+Here's how to make one, in about a minute.
 
-00:07.201 --> 00:10.520
-Here is what it can do, in under three minutes.
+00:06.190 --> 00:08.730
+Drop in a CSV or Excel file.
 
-00:10.870 --> 00:15.553
-New here? Scroll down the start page, and it shows you how it works.
+00:08.750 --> 00:11.210
+It's read right on your own device.
 
-00:15.573 --> 00:19.737
-A spreadsheet turns into charts, right in front of you.
+00:11.610 --> 00:15.410
+Press Suggest charts, and you've got a full page to start from.
 
-00:20.525 --> 00:23.623
-Start with a CSV or Excel file.
-
-00:23.643 --> 00:26.755
-It is read right here, on your own device.
-
-00:27.105 --> 00:31.294
-Press Suggest charts, and you have a whole page to start from.
-
-00:31.644 --> 00:34.028
-Everything on the page is connected.
-
-00:34.048 --> 00:36.747
+00:15.810 --> 00:18.260
 Click a bar, and the other charts follow.
 
-00:36.767 --> 00:38.508
+00:18.280 --> 00:20.280
 Click it again to clear.
 
-00:38.528 --> 00:42.894
-For finer control, open the Filters pane, or add a slicer.
+00:20.680 --> 00:24.250
+To build your own, tick the fields you need, then pick a chart.
 
-00:43.244 --> 00:45.152
-Want something of your own?
+00:24.270 --> 00:26.340
+Want one small chart for each region?
 
-00:45.172 --> 00:48.919
-Add a page, tick the fields you need, then pick a chart.
+00:26.360 --> 00:28.940
+Add Region to Small multiples.
 
-00:48.939 --> 00:52.595
-Move it, resize it, and undo anything you like.
-
-00:52.945 --> 00:55.019
+00:29.340 --> 00:31.590
 Or sign in, and just ask.
 
-00:55.039 --> 00:58.363
-Press Ask AI, and type what you want to see.
+00:31.610 --> 00:36.200
+Ask AI sees your question and your column names, never your rows.
 
-00:58.383 --> 01:02.781
-The AI gets your question and your column names, never your rows.
+00:36.220 --> 00:38.640
+The app works out every number itself.
 
-01:02.801 --> 01:07.164
-Then the app draws the charts, and works out every number itself.
+00:39.040 --> 00:40.510
+Something wrong in your data?
 
-01:07.184 --> 01:10.723
-This small icon shows what a chart is filtered to.
+00:40.530 --> 00:44.430
+Fix it in the Data view. Every step can be taken back.
 
-01:11.073 --> 01:13.056
-Does your data need tidying?
+00:44.830 --> 00:48.850
+Then export a PDF, or a web page that anyone can open.
 
-01:13.076 --> 01:16.727
-In the Data view, rename a column, or change its type.
+00:48.870 --> 00:52.210
+And save your work as a file, so you can carry on later.
 
-01:16.747 --> 01:20.058
-Every step is listed, so you can take it back.
+00:52.610 --> 00:56.470
+Working with a team? Share it, to view or to edit.
 
-01:20.408 --> 01:22.867
-Add more files whenever you like.
+00:57.910 --> 01:02.370
+OpenData Explorer is free, on the web, Windows and Android.
 
-01:22.887 --> 01:28.452
-Merge joins two tables on a matching column, and Append stacks one under another.
-
-01:28.472 --> 01:32.470
-And if you know SQL, you can query them directly.
-
-01:32.820 --> 01:35.096
-The Model view links your tables,
-
-01:35.116 --> 01:38.215
-so one chart can use columns from both.
-
-01:38.565 --> 01:41.523
-For your own calculations, write a measure.
-
-01:41.543 --> 01:45.980
-It uses the same formula language as Power BI.
-
-01:47.095 --> 01:50.558
-Give the whole report a new look with a theme.
-
-01:51.345 --> 01:56.082
-Export a page as a picture, or the whole report as a PDF.
-
-01:56.102 --> 01:59.947
-Or save everything in one file, and carry on later.
-
-02:00.297 --> 02:04.470
-Sign in, and your reports can follow you to other devices.
-
-02:04.490 --> 02:07.517
-Share one with a teammate, to view or to edit.
-
-02:07.537 --> 02:10.365
-You can even see who else has it open.
-
-02:10.715 --> 02:16.872
-You can also open Power BI projects, and see the layout of a PBIX file.
-
-02:16.892 --> 02:19.910
-And there are free apps for Windows and Android.
-
-02:20.260 --> 02:22.480
-That is OpenData Explorer.
-
-02:22.500 --> 02:26.134
-Open a file, and try it with your own data.
+01:02.390 --> 01:04.630
+Open a file, and try it.

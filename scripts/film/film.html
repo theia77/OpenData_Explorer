@@ -101,12 +101,9 @@ function pointer(t) {
   return from;
 }
 
-function mark(x, y, size) {
-  pen.fillStyle = ACCENT;
-  pen.beginPath(); pen.roundRect(x, y, size, size, size * 0.22); pen.fill();
-  pen.fillStyle = INK;
-  [0.28, 0.5, 0.38].forEach((h, i) => pen.fillRect(x + size * (0.22 + i * 0.22), y + size * (0.76 - h), size * 0.13, size * h));
-}
+/** The app's own icon. */
+const icon = new Image();
+const mark = (x, y, size) => pen.drawImage(icon, x, y, size, size);
 
 function background() {
   pen.fillStyle = '#f3f2f1';
@@ -203,6 +200,64 @@ function card(t, start, lines) {
   pen.restore();
 }
 
+const SALES = [['North', '412', '5,240'], ['South', '168', '2,110'], ['East', '97', '1,350'], ['West', '305', '3,980'], ['Central', '221', '2,870']];
+/** The opening: a plain sheet of numbers whose sales turn into columns as the voice says how. */
+function sheetToChart(t, turn) {
+  const show = (delay) => out(clamp((t - delay) / 0.5));
+  const x = 510, y = 268, row = 92, cols = [340, 260, 300], wide = 900;
+  const p = ease(clamp((t - turn) / 1.3));
+  pen.save();
+  pen.textBaseline = 'middle';
+  pen.globalAlpha = show(0);
+  mark(960 - 218, 84, 64);
+  pen.fillStyle = INK; pen.font = `600 44px ${FONT}`; pen.textAlign = 'left';
+  pen.fillText('OpenData Explorer', 960 - 136, 118);
+
+  const lift = (1 - show(0.1)) * 40;
+  pen.globalAlpha = show(0.1);
+  pen.shadowColor = 'rgba(37,36,35,0.16)'; pen.shadowBlur = 40; pen.shadowOffsetY = 16;
+  pen.fillStyle = '#fff';
+  pen.beginPath(); pen.roundRect(x - 40, y - 60 + lift, wide + 80, 6 * row + 130, 14); pen.fill();
+  pen.shadowColor = 'transparent';
+
+  // The sheet: its lines and other columns leave as the columns grow.
+  const sheet = clamp(1 - p * 2.2);
+  ['Region', 'Orders', 'Sales'].forEach((name, c) => {
+    const left = x + cols.slice(0, c).reduce((a, b) => a + b, 0);
+    pen.globalAlpha = show(0.25) * sheet;
+    pen.fillStyle = '#f3f2f1'; pen.fillRect(left, y + lift, cols[c], row);
+    pen.fillStyle = SOFT; pen.font = `600 32px ${FONT}`;
+    pen.fillText(name, left + 26, y + row / 2 + lift);
+    pen.strokeStyle = '#d2d0ce'; pen.lineWidth = 2;
+    for (let r = 0; r < 6; r += 1) pen.strokeRect(left, y + r * row + lift, cols[c], row);
+  });
+  const most = 5240, base = y + 6 * row - 34;
+  SALES.forEach(([region, orders, sales], r) => {
+    const inn = show(0.35 + r * 0.12), top = y + (r + 1) * row;
+    const own = ease(clamp((t - turn - r * 0.07) / 1.1)), to = (a, b) => a + (b - a) * own;
+    pen.font = `400 32px ${FONT}`; pen.fillStyle = INK;
+    pen.globalAlpha = inn * sheet;
+    pen.fillText(orders, x + cols[0] + 26, top + row / 2 + lift);
+    const middle = x + 90 + r * 180, high = (Number(sales.replace(',', '')) / most) * 380;
+    if (own > 0) {
+      const w = to(cols[2], 112), h = to(row, high), cx = to(x + cols[0] + cols[1] + cols[2] / 2, middle), bottom = to(top + row, base);
+      pen.globalAlpha = clamp(own * 3);
+      pen.fillStyle = '#117a65';
+      pen.beginPath(); pen.roundRect(cx - w / 2, bottom - h, w, h, [6, 6, 0, 0]); pen.fill();
+    }
+    pen.globalAlpha = inn; pen.fillStyle = INK; pen.textAlign = own > 0.5 ? 'center' : 'left';
+    const from = x + 26 + (own > 0.5 ? pen.measureText(region).width / 2 : 0);
+    pen.fillText(region, to(from, middle), to(top + row / 2 + lift, base + 30));
+    const number = x + cols[0] + cols[1] + 26 + (own > 0.5 ? pen.measureText(sales).width / 2 : 0);
+    pen.fillText(sales, to(number, middle), to(top + row / 2 + lift, base - high - 26));
+    pen.textAlign = 'left';
+  });
+  pen.globalAlpha = clamp((p - 0.6) / 0.4);
+  pen.fillStyle = INK; pen.font = `600 38px ${FONT}`;
+  pen.fillText('Sales by region', x, y - 14);
+  pen.restore();
+}
+
 window.render = async (t) => {
   background();
   const intro = line.scenes[0], end = line.scenes.at(-1);
@@ -210,7 +265,7 @@ window.render = async (t) => {
     const gone = clamp((t - (intro.end - 0.7)) / 0.7);
     pen.save();
     pen.globalAlpha = 1 - clamp(gone * 2);
-    card(t, 0, [['Turn a spreadsheet into an interactive report', `400 40px ${FONT}`, SOFT]]);
+    sheetToChart(t, intro.lines[1].start - 0.1);
     pen.restore();
     if (gone > 0) await appWindow(intro.end, (1 - out(gone)) * 260, out(gone));
   } else if (t < end.start) {
@@ -219,7 +274,7 @@ window.render = async (t) => {
   } else {
     const gone = clamp((t - end.start) / 0.5);
     if (gone < 1) await appWindow(end.start - 0.01, gone * 120, 1 - gone);
-    card(t, end.start + 0.3, [['Open it and try your own data', `400 40px ${FONT}`, SOFT]]);
+    card(t, end.start + 0.3, [['Free on the web, Windows and Android', `400 40px ${FONT}`, SOFT], ...(line.credit ? [[line.credit, `400 28px ${FONT}`, SOFT]] : [])]);
   }
   return document.getElementById('c').toDataURL('image/jpeg', 0.94).slice(23);
 };
@@ -227,6 +282,8 @@ window.render = async (t) => {
 (async () => {
   cap = await (await fetch('/cap/capture.json')).json();
   line = await (await fetch('/out/timeline.json')).json();
+  icon.src = '/mark.svg';
+  await icon.decode();
   await document.fonts.ready;
   window.READY = true;
 })();

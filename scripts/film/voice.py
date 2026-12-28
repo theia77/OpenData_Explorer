@@ -23,6 +23,7 @@ POLISH = ('highpass=f=75,equalizer=f=250:t=q:w=1:g=-1.5,equalizer=f=3500:t=q:w=1
 
 kokoro = Kokoro(str(model / 'kokoro-v1.0.onnx'), str(model / 'voices-v1.0.bin'))
 (root / 'vo').mkdir(exist_ok=True)
+(root / 'vo' / 'credit.txt').write_text('', encoding='utf-8')
 durations = {}
 for scene in scenes:
     parts, lines, at = [], [], 0.0

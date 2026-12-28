@@ -2,6 +2,7 @@
 //   node scripts/film/make.mjs                           writes public/demo
 //   node scripts/film/make.mjs --to some/folder          writes there instead
 //   node scripts/film/make.mjs --from compose            repeats only the later steps
+//   node scripts/film/make.mjs --narration voice.mp3     a voice recorded elsewhere, with every line in order
 // The words, the actions and their timing are in scenes.json; the picture is drawn by film.html. Setup: see README.md beside this file.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -12,6 +13,8 @@ const here = import.meta.dirname;
 const option = (name, fallback) => { const i = process.argv.indexOf(name); return i < 0 ? fallback : process.argv[i + 1]; };
 const to = resolve(option('--to', join(here, '..', '..', 'public', 'demo')));
 const chaptersTo = join(here, '..', '..', 'src', 'ui', 'shell', 'demoChapters.json'); // the list beside the video
+
+const narration = option('--narration');
 
 for (const tool of [ffmpeg, ffprobe, python]) if (!existsSync(tool)) throw new Error(`Missing ${tool}. See scripts/film/README.md.`);
 const out = (name) => join(WORK, 'out', name);
@@ -38,7 +41,7 @@ function finish() {
 const steps = {
   build: () => run(process.execPath, [join(here, 'build.mjs')]),
   capture: () => run(process.execPath, [join(here, 'capture.mjs')]),
-  voice: () => run(python, [join(here, 'voice.py')]),
+  voice: () => (narration ? run(python, [join(here, 'recorded.py'), resolve(narration)]) : run(python, [join(here, 'voice.py')])),
   compose: () => run(python, [join(here, 'compose.py')]),
   render: () => run(process.execPath, [join(here, 'render.mjs')]),
   finish,
