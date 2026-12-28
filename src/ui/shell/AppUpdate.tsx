@@ -9,13 +9,26 @@ const useUpdate = () => useSyncExternalStore(watchUpdate, updateState);
 
 /** At the top of the start page in the Windows and Android apps, when there is a newer version. */
 export function UpdateBanner() {
-  const s = useUpdate();
   useEffect(startPageOpened, []);
+  return <UpdateMessage />;
+}
+
+/** The same in a corner of an open report. It is installed on the start page, so that no work is lost. */
+export function UpdateNotice({ onHome }: { onHome: () => void }) {
+  const s = useUpdate();
+  if (!('next' in s)) return null;
+  return <div className="odx-update__notice"><UpdateMessage onHome={onHome} /></div>;
+}
+
+/** `onHome`: a report is open, and this leaves it. */
+function UpdateMessage({ onHome }: { onHome?: () => void }) {
+  const s = useUpdate();
   if (s.step === 'offered') {
     return (
       <Banner tone="info" title={`Version ${s.next} is available`}>
         <p className="odx-update__text">
-          You have {s.version}. Your reports stay as they are.{isAndroidApp() ? '' : ' The app closes and opens again by itself.'}
+          You have {s.version}. Your reports stay as they are.
+          {onHome ? ' You can keep working while it downloads.' : isAndroidApp() ? '' : ' The app closes and opens again by itself.'}
         </p>
         <div className="odx-update__actions">
           <Button variant="primary" onClick={() => void downloadUpdate()}>Update</Button>
@@ -35,12 +48,14 @@ export function UpdateBanner() {
     return (
       <Banner tone="info" title={`Version ${s.next} is downloaded`}>
         <p className="odx-update__text">
-          {isAndroidApp()
+          {onHome ? 'You can install it on the start page, when you are done here.' : isAndroidApp()
             ? 'Android asks before it installs. If it says this app may not install apps, allow it in the settings it shows.'
             : 'The app closes, installs it and opens again.'}
         </p>
         <div className="odx-update__actions">
-          <Button variant="primary" onClick={() => void installUpdate()}>Install</Button>
+          {onHome
+            ? <Button variant="primary" onClick={onHome}>Go to the start page</Button>
+            : <Button variant="primary" onClick={() => void installUpdate()}>Install</Button>}
           <Button onClick={laterUpdate}>Later</Button>
         </div>
       </Banner>

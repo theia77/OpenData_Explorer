@@ -61,7 +61,7 @@ export function VisualMenu({ frame, page, visual, onOpenChange, extraItems = [] 
       onClick={(e) => e.stopPropagation()}
     >
       <Menu
-        align="end"
+        align="end" outside
         trigger={({ open, toggle, ref }) => (
           <Trigger label={label} open={open} buttonRef={ref} onOpenChange={onOpenChange} toggle={() => { refresh((n) => n + 1); toggle(); }} />
         )}

@@ -17,8 +17,10 @@ const published = (version?: string) => h.check.mockResolvedValue(version ? { ve
 async function start() {
   vi.resetModules();
   const { UpdateBanner, AppVersion } = await import('../../src/ui/shell/AppUpdate');
+  stopLooking = (await import('../../src/app/update')).keepLooking();
   return render(<><UpdateBanner /><AppVersion /></>);
 }
+let stopLooking = () => {};
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
@@ -26,6 +28,8 @@ beforeEach(() => {
   h.download.mockResolvedValue(undefined);
 });
 afterEach(() => {
+  stopLooking();
+  vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -184,4 +188,77 @@ test('aCheckThatNeverAnswersIsGivenUp', async () => {
     vi.useRealTimers();
   }
   await screen.findByText("Couldn't check. Are you connected?");
+});
+
+const MINUTE = 60_000;
+const passes = async (minutes: number) => { await vi.advanceTimersByTimeAsync(minutes * MINUTE); };
+/** An app that has started, with a clock the test moves. */
+async function startWithClock() {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const view = await start();
+  await vi.waitFor(() => expect(h.check).toHaveBeenCalledTimes(1));
+  await vi.advanceTimersByTimeAsync(50);
+  return view;
+}
+
+test('anAppLeftOpenFindsAVersionThatComesOutLater', async () => {
+  published();
+  await startWithClock();
+  published('0.3.0');
+  await passes(30);
+  expect(h.check).toHaveBeenCalledTimes(1);
+  await passes(32);
+  await screen.findByText('Version 0.3.0 is available');
+  await passes(300); // it is on the screen: nothing more to ask
+  expect(h.check).toHaveBeenCalledTimes(2);
+  expect(h.download).not.toHaveBeenCalled();
+});
+
+test('comingBackToTheAppLooksAtOnceWhenTheLastAnswerIsOld', async () => {
+  published();
+  await startWithClock();
+  window.dispatchEvent(new Event('focus'));
+  expect(h.check).toHaveBeenCalledTimes(1); // asked just now
+  published('0.3.0');
+  vi.setSystemTime(Date.now() + 9 * 60 * MINUTE); // the computer slept: no timers ran
+  window.dispatchEvent(new Event('focus'));
+  await screen.findByText('Version 0.3.0 is available');
+});
+
+test('aStartWithoutAConnectionIsMadeUpForSoon', async () => {
+  h.check.mockRejectedValue(new Error('offline'));
+  await startWithClock();
+  published('0.3.0');
+  await passes(7);
+  await screen.findByText('Version 0.3.0 is available');
+});
+
+test('laterKeepsQuietForADayButNotAboutANewerVersion', async () => {
+  published('0.3.0');
+  await startWithClock();
+  press('Later');
+  await passes(12 * 60);
+  expect(h.check.mock.calls.length).toBeGreaterThan(5);
+  expect(screen.queryByText(/is available/)).toBeNull();
+  published('0.4.0');
+  await passes(62);
+  await screen.findByText('Version 0.4.0 is available');
+  press('Later');
+  await passes(25 * 60);
+  await screen.findByText('Version 0.4.0 is available');
+});
+
+test('anOpenReportShowsItAndInstallsNothing', async () => {
+  published('0.3.0');
+  vi.resetModules();
+  const { UpdateNotice } = await import('../../src/ui/shell/AppUpdate');
+  stopLooking = (await import('../../src/app/update')).keepLooking();
+  const onHome = vi.fn();
+  render(<UpdateNotice onHome={onHome} />);
+  await screen.findByText('Version 0.3.0 is available');
+  press('Update');
+  await screen.findByText('Version 0.3.0 is downloaded');
+  expect(h.install).not.toHaveBeenCalled();
+  press('Go to the start page');
+  expect(onHome).toHaveBeenCalledTimes(1);
 });

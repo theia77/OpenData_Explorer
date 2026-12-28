@@ -1,8 +1,8 @@
 import { isAndroidApp, isNative } from './native';
 
 /**
- * New versions of the Windows and Android apps. At the start the app asks GitHub which version is the newest; nothing
- * is downloaded before someone presses Update. The website, and the app installed from it, update themselves.
+ * New versions of the Windows and Android apps. At the start, and now and then while it is open, the app asks GitHub
+ * which version is the newest; nothing is downloaded before someone presses Update. The website, and the app installed from it, update themselves.
  */
 export const RELEASES = 'https://github.com/theia77/OpenData_Explorer/releases/latest';
 
@@ -70,9 +70,16 @@ function inTime<T>(answer: Promise<T>): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
+const MINUTE = 60_000;
+/** How long an answer is good for, how soon a check that failed is tried again, and how long Later lasts. */
+const [FRESH, RETRY, LATER] = [60 * MINUTE, 5 * MINUTE, 24 * 60 * MINUTE];
+/** When the app may ask by itself again. */
+let nextLook = 0;
+let postponed: { version: string; until: number } | undefined;
+
 /**
- * Asks GitHub for the newest version. At the start (`quiet`) a failure goes unmentioned: the app works offline. Asking
- * while that check still runs makes it tell its result.
+ * Asks GitHub for the newest version. By itself (`quiet`) a failure goes unmentioned, as the app works offline, and so
+ * does a version put off with Later. Asking while that check still runs makes it tell its result.
  */
 export async function checkForUpdate(quiet = false): Promise<void> {
   if (!isNative() || state.step === 'downloading') return;
@@ -87,15 +94,45 @@ export async function checkForUpdate(quiet = false): Promise<void> {
     const version = await getVersion();
     set({ step: 'checking', asked, version });
     const next = await inTime(newestVersion(version));
-    set(isNewer(next, version) ? { step: 'offered', next } : { step: asked ? 'newest' : 'idle' });
+    nextLook = Date.now() + FRESH;
+    const wait = !asked && postponed?.version === next && Date.now() < postponed.until;
+    set(isNewer(next, version) && !wait ? { step: 'offered', next } : { step: asked ? 'newest' : 'idle' });
   } catch {
+    nextLook = Date.now() + RETRY;
     set({ step: asked ? 'unknown' : 'idle' });
   }
   asked = false;
 }
 
-/** Until the next start of the app, or Check for updates. */
-export const laterUpdate = () => set({ step: 'idle' });
+/** Until the next start of the app, the next day, a version after this one, or Check for updates. */
+export function laterUpdate(): void {
+  if ('next' in state) postponed = { version: state.next, until: Date.now() + LATER };
+  set({ step: 'idle' });
+}
+
+/**
+ * Looks for a new version now, and again while the app stays open: people leave it open for days. Also when someone
+ * comes back to it or the connection returns, as a sleeping computer or a phone runs no timers. Returns how to stop.
+ */
+export function keepLooking(): () => void {
+  if (!isNative()) return () => {};
+  const look = () => {
+    // Not over an offer or a download, and not over an answer someone is reading before it is an hour old.
+    if (document.visibilityState === 'hidden' || Date.now() < nextLook || !['idle', 'newest', 'unknown'].includes(state.step)) return;
+    void checkForUpdate(true);
+  };
+  look();
+  const timer = setInterval(look, MINUTE);
+  document.addEventListener('visibilitychange', look);
+  window.addEventListener('focus', look);
+  window.addEventListener('online', look);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', look);
+    window.removeEventListener('focus', look);
+    window.removeEventListener('online', look);
+  };
+}
 
 /** Windows: the updater takes the new version only if it is signed with the owner's key (tauri.windows.conf.json). */
 async function downloadWindows(percent: (n: number) => void): Promise<() => Promise<void>> {
@@ -153,13 +190,8 @@ export async function installUpdate(): Promise<void> {
   }
 }
 
-let checked = false;
-/** The start page is open: the only place where an update is offered and installed. Returns what to do when it closes. */
+/** The start page is open: the only place where an update is installed. Returns what to do when it closes. */
 export function startPageOpened(): () => void {
   onStartPage = true;
-  if (!checked && isNative()) {
-    checked = true;
-    void checkForUpdate(true);
-  }
   return () => { onStartPage = false; };
 }

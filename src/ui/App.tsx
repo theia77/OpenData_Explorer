@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LoadedProject } from '../app/loadProject';
+import { keepLooking } from '../app/update';
 import { createBrowserEngine } from '../engine/browser';
 import { warmEngine } from '../engine/warm';
 import { defaultGrouping } from '../format/format';
@@ -25,6 +26,7 @@ export function App() {
     if (prev && prev.engine !== next?.engine) void prev.engine.close().catch(() => {});
     setLoaded(next);
   };
+  useEffect(keepLooking, []);
   const atStart = !loaded;
   useEffect(() => {
     // Not for someone who has asked their browser to save data.

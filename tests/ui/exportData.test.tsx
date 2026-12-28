@@ -38,7 +38,9 @@ async function fromMenu(on: () => HTMLElement, label = 'Export data (Excel)') {
   const z = on().style.zIndex;
   fireEvent.click(within(on()).getByRole('button', { name: /^More options/ }));
   expect(Number(on().style.zIndex)).toBeGreaterThan(Number(z)); // over its neighbours while open
-  await act(async () => { fireEvent.click(within(on()).getByRole('menuitem', { name: label })); });
+  const item = screen.getByRole('menuitem', { name: label });
+  expect(item.closest('.canvas')).toBeNull(); // or a page drawn small, as on a phone, would make the menu too small to read
+  await act(async () => { fireEvent.click(item); });
 }
 
 test('home export writes the data of the selected visual', async () => {

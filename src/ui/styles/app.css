@@ -98,6 +98,7 @@ a.odx-btn { text-decoration: none; }
   position: absolute; top: 100%; z-index: 60; min-width: 220px; margin-top: var(--odx-s-1); padding: var(--odx-s-1);
   background: var(--odx-surface); border: 1px solid var(--odx-border); border-radius: var(--odx-r-lg); box-shadow: var(--odx-shadow-2);
 }
+.odx-menu__outside > .odx-menu__list { z-index: 90; }
 .odx-menu__list--start { left: 0; }
 .odx-menu__list--end { right: 0; }
 .odx-menu__item {
@@ -699,9 +700,14 @@ a.odx-btn { text-decoration: none; }
 .odx-filter__value input { accent-color: var(--odx-accent); }
 .odx-filter__cmp { display: flex; flex-wrap: wrap; gap: var(--odx-s-1); }
 
-/* Visual header menu: shown on hover or focus of the visual, top right */
+/* Visual header menu: shown on hover or focus of the visual, top right. For a finger its button stays about 24px on the screen. */
+.visual { --odx-dots: 28px; }
+@media (pointer: coarse) {
+  .visual { --odx-dots: clamp(28px, calc(24px / var(--odx-canvas-scale, 1)), 84px); }
+  .odx-visualmenu .odx-iconbtn svg { width: 57%; height: 57%; }
+}
 .odx-visualmenu { position: absolute; top: var(--odx-s-1); right: var(--odx-s-1); z-index: 1000; opacity: 0; transition: opacity .12s; }
-.odx-visualmenu .odx-iconbtn { width: 28px; height: 28px; background: var(--odx-surface); border-color: var(--odx-border); box-shadow: var(--odx-shadow-1); }
+.odx-visualmenu .odx-iconbtn { width: var(--odx-dots); height: var(--odx-dots); background: var(--odx-surface); border-color: var(--odx-border); box-shadow: var(--odx-shadow-1); }
 .visual:hover .odx-visualmenu, .visual:focus-within .odx-visualmenu, .visual--selected .odx-visualmenu, .odx-visualmenu:focus-within { opacity: 1; }
 .odx-visualmenu__error {
   position: absolute; right: 0; top: 100%; margin-top: var(--odx-s-1); padding: var(--odx-s-2); white-space: nowrap;
@@ -851,7 +857,8 @@ a.odx-btn { text-decoration: none; }
 .odx-typegrid__btn[aria-pressed="true"] { background: var(--odx-accent-soft); border-color: var(--odx-accent-border); color: var(--odx-accent); }
 .odx-vizpane__tabs { display: flex; gap: var(--odx-s-1); padding: 0 var(--odx-s-3); border-bottom: 1px solid var(--odx-border); }
 .odx-vizpane__tab {
-  position: relative; flex: 1; height: 42px; padding: 0; border: 0; background: transparent;
+  position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--odx-s-2);
+  height: 42px; padding: 0; border: 0; background: transparent;
   color: var(--odx-text-2); font: inherit; font-size: var(--odx-fs-md); font-weight: 500;
 }
 .odx-vizpane__tab:hover { color: var(--odx-text); }
@@ -1556,6 +1563,10 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-recover__actions { display: flex; gap: var(--odx-s-2); margin-left: auto; }
 
 /* The Windows and Android apps: a newer version, at the top of the start page and in its footer (AppUpdate.tsx) */
+.odx-update__notice {
+  position: fixed; right: var(--odx-s-4); bottom: calc(28px + var(--odx-s-4)); z-index: 80; width: min(380px, calc(100vw - 32px));
+  border-radius: var(--odx-r-lg); background: var(--odx-surface); box-shadow: var(--odx-shadow-2);
+}
 .odx-update__text { margin: 2px 0 0; }
 .odx-update__actions { display: flex; flex-wrap: wrap; gap: var(--odx-s-2); margin-top: var(--odx-s-3); }
 .odx-update__progress { display: block; width: 100%; height: 6px; margin-top: var(--odx-s-2); accent-color: var(--odx-accent); }
@@ -1610,8 +1621,8 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-slicer__slide::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 2px solid var(--odx-accent); border-radius: 50%; background: Canvas; pointer-events: auto; cursor: pointer; }
 
 /* Drill down: the buttons of a chart with several axis fields, left of its menu, and where it stands. */
-.odx-drillbar { position: absolute; top: var(--odx-s-1); right: calc(var(--odx-s-1) + 32px); z-index: 1000; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
-.visual--filtered .odx-drillbar { right: calc(var(--odx-s-1) + var(--odx-mark) + 44px); }
+.odx-drillbar { position: absolute; top: var(--odx-s-1); right: calc(var(--odx-s-1) + var(--odx-dots) + 4px); z-index: 1000; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.visual--filtered .odx-drillbar { right: calc(var(--odx-s-1) + var(--odx-mark) + var(--odx-dots) + 16px); }
 .odx-drillbar .odx-iconbtn { width: 28px; height: 28px; background: var(--odx-surface); border-color: var(--odx-border); box-shadow: var(--odx-shadow-1); }
 .odx-drillbar .odx-iconbtn[aria-pressed="true"] { background: var(--odx-accent-soft); border-color: var(--odx-accent); color: var(--odx-accent); }
 .visual:hover .odx-drillbar, .visual:focus-within .odx-drillbar, .visual--selected .odx-drillbar { opacity: 1; }
