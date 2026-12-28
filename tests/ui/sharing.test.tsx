@@ -142,6 +142,22 @@ test('aChapterOfTheDemoPlaysFromItsTime', async () => {
   play.mockRestore();
 });
 
+test('tryItYourselfLeavesTheVideoForTheChapterBeingWatched', async () => {
+  const asked: string[] = [];
+  const listen = (e: Event) => { asked.push((e as CustomEvent<string>).detail); };
+  window.addEventListener('odx-try', listen);
+  render(<HowToUse />);
+  await click('How to use');
+  const video = document.querySelector('video')!;
+  const chapter = chapters.find((c) => c.title === 'Ask AI')!;
+  video.currentTime = chapter.at + 1;
+  fireEvent.timeUpdate(video);
+  await click('Try it yourself');
+  await waitFor(() => expect(asked).toEqual(['Ask AI']));
+  expect(document.querySelector('video')).toBeNull();
+  window.removeEventListener('odx-try', listen);
+});
+
 test('aVideoThatCannotBeLoadedSaysSoAndCanBeTriedAgain', async () => {
   render(<HowToUse />);
   await click('How to use');

@@ -2,10 +2,18 @@
 export type Stage = 'start' | 'build' | 'layout';
 
 export interface Step {
-  /** What the step points at. A step whose target isn't on screen is left out. */
+  /** What the step points at: a selector, or `button:` and the button's name. A step whose target isn't on screen is left out. */
   target: string;
   title: string;
   text: string;
+}
+
+/** Finds what a step points at, if it is there and can be seen. */
+export function locate(target: string): Element | undefined {
+  const name = target.startsWith('button:') ? target.slice(7) : undefined;
+  return [...document.querySelectorAll(name ? 'button' : target)].find((e) => (
+    (!name || e.getAttribute('aria-label') === name || e.textContent?.trim() === name) && e.checkVisibility?.() !== false
+  ));
 }
 
 const pane = (name: string) => `aside[aria-label="${name}"]`;

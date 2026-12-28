@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Guide } from '../../src/ui/guide/Guide';
+import chapters from '../../src/ui/shell/demoChapters.json';
+import { OPEN_A_FILE, TRIES, TRY_EVENT } from '../../src/ui/guide/tries';
 import { placeCard } from '../../src/ui/guide/place';
 
 beforeEach(() => {
@@ -80,4 +82,39 @@ test('scrollingAwayEndsIt', () => {
   vi.stubGlobal('scrollY', 200);
   fireEvent.scroll(window);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+const tryChapter = (detail: string) => act(() => void window.dispatchEvent(new CustomEvent(TRY_EVENT, { detail })));
+const button = (name: string) => { const b = document.createElement('button'); b.textContent = name; document.body.appendChild(b); };
+
+test('everyChapterOfTheVideoCanBeTried', () => {
+  expect(chapters.map((c) => c.title).sort()).toEqual(Object.keys(TRIES).sort());
+  expect(chapters[0].title).toBe(OPEN_A_FILE);
+});
+
+test('tryingAChapterPointsAtItsButton', () => {
+  localStorage.setItem('odx-guide:build', '1');
+  button('Ask AI');
+  render(<Guide stage="build" />);
+  tryChapter('Ask AI');
+  expect(title()).toBe('Ask AI');
+  expect(screen.getByRole('dialog').textContent).not.toContain('1 of 1');
+  press('Done');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('withoutAFileTheChapterWaitsUntilOneIsOpen', () => {
+  localStorage.setItem('odx-guide:start', '1');
+  const tiles = document.body.appendChild(document.createElement('div'));
+  tiles.className = 'odx-tiles';
+  const { rerender } = render(<Guide stage="start" />);
+  tryChapter('Export and save');
+  expect(title()).toBe('First, open a file');
+  press('Done');
+  button('Export');
+  rerender(<Guide stage="build" />);
+  expect(title()).toBe('Export and save');
+  press('Done');
+  // It took the place of the guide for a first report, which is still to come.
+  expect(localStorage.getItem('odx-guide:build')).toBeNull();
 });
