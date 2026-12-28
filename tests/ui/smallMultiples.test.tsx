@@ -55,12 +55,19 @@ const small = (on: () => HTMLElement) => within(on()).queryAllByRole('group').fi
 const names = (on: () => HTMLElement) => small(on).map((g) => g.querySelector('.odx-multiples__name')!.textContent);
 const options = () => vi.mocked(echarts.init).mock.results.map((r) => r.value.setOption.mock.calls.at(-1)?.[0]);
 const lastOptions = (n: number) => options().slice(-n);
+/** The options of the last charts, once drawn: a chart is drawn just after its name is on the page. */
+const drawnOptions = (n: number) => waitFor(() => {
+  const last = lastOptions(n);
+  expect(last).toHaveLength(n);
+  for (const o of last) expect(o).toBeTruthy();
+  return last;
+});
 const BARS = { Category: 'item', Y: 'sold', Rows: 'region' };
 
 test('oneSmallChartPerRegionOnOneScale', async () => {
   const on = await show(CSV, 'clusteredColumnChart', BARS);
   await waitFor(() => expect(names(on)).toEqual(['East', 'North', 'South']));
-  const [east, north, south] = lastOptions(3);
+  const [east, north, south] = await drawnOptions(3);
   for (const o of [east, north, south]) {
     expect(o.xAxis.data).toEqual(['Tea', 'Coffee']);
     expect(o.yAxis).toMatchObject({ min: 0, max: 100, interval: 50 });
@@ -74,7 +81,7 @@ test('oneSmallChartPerRegionOnOneScale', async () => {
   fireEvent.click(await screen.findByRole('tab', { name: 'Format' }));
   fireEvent.click(await screen.findByLabelText('Same scale on every small chart'));
   await waitFor(() => expect(within(on()).getByRole('note').textContent).toMatch(/its own scale/));
-  expect(lastOptions(3)[0].yAxis.max).toBeUndefined();
+  await waitFor(() => expect(lastOptions(3)[0].yAxis.max).toBeUndefined());
   fireEvent.change(screen.getByLabelText('Columns of small charts'), { target: { value: '1' } });
   await waitFor(() => expect(on().querySelector<HTMLElement>('.odx-multiples__grid')!.style.gridTemplateColumns).toContain('repeat(1,'));
   expect(screen.queryByLabelText('Show trend line')).toBeNull();
@@ -85,7 +92,7 @@ test('theLegendIsShownOnceAndItsColoursMeanTheSameEverywhere', async () => {
   await waitFor(() => expect(names(on)).toHaveLength(3));
   expect(within(on()).getAllByRole('list', { name: 'Legend' })).toHaveLength(1);
   expect(within(within(on()).getByRole('list', { name: 'Legend' })).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['L', 'S']);
-  const drawn = lastOptions(3);
+  const drawn = await drawnOptions(3);
   for (const o of drawn) {
     expect(o.legend).toBeUndefined();
     expect(o.series.map((s: { name: string; itemStyle: { color: string } }) => [s.name, s.itemStyle.color])).toEqual(drawn[0].series.map((s: { name: string; itemStyle: { color: string } }) => [s.name, s.itemStyle.color]));
