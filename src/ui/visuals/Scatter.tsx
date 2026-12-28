@@ -1,10 +1,12 @@
 import { formatWithUnits } from '../../format/format';
 import type { Literal } from '../../report/types';
 import { sameLiteral } from '../interaction';
+import { straightLine } from '../../query/trend';
 import { boolProp, strProp, themeColor } from '../theme';
 import { axisStyle, DIMMED, EChart, escapeHtml, highlightOnClick, SELECTED_BORDER, valueText } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
+import { trendWanted, WithNotes } from './trendLines';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type ReadyData } from './useVisualData';
 
 export interface ScatterModel {
@@ -95,6 +97,11 @@ export function Scatter(props: VisualProps) {
     `${escapeHtml(m.xName)}: ${escapeHtml(p.xLabel)}`,
     `${escapeHtml(m.yName)}: ${escapeHtml(p.yLabel)}`,
   ].join('<br/>');
+  const wanted = trendWanted(props, 1);
+  const line = wanted ? straightLine(m.points) : undefined;
+  const xs = m.points.map((p) => p.x);
+  const ends = [Math.min(...xs), Math.max(...xs)];
+  const lineColor = strProp(objs, 'trend', 'lineColor') ?? color;
   const option = {
     grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => tip(m.points[p.dataIndex]) },
@@ -111,18 +118,18 @@ export function Scatter(props: VisualProps) {
         show: (boolProp(objs, 'labels', 'show') ?? false) && m.clickable, position: 'right', ...st.dataLabel,
         formatter: (p: { dataIndex: number }) => m.points[p.dataIndex].name,
       },
-    }],
+    }, ...(line ? [{
+      type: 'line', id: 'trend 0', name: 'Trend', data: ends.map((x) => [x, line(x)]), showSymbol: false, silent: true, z: 5, color: lineColor,
+      lineStyle: { width: 2, type: [2, 4], cap: 'round', color: lineColor }, tooltip: { show: false },
+    }] : [])],
   };
+  const notes = [
+    ...(m.blank > 0 ? [`${m.blank === 1 ? '1 point has' : `${m.blank} points have`} a blank X or Y value and ${m.blank === 1 ? 'is' : 'are'} not shown`] : []),
+    ...(wanted && !line ? ['A trend line needs at least 3 points at different places along the bottom'] : []),
+  ];
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ flex: 1, minHeight: 0 }}>
-        <EChart option={option} onClick={m.clickable ? highlightOnClick(props, data.spec, m.points.map((p) => p.category)) : undefined} />
-      </div>
-      {m.blank > 0 && (
-        <div role="note" style={{ padding: '2px 4px', fontStyle: 'italic', opacity: 0.7, fontSize: 11 }}>
-          {m.blank === 1 ? '1 point has' : `${m.blank} points have`} a blank X or Y value and {m.blank === 1 ? 'is' : 'are'} not shown
-        </div>
-      )}
-    </div>
+    <WithNotes notes={notes}>
+      <EChart option={option} onClick={m.clickable ? highlightOnClick(props, data.spec, m.points.map((p) => p.category)) : undefined} />
+    </WithNotes>
   );
 }
