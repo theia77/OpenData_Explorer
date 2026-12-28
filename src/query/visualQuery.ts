@@ -31,11 +31,14 @@ export interface RoleItem { key: string; field: FieldRef; displayName: string }
  * `categoryQuery` (charts with a legend, or split into small multiples): the categories in display order, each with its own label and its value of
  * the Y measure at category level; `query` then gives the value per category and series (see src/query/series.ts and
  * smallMultiples.ts).
+ * `lineQuery` (a line and column chart with a legend, split into small multiples): the lines' values per small chart and
+ * category. A legend never splits a line, and a total can't be added up from its parts (an average, a distinct count).
  */
 export interface VisualSpec {
   query: VisualQuery;
   roles: Record<string, RoleItem[]>;
   categoryQuery?: VisualQuery;
+  lineQuery?: VisualQuery;
   /** A matrix: the query of every subtotal level (`query` is the innermost one); see src/query/matrix.ts. */
   matrix?: { levels: MatrixLevel[] };
 }
@@ -52,7 +55,7 @@ const CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart']);
 export type RoleUse = 'group' | 'measure' | 'auto';
 const CHART_ROLES: Record<string, RoleUse> = { Category: 'group', Series: 'group', Y: 'measure' };
 const SPLIT_ROLES: Record<string, RoleUse> = { ...CHART_ROLES, Rows: 'group' };
-const COMBO_ROLES: Record<string, RoleUse> = { ...CHART_ROLES, Y2: 'measure' };
+const COMBO_ROLES: Record<string, RoleUse> = { Category: 'group', Rows: 'group', Series: 'group', Y: 'measure', Y2: 'measure' };
 const PIE_ROLES: Record<string, RoleUse> = { Category: 'group', Y: 'measure' };
 /** The roles each visual type accepts, in grouping order; 'auto' puts columns in groups and the rest in measures. */
 export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleUse>>>> = {
@@ -467,8 +470,13 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
       groupBy: b.groupBy, measures: b.measures, filters: b.filters, measureFilters: [],
       orderBy: [...(split ? roles.Rows : []), ...(roles.Series ?? []), ...roles.Category].map((x) => ({ key: x.key, dir: 'asc' as const, nulls: 'first' as const })),
     });
+    const lines = split && legend ? roles.Y2 : undefined;
+    const lineQuery = lines && check({
+      groupBy: b.groupBy.slice(0, 2), // the category and the field it is split by: a line and column chart groups by them first
+      measures: b.measures.filter((m) => lines.some((x) => x.key === m.key)), filters: b.filters, measureFilters: [], orderBy: [],
+    });
     // "Export data" writes the fields in this order: the one the chart is split by comes first, as its rows do.
-    return { query, roles: split ? { Rows: roles.Rows, ...roles } : roles, categoryQuery };
+    return { query, roles: split ? { Rows: roles.Rows, ...roles } : roles, categoryQuery, ...(lineQuery ? { lineQuery } : {}) };
   }
   if (visual.type === 'pivotTable') return { ...matrixQueries(b, visual, roles, sort, check), roles };
   const query = check({

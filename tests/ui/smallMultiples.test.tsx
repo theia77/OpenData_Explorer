@@ -122,6 +122,43 @@ test('whatIsNotDrawnIsSaid', async () => {
   expect(notes).toMatch(/Trend lines and forecasts aren\u2019t drawn/);
 });
 
+const RATED = 'item,region,size,sold,rate\nTea,North,S,100,4\nTea,North,L,20,1\nTea,South,L,10,3\nCoffee,North,S,40,2\nCoffee,South,S,20,5\nCoffee,East,L,5,1\n';
+const COMBO = { Category: 'item', Y: 'sold', Y2: 'rate', Rows: 'region' };
+
+test('theLinesOfALineAndColumnChartShareAScaleOfTheirOwn', async () => {
+  const on = await show(RATED, 'lineClusteredColumnComboChart', COMBO);
+  await waitFor(() => expect(names(on)).toEqual(['East', 'North', 'South']));
+  const drawn = await drawnOptions(3);
+  for (const o of drawn) {
+    expect(o.yAxis[0]).toMatchObject({ min: 0, max: 150, interval: 50 });
+    expect(o.yAxis[1]).toMatchObject({ min: 0, max: 6, interval: 2, position: 'right' });
+    expect(o.series[1]).toMatchObject({ type: 'line', yAxisIndex: 1 });
+  }
+  expect(drawn.map((o) => o.series.map((s: { data: unknown }) => s.data))).toEqual([[['-', 5], ['-', 1]], [[120, 40], [2.5, 2]], [[10, 20], [3, 5]]]);
+  expect(within(within(on()).getByRole('list', { name: 'Legend' })).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Sum of sold', 'Average of rate']);
+});
+
+test('onOneAxisTheLinesCountForTheScaleToo', async () => {
+  const on = await show(RATED, 'lineClusteredColumnComboChart', { ...COMBO, Y: 'rate', Y2: 'sold' }, (r, v) => setFormat(r, v, 'valueAxis', 'secShow', false));
+  await waitFor(() => expect(names(on)).toHaveLength(3));
+  for (const o of await drawnOptions(3)) {
+    expect(o.yAxis).toMatchObject({ min: 0, max: 150, interval: 50 });
+    expect(o.series[1].yAxisIndex).toBeUndefined();
+  }
+});
+
+test('withALegendTheLineOfEachSmallChartIsThatRegionsTotal', async () => {
+  const on = await show(RATED, 'lineStackedColumnComboChart', { ...COMBO, Series: 'size' });
+  await waitFor(() => expect(names(on)).toHaveLength(3));
+  const drawn = await drawnOptions(3);
+  // Large, small, and the line, in every one of them and in the same colours.
+  for (const o of drawn) {
+    expect(o.series.map((s: { name: string }) => s.name)).toEqual(['L', 'S', 'Average of rate']);
+    expect(o.series.map((s: { color?: string; itemStyle?: { color: string } }) => s.color ?? s.itemStyle!.color)).toEqual(drawn[0].series.map((s: { color?: string; itemStyle?: { color: string } }) => s.color ?? s.itemStyle!.color));
+  }
+  expect(drawn.map((o) => o.series[2].data)).toEqual([['-', 1], [2.5, 2], [3, 5]]);
+});
+
 test('exportingWritesEveryRegionWithItsNameFirst', async () => {
   const on = await show(CSV, 'clusteredColumnChart', BARS);
   await waitFor(() => expect(names(on)).toHaveLength(3));

@@ -1736,6 +1736,7 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 .odx-multiples--right .odx-multiples__legend { flex: none; flex-direction: column; flex-wrap: nowrap; width: 110px; max-height: none; }
 .odx-multiples__legend li { display: flex; align-items: center; gap: 5px; }
 .odx-multiples__legend i { flex: none; width: 14px; height: 10px; border-radius: 2px; }
+.odx-multiples__legend i.odx-multiples__line { height: 3px; }
 
 /* Comments on an account report */
 /* Where open panes lie over each other (a narrow window), comments are on top. */

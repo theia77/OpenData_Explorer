@@ -4,6 +4,7 @@ import { SqlEvaluator, type QueryResult } from '../../src/dax/evaluator';
 import type { Model } from '../../src/model/types';
 import type { FieldRef, Page, Report, Visual } from '../../src/report/types';
 import { gridOf, MAX_PANELS, niceScale, splitPanels } from '../../src/query/smallMultiples';
+import { pivotSeries } from '../../src/query/series';
 import { buildVisualQuery, type VisualSpec } from '../../src/query/visualQuery';
 
 const col = (name: string, dataType: 'string' | 'int64') => ({ table: 's', name, dataType, summarizeBy: dataType === 'int64' ? 'sum' : 'none', isHidden: false });
@@ -64,6 +65,25 @@ test('withALegendEverySmallChartHasEverySeries', async () => {
   const { panels, rows } = await split(s);
   expect(rows.map((r) => r[s.roles.Series[0].key])).toEqual(['A', 'A', 'A', 'B', 'B', 'B']);
   expect(panels).toEqual([[null, [9, null, null, null, null, null]], ['North', [7, 10, null, null, 5, null]], ['South', [null, -2, null, null, null, 4]]]);
+});
+
+test('aLineIsNeverSplitByTheLegendNorAddedUpFromItsParts', async () => {
+  const avg = (name: string): FieldRef => ({ kind: 'aggregation', table: 's', name, fn: 'avg' });
+  const s = spec(build('lineStackedColumnComboChart', { Category: [column('month')], Y: [sum('sold')], Y2: [avg('sold')], Series: [column('product')], Rows: [column('region')] }));
+  const out = splitPanels(s, await run(s.query), await run(s.categoryQuery!), undefined, MAX_PANELS, await run(s.lineQuery!));
+  if ('unsupported' in out) throw new Error(out.unsupported);
+  // Months in the order of their totals: 2, 1, 3. North in month 1 is A 10 and B 5: the line is their average, 7.5.
+  expect(out.panels.map((p) => [p.value, p.categories!.rows.map((r) => [r[s.roles.Category[0].key], r[s.roles.Y2[0].key] ?? null])])).toEqual([
+    [null, [[2, 9], [1, null], [3, null]]], ['North', [[2, 7], [1, 7.5], [3, null]]], ['South', [[2, null], [1, -2], [3, 4]]],
+  ]);
+  // Every small chart keeps every legend value, so that each has one colour throughout.
+  for (const p of out.panels) {
+    const pivot = pivotSeries(s, p.result, p.categories!);
+    if ('unsupported' in pivot) throw new Error(pivot.unsupported);
+    expect(pivot.series.map((x) => x.value)).toEqual(['A', 'B']);
+  }
+  // Without a legend the line's values come with the columns'.
+  expect(spec(build('lineClusteredColumnComboChart', { Category: [column('month')], Y: [sum('sold')], Y2: [avg('sold')], Rows: [column('region')] })).lineQuery).toBeUndefined();
 });
 
 test('whatCannotBeDrawnRightIsRefused', () => {
