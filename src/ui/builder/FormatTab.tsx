@@ -2,8 +2,8 @@
 import { RotateCcw } from '../icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  autoTitle, colorOf, dataLabelsOn, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, moveResize, projectionName, setColor,
-  setDataLabels, setSort, setTextboxText, setTitle, textboxText, titleState,
+  autoTitle, colorOf, dataLabelsOn, FORMAT_SPEC, isBuilderType, moveResize, projectionName, setColor,
+  setDataLabels, setSort, setTextboxText, setTitle, textboxText, titleState, splits,
 } from '../../builder/report';
 import { formatOf, FORECAST_POINTS, frameColours, setForecast, setFormat, setSeriesColor, setTrend, takes, type Card, type SeriesKey } from '../../builder/format';
 import { findColumn } from '../../model/load';
@@ -14,7 +14,9 @@ import { IconButton } from '../kit';
 import { isElement } from '../../builder/roles';
 import { ElementFormat } from './ElementFormat';
 import { ConditionalFormat } from './ConditionalFormat';
+import { isSplit } from '../../query/smallMultiples';
 import { chartModel } from '../visuals/BarColumn';
+import { firstPanel, hasOwnScale } from '../visuals/Chart';
 import { pieModel } from '../visuals/Pie';
 import type { VisualProps } from '../visuals/registry';
 import { useVisualData } from '../visuals/useVisualData';
@@ -86,7 +88,7 @@ function SeriesColours({ view, edit }: { view: VisualProps; edit: Edit }) {
     if ('unsupported' in m) return null;
     series = m.slices;
   } else {
-    const m = chartModel(view, data);
+    const m = chartModel(view, firstPanel(data));
     if ('unsupported' in m) return null;
     series = [...m.series, ...(m.lines ?? [])];
     if (series.length < 2 && !m.legend) return null;
@@ -115,7 +117,7 @@ export function FormatTab({ visual, view, edit }: Props) {
   const t = titleState(visual);
   const color = colorOf(visual);
   const sortable = Object.entries(visual.roles)
-    .filter(([role]) => !(role === 'Series' && LEGEND_CHARTS.has(visual.type)))
+    .filter(([role]) => !splits(visual.type, role))
     .flatMap(([, ps]) => ps);
   const sort = visual.sort[0];
   const sortIndex = sort ? sortable.findIndex((p) => JSON.stringify(p.field) === JSON.stringify(sort.field)) : -1;
@@ -238,7 +240,25 @@ export function FormatTab({ visual, view, edit }: Props) {
           </div>
         </Section>
       )}
-      {takes(visual.type, 'trend') && (
+      {isSplit(visual) && (
+        <Section title="Small multiples">
+          <label className="odx-fmt__row">
+            <span>Columns</span>
+            <select
+              className="odx-input odx-fmt__grow" aria-label="Columns of small charts" value={String(get('smallMultiplesLayout', 'columnCount') ?? '')}
+              onChange={(e) => set('smallMultiplesLayout', 'columnCount', e.target.value === '' ? null : Number(e.target.value), false)}
+            >
+              <option value="">Automatic</option>
+              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          {hasOwnScale(visual.type) && (
+            <Check label="Same scale on every small chart" checked={get('smallMultiplesLayout', 'sharedScale') !== false} onChange={(on) => set('smallMultiplesLayout', 'sharedScale', on ? null : false, false)} />
+          )}
+          <p className="odx-pane-hint">A chart too narrow for that many columns uses fewer.</p>
+        </Section>
+      )}
+      {takes(visual.type, 'trend') && !isSplit(visual) && (
         <Section title={canForecast ? 'Trend and forecast' : 'Trend'}>
           <Check label="Show trend line" checked={get('trend', 'show') === true} onChange={(on) => edit((r) => setTrend(r, v, on))} />
           {get('trend', 'show') === true && colourOf('Trend line colour', 'trend', 'lineColor', color ?? theme.dataColors[0] ?? '#117865')}

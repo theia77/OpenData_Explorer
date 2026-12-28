@@ -54,8 +54,11 @@ export async function exportData(kind: 'xlsx' | 'csv', columns: CsvColumn[], row
   await downloadBlob(blob, `${base}.${kind}`);
 }
 
-/** Cancels the positioning of a node inside the canvas, so the picture holds just the node at its own size. */
-export const capturedStyle: Partial<CSSStyleDeclaration> = { left: '0', top: '0', transform: 'none' };
+/**
+ * Cancels the positioning of a node inside the canvas, so the picture holds just the node at its own size. The copied
+ * style names the position twice, and Chrome goes by the second: with `left` alone the picture is shifted and cut off.
+ */
+export const capturedStyle: Partial<CSSStyleDeclaration> = { left: '0', top: '0', insetInlineStart: '0', insetBlockStart: '0', transform: 'none' };
 
 /** Marks controls (menus) that must not appear in pictures. */
 export const EXPORT_IGNORE_ATTR = 'data-export-ignore';

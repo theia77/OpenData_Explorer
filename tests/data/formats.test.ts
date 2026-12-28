@@ -4,7 +4,7 @@ import { createDataset, datasetModel, importCsv, type Dataset } from '../../src/
 import { columnFormat, columnStyle, isFormats, setColumnFormat, setDefaultFormats } from '../../src/data/formats';
 import { addMeasure } from '../../src/data/measures';
 import { openOdx, saveOdx } from '../../src/data/odx';
-import { renameColumns } from '../../src/builder/report';
+import { addField, addVisual, renameColumns } from '../../src/builder/report';
 import { formatDateText, formatValue, formatWithUnits, GROUPED } from '../../src/format/format';
 import { toXlsx } from '../../src/export/xlsxWrite';
 import { fieldFormat } from '../../src/ui/visuals/useVisualData';
@@ -86,13 +86,14 @@ test('theModelShowsColumnsInTheChosenFormats', async () => {
   expect(setDefaultFormats(ds.report, {}).formats).toBeUndefined();
 });
 
+const versionOf = async (d: Dataset) => {
+  const zip = await JSZip.loadAsync(await saveOdx(d, { slicers: [], filters: [] }));
+  const json = await Promise.all(Object.values(zip.files).filter((f) => f.name.endsWith('.json')).map((f) => f.async('string')));
+  return Math.max(...json.map((t) => (JSON.parse(t) as { version?: number }).version ?? 0));
+};
+
 test('formatsAreSavedInANewerFileAndComeBack', async () => {
   const ds = await shop();
-  const versionOf = async (d: Dataset) => {
-    const zip = await JSZip.loadAsync(await saveOdx(d, { slicers: [], filters: [] }));
-    const json = await Promise.all(Object.values(zip.files).filter((f) => f.name.endsWith('.json')).map((f) => f.async('string')));
-    return Math.max(...json.map((t) => (JSON.parse(t) as { version?: number }).version ?? 0));
-  };
   expect(await versionOf(ds)).toBeLessThan(9); // older apps still open a report without formats
   ds.report = setDefaultFormats(ds.report, { digits: 'indian', currency: '₹' });
   expect(await versionOf(ds)).toBe(9);
@@ -112,4 +113,19 @@ test('excelGetsTheCurrencyAndTheDateFormat', async () => {
   const styles = await zip.file('xl/styles.xml')!.async('string');
   expect(styles).toContain('formatCode="[$₹]#,0.00"');
   expect(styles).toContain('formatCode="dd/mm/yyyy"');
+});
+
+test('aSplitChartIsSavedInANewerFileAndComesBack', async () => {
+  const ds = await shop();
+  const a = addVisual(ds.report, 'page1', 'clusteredColumnChart');
+  ds.report = a.report;
+  const add = (role: string, name: string) => { ds.report = addField(ds.report, a.visual, role, { kind: 'column', table: 'sales', name }, datasetModel(ds)); };
+  add('Category', 'day');
+  add('Y', 'amount');
+  expect(await versionOf(ds)).toBeLessThan(10);
+  add('Rows', 'year');
+  // An app that doesn't know small multiples says the file is newer, rather than leave the split out.
+  expect(await versionOf(ds)).toBe(10);
+  const back = await openOdx(await saveOdx(ds, { slicers: [], filters: [] }), createEngine);
+  expect(back.ds.report.pages[0].visuals[0].roles.Rows[0].field).toMatchObject({ table: 'sales', name: 'year' });
 });

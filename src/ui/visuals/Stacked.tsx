@@ -2,11 +2,11 @@ import type { Literal } from '../../report/types';
 import { STACKED_CHARTS } from '../../builder/roles';
 import { boolProp, strProp } from '../theme';
 import {
-  axisStyle, barItem, chartLegend, chartModel, EChart, escapeHtml, highlightOnClick, legendGrid, type ChartModel,
+  axisStyle, barItem, chartLegend, chartModel, escapeHtml, highlightOnClick, legendGrid, type ChartModel,
 } from './BarColumn';
-import { Placeholder, Spinner } from './Placeholder';
+import { Chart, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
-import { useVisualData } from './useVisualData';
+import { useVisualData, type ReadyData } from './useVisualData';
 
 const FULL = new Set(['hundredPercentStackedBarChart', 'hundredPercentStackedColumnChart']);
 const HORIZONTAL = new Set(['barChart', 'hundredPercentStackedBarChart']);
@@ -37,17 +37,18 @@ const percent = (x: number) => `${(x * 100).toFixed(1)}%`;
  * them, as it does a line chart.
  */
 export function Stacked(props: VisualProps) {
-  const data = useVisualData(props, { chart: 'filter' });
-  if (data.status === 'loading') return <Spinner />;
-  if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
-  const m = chartModel(props, data);
-  if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
+  return <Chart props={props} data={useVisualData(props, { chart: 'filter' })} draw={drawStacks} />;
+}
+
+function drawStacks(props: VisualProps, data: ReadyData, shared?: Shared): Drawn | { unsupported: string } {
+  const m = chartModel(props, data, shared);
+  if ('unsupported' in m) return m;
 
   const { type, objects } = props.visual;
   const horizontal = HORIZONTAL.has(type);
   const stacked = STACKED_CHARTS.has(type);
   const parts = FULL.has(type) ? shares(m.series) : undefined;
-  if (FULL.has(type) && !parts) return <Placeholder reason="a 100% chart with negative values" />;
+  if (FULL.has(type) && !parts) return { unsupported: 'a 100% chart with negative values' };
   const lines = m.lines ?? [];
   const st = axisStyle(props);
   const ownLabelColour = strProp(objects, 'labels', 'color');
@@ -56,7 +57,7 @@ export function Stacked(props: VisualProps) {
     type: 'category', data: m.categoryText, inverse: horizontal, axisLabel: { ...st.categoryLabel }, axisTick: { show: false },
   };
   const valueAxis = {
-    type: 'value', show: st.showValueAxis, ...(parts ? { min: 0, max: 1, interval: 0.25 } : {}),
+    type: 'value', show: st.showValueAxis, ...(parts ? { min: 0, max: 1, interval: shared ? 0.5 : 0.25 } : shared?.scale),
     axisLabel: { ...st.valueLabel, formatter: parts ? (v: number) => `${Math.round(v * 100)}%` : m.valueAxisLabel },
     splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
   };
@@ -109,10 +110,10 @@ export function Stacked(props: VisualProps) {
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
     ...(second ? { yAxisIndex: 1 } : {}),
   }));
-  const legend = chartLegend(props, m);
+  const legend = shared ? undefined : chartLegend(props, m);
   const values = second ? [valueAxis, lineAxis] : valueAxis;
   const option = {
-    grid: legendGrid(props, legend, { left: 4, right: horizontal ? 24 : 8, top: horizontal ? 4 : 20, bottom: 4 }),
+    grid: legendGrid(props, legend, { left: 4, right: horizontal ? (shared ? 14 : 24) : 8, top: horizontal ? 4 : shared ? 6 : 20, bottom: 4 }),
     tooltip: { trigger: lines.length ? 'axis' : 'item' },
     ...(legend ? { legend } : {}),
     xAxis: horizontal ? valueAxis : categoryAxis,
@@ -120,5 +121,5 @@ export function Stacked(props: VisualProps) {
     series: [...bars, ...overlay],
   };
   // As in the other charts, a click with a legend would select two things at once.
-  return <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />;
+  return { option, onClick: m.legend ? undefined : highlightOnClick(props, data.spec, m.categories) };
 }

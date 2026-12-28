@@ -149,7 +149,7 @@ describe('role spec', () => {
   test('wellsPerType', () => {
     const wells = (t: keyof typeof ROLE_SPEC) => ROLE_SPEC[t].map((s) => `${s.label} (${s.role})`);
     for (const t of ['clusteredBarChart', 'clusteredColumnChart', 'lineChart', 'areaChart'] as const) {
-      expect(wells(t)).toEqual(['X axis (Category)', 'Y axis (Y)', 'Legend (Series)']);
+      expect(wells(t)).toEqual(['X axis (Category)', 'Y axis (Y)', 'Legend (Series)', 'Small multiples (Rows)']);
     }
     expect(wells('pieChart')).toEqual(['Legend (Category)', 'Values (Y)']);
     expect(wells('donutChart')).toEqual(['Legend (Category)', 'Values (Y)']);

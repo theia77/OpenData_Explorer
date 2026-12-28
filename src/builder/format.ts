@@ -6,9 +6,9 @@ import { objectProp } from '../report/load';
 import type { Literal, Report, Theme, Visual } from '../report/types';
 import { literalValue, lit, propsOf, solid, withProp } from './pbir';
 import { BuilderError, clampPage, mapVisual, pageOf } from './report';
-import { LEGEND_CHARTS } from './roles';
+import { LEGEND_CHARTS, SMALL_MULTIPLES } from './roles';
 
-export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis' | 'rowHeaders' | 'subTotals' | 'indicator' | 'status' | 'data' | 'general' | 'header' | 'trend' | 'forecast';
+export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis' | 'rowHeaders' | 'subTotals' | 'indicator' | 'status' | 'data' | 'general' | 'header' | 'trend' | 'forecast' | 'smallMultiplesLayout';
 
 interface Setting { kind: 'bool' | 'colour' | 'number' | 'choice'; min?: number; max?: number; whole?: boolean; choices?: string[] }
 
@@ -38,6 +38,8 @@ const SETTINGS: Record<Card, Record<string, Setting>> = {
   status: { direction: { kind: 'choice', choices: ['Positive', 'Negative'] } },
   /** A line per series; `combineSeries` is Power BI's one line for all of them, which this app doesn't draw. */
   trend: { show: bool, lineColor: colour, combineSeries: bool },
+  /** Without a `columnCount` the space decides; `sharedScale` is this app's own. */
+  smallMultiplesLayout: { columnCount: whole(1, 6), sharedScale: bool },
   /** All but `show` are this app's own: the forecast of an opened Power BI report is worked out differently. */
   forecast: {
     show: bool, points: whole(1, 120), ignoreLast: whole(0, 60), seasonality: whole(0, 60),
@@ -63,6 +65,7 @@ const TAKES: Partial<Record<Card, ReadonlySet<string>>> = {
   status: new Set(['kpi']),
   trend: new Set(['lineChart', 'areaChart', 'clusteredColumnChart', 'scatterChart']),
   forecast: new Set(['lineChart']),
+  smallMultiplesLayout: SMALL_MULTIPLES,
 };
 
 export const takes = (type: string, card: Card) => TAKES[card]?.has(type) ?? true;

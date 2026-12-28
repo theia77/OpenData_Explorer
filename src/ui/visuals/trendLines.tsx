@@ -14,6 +14,8 @@ export interface Extras {
   notes: string[];
 }
 
+export const NO_EXTRAS: Extras = { notes: [] };
+
 export const trendWanted = ({ visual }: VisualProps, series: number) => takes(visual.type, 'trend')
   && boolProp(visual.objects, 'trend', 'show') === true && (series < 2 || boolProp(visual.objects, 'trend', 'combineSeries') === false);
 
