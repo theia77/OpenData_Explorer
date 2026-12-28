@@ -137,6 +137,8 @@ export function useCloudReport(o: Options) {
     return () => clearTimeout(timer);
   }, [writable, o.unsaved, o.signature, o.saving, elsewhere, o.savingNow]);
 
+  /** What to do on word of a comment (useComments sets it). */
+  const onComment = useRef(() => {});
   const checkRef = useRef(() => {});
   useEffect(() => {
     if (!watched) return undefined;
@@ -173,7 +175,7 @@ export function useCloudReport(o: Options) {
     let left = false;
     join().then((joinRoom) => {
       if (left) return;
-      room.current = joinRoom(roomId, { id: me.id, name: myName, role }, { people: setOthers, changed: () => checkRef.current() });
+      room.current = joinRoom(roomId, { id: me.id, name: myName, role }, { people: setOthers, changed: () => checkRef.current(), commented: () => onComment.current() });
     }).catch(() => {});
     return () => {
       left = true;
@@ -281,7 +283,8 @@ export function useCloudReport(o: Options) {
   };
 
   return {
-    account, link, watched, restore, writable, others, save, loadNewer, gone: elsewhere === 'gone',
+    account, link, watched, restore, writable, others, save, loadNewer, gone: elsewhere === 'gone', onComment,
+    commented: () => room.current?.commented(),
     /** A newer version that needs a decision. */
     offer: newer !== undefined && !waiting,
   };

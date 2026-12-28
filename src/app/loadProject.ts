@@ -55,6 +55,7 @@ export interface Resume {
   filtersOpen: boolean;
   vizOpen: boolean;
   dataOpen: boolean;
+  commentsOpen?: boolean;
   zoom?: number;
 }
 

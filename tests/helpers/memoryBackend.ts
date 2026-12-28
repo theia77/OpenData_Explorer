@@ -1,13 +1,22 @@
+import type { ReportComment } from '../../src/sync/comments';
 import type { Backend, Device, ReportRow, ReportVersion, Share } from '../../src/sync/reports';
 
 /** The account's table and bucket in memory, with the same "only if the version still matches" rule. */
-export function memoryBackend() {
+export function memoryBackend(me: { id: string; email: string } = { id: 'ann', email: 'ann@example.com' }) {
+  let comments: ReportComment[] = [];
+  let n = 0;
   const rows = new Map<string, ReportRow>();
   const files = new Map<string, Uint8Array>();
   let shares: Share[] = [];
   const versions = new Map<string, ReportVersion>();
   const devices = new Map<string, Device>();
   const backend: Backend = {
+    comments: async (id) => comments.filter((c) => c.report_id === id),
+    addComment: async (c) => {
+      comments = [...comments, { ...c, id: `c${++n}`, user_id: me.id, author: me.email, created_at: new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString(), resolved: false }];
+    },
+    finishComment: async (id, done) => { comments = comments.map((c) => (c.id === id ? { ...c, resolved: done } : c)); },
+    removeComment: async (id) => { comments = comments.filter((c) => c.id !== id && c.reply_to !== id); },
     versions: async (id) => [...versions.values()].filter((v) => v.report_id === id),
     keepVersion: async (id, path) => {
       const row = rows.get(id);
@@ -43,5 +52,5 @@ export function memoryBackend() {
     },
     removeFile: async (path) => { files.delete(path); },
   };
-  return { backend, rows, files, devices, versions, shares: () => shares, clear: () => { rows.clear(); files.clear(); devices.clear(); versions.clear(); shares = []; } };
+  return { say: (c: ReportComment) => { comments = [...comments, c]; }, comments: () => comments, backend, rows, files, devices, versions, shares: () => shares, clear: () => { rows.clear(); files.clear(); devices.clear(); versions.clear(); shares = []; } };
 }

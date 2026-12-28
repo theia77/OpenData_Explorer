@@ -16,10 +16,14 @@ export interface RoomEvents {
   people(others: Person[]): void;
   /** The report may have changed: someone saved, or this device was just (re)connected. */
   changed(): void;
+  /** Someone wrote, finished or deleted a comment. */
+  commented?(): void;
 }
 export interface Room {
   /** Tells the others this device has saved. */
   saved(): void;
+  /** Tells the others about a comment. Viewers may not send messages, so it travels with who is here. */
+  commented(): void;
   leave(): void;
 }
 export type JoinRoom = (reportId: string, me: Person, events: RoomEvents) => Room;
@@ -37,6 +41,11 @@ export function othersIn(state: Record<string, unknown[]>, myId: string): Person
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
+/** Changes whenever someone in the room says there is something new in the comments. */
+export const commentMarks = (state: Record<string, unknown[]>): string =>
+  JSON.stringify(Object.entries(state).flatMap(([id, tabs]) => tabs.map((t) => (t as { commented?: unknown }).commented)
+    .filter((c) => typeof c === 'number').map((c) => [id, c])).sort());
+
 /** Failed joins in a row before resting: the database may not have the rules yet, and the 30-second look still works. */
 const MAX_FAILS = 5;
 const REST_MS = 5 * 60_000;
@@ -46,6 +55,9 @@ function openRoom(client: SupabaseClient, reportId: string, me: Person, events: 
   let left = false;
   let joined = false;
   let fails = 0;
+  let marks = '[]';
+  let commentedAt: number | undefined;
+  const hereIAm = () => ({ name: me.name, role: me.role, ...(commentedAt === undefined ? {} : { commented: commentedAt }) });
   let rest: ReturnType<typeof setTimeout> | undefined;
   let channel: ReturnType<SupabaseClient['channel']> | undefined;
   const drop = () => {
@@ -61,14 +73,21 @@ function openRoom(client: SupabaseClient, reportId: string, me: Person, events: 
     fails = 0;
     const c = client.channel(`report:${reportId}`, { config: { private: true, broadcast: { self: false }, presence: { key: me.id } } });
     channel = c;
-    c.on('presence', { event: 'sync' }, () => { if (!left) events.people(othersIn(c.presenceState(), me.id)); })
+    c.on('presence', { event: 'sync' }, () => {
+      if (left) return;
+      const state = c.presenceState();
+      events.people(othersIn(state, me.id));
+      const now = commentMarks(state);
+      if (now !== marks) events.commented?.();
+      marks = now;
+    })
       .on('broadcast', { event: 'saved' }, () => { if (!left) events.changed(); })
       .subscribe((status) => {
         if (left || channel !== c) return;
         joined = status === 'SUBSCRIBED';
         if (joined) {
           fails = 0;
-          void c.track({ name: me.name, role: me.role }).catch(() => {});
+          void c.track(hereIAm()).catch(() => {});
           events.changed(); // a save may have been missed while away
           return;
         }
@@ -81,6 +100,10 @@ function openRoom(client: SupabaseClient, reportId: string, me: Person, events: 
   void start().catch(() => {});
   return {
     saved: () => { if (joined) void channel?.send({ type: 'broadcast', event: 'saved', payload: {} }).catch(() => {}); },
+    commented: () => {
+      commentedAt = Date.now();
+      if (joined) void channel?.track(hereIAm()).catch(() => {});
+    },
     close: () => {
       left = true;
       clearTimeout(rest);
@@ -92,9 +115,11 @@ function openRoom(client: SupabaseClient, reportId: string, me: Person, events: 
 /** How long a room is kept after being left: loading a newer version reopens the screen, which is not a departure. */
 export const LINGER_MS = 3000;
 
+interface OpenRoom { saved(): void; commented?(): void; close(): Promise<unknown> }
+
 /** Joins rooms one at a time (one report is open per tab), keeping the connection over a quick leave and rejoin. */
-export function roomJoiner(open: (reportId: string, me: Person, events: RoomEvents, ready: Promise<unknown>) => { saved(): void; close(): Promise<unknown> }): JoinRoom {
-  let current: { key: string; room: { saved(): void; close(): Promise<unknown> }; events?: RoomEvents; others: Person[]; timer?: ReturnType<typeof setTimeout> } | undefined;
+export function roomJoiner(open: (reportId: string, me: Person, events: RoomEvents, ready: Promise<unknown>) => OpenRoom): JoinRoom {
+  let current: { key: string; room: OpenRoom; events?: RoomEvents; others: Person[]; timer?: ReturnType<typeof setTimeout> } | undefined;
   let closed: Promise<unknown> = Promise.resolve();
   const shut = () => {
     if (!current) return;
@@ -116,11 +141,13 @@ export function roomJoiner(open: (reportId: string, me: Person, events: RoomEven
       mine.room = open(reportId, me, {
         people: (others) => { mine.others = others; mine.events?.people(others); },
         changed: () => mine.events?.changed(),
+        commented: () => mine.events?.commented?.(),
       }, closed);
     }
     const mine = current!;
     return {
       saved: () => { if (current === mine) mine.room.saved(); },
+      commented: () => { if (current === mine) mine.room.commented?.(); },
       leave: () => {
         if (current !== mine || mine.events !== events) return;
         mine.events = undefined;

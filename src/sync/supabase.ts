@@ -1,6 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { SESSION_KEY, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { supabaseRooms, type JoinRoom } from './live';
+import type { ReportComment } from './comments';
 import type { Backend, Device, ReportRow, ReportVersion, Share } from './reports';
 
 export interface User {
@@ -37,11 +38,17 @@ const userOf = (session: Session | null): User | undefined => {
 };
 
 const COLUMNS = 'id,name,path,size,version,updated_at,user_id,owner_email';
+const COMMENT_COLUMNS = 'id,report_id,reply_to,page,visual,about,body,user_id,author,created_at,resolved';
 const NOT_SET_UP = 'Account storage isn\u2019t set up yet: supabase/schema.sql has not been run in the Supabase project.';
 
 function check<T>({ data, error }: { data: T; error: { message: string; code?: string } | null }): T {
   if (error) throw new Error(error.code === 'PGRST205' || /bucket not found/i.test(error.message) ? NOT_SET_UP : error.message);
   return data;
+}
+
+/** A change the rules leave out touches no row and gives no error. */
+function touched(rows: unknown[] | null): void {
+  if (!rows?.length) throw new Error('That comment is no longer there, or is not yours to change.');
 }
 
 function backendOf(client: SupabaseClient): Backend {
@@ -70,6 +77,12 @@ function backendOf(client: SupabaseClient): Backend {
     devices: async () => check(await client.from('devices').select('id,label,created_at,last_seen').order('last_seen', { ascending: false })) as Device[],
     saveDevice: async (device) => { check(await client.from('devices').upsert(device, { onConflict: 'user_id,id' })); },
     removeDevices: async (ids) => { check(await client.from('devices').delete().in('id', ids)); },
+    comments: async (reportId) => check(await client.from('report_comments').select(COMMENT_COLUMNS).eq('report_id', reportId).order('created_at')) as ReportComment[],
+    addComment: async ({ report_id, reply_to, page, visual, about, body }) => {
+      check(await client.from('report_comments').insert({ report_id, reply_to: reply_to ?? null, page, visual: visual ?? null, about: about.slice(0, 200), body }));
+    },
+    finishComment: async (id, done) => { touched(check(await client.from('report_comments').update({ resolved: done }).eq('id', id).select('id'))); },
+    removeComment: async (id) => { touched(check(await client.from('report_comments').delete().eq('id', id).select('id'))); },
   };
 }
 

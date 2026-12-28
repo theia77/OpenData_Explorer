@@ -3,6 +3,8 @@
  * each save uploads a new one, then moves the row to it only if the row is still at the version this device had.
  */
 
+import type { NewComment, ReportComment } from './comments';
+
 /** Ties an open report to its copy in one person's account. */
 export interface CloudRef {
   id: string;
@@ -75,6 +77,12 @@ export interface Backend {
   devices(): Promise<Device[]>;
   saveDevice(device: Device): Promise<void>;
   removeDevices(ids: string[]): Promise<void>;
+  comments(reportId: string): Promise<ReportComment[]>;
+  addComment(comment: NewComment): Promise<void>;
+  /** Marks a conversation as done, or open again. */
+  finishComment(id: string, done: boolean): Promise<void>;
+  /** Its replies go with it. */
+  removeComment(id: string): Promise<void>;
 }
 
 /** The account's copy was changed or deleted since this device opened it. */
