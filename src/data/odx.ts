@@ -79,6 +79,7 @@ function snapshot(ds: Dataset, view: SavedView) {
       problems: t.problems,
       notes: t.notes,
       removed: removedColumnsOf(t),
+      ...(t.revision ? { revision: t.revision } : {}),
     })),
     measures: ds.measures,
     relationships: ds.relationships,
@@ -91,7 +92,7 @@ function snapshot(ds: Dataset, view: SavedView) {
   };
 }
 
-/** Equal exactly when saving would write the same report. Raw rows never change once a table exists. */
+/** Equal exactly when saving would write the same report. A table's raw rows only change with its `revision`. */
 export function savedSignature(ds: Dataset, view: SavedView): string {
   return JSON.stringify(snapshot(ds, view), encode);
 }
@@ -175,7 +176,7 @@ const isTable = (t: unknown) => isObject(t)
   && every(t.steps, isStep)
   && every(t.problems, (p) => isObject(p) && isText(p.column) && isText(p.reason))
   && every(t.notes, isText)
-  && every(t.removed, isPair);
+  && every(t.removed, isPair) && (t.revision === undefined || Number.isInteger(t.revision));
 
 const isReport = (r: unknown) => isObject(r) && isObject(r.theme) && Array.isArray(r.filters)
   && every(r.pages, (p) => isObject(p) && isText(p.name) && every(p.visuals, isObject) && Array.isArray(p.filters))

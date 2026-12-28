@@ -28,6 +28,8 @@ export interface ImportedTable {
   columns: DataColumn[]; // after steps
   problems: ColumnProblem[]; // keyed by RAW column name
   notes: string[]; // non-blocking import notes, e.g. why a column loaded as Text
+  /** How many times its rows were updated from a file (src/data/updateTable.ts). Saved, so an update counts as a change. */
+  revision?: number;
 }
 /**
  * An imported dataset: its tables, the measures added to it (validated by src/data/measures.ts) and the report built
@@ -52,7 +54,7 @@ export function createDataset(engine: Engine): Dataset {
 }
 
 const counters = new WeakMap<Dataset, number>();
-function nextId(ds: Dataset): number {
+export function nextId(ds: Dataset): number {
   const n = (counters.get(ds) ?? 0) + 1;
   counters.set(ds, n);
   return n;
@@ -72,7 +74,7 @@ const fail = (e: unknown): never => {
 };
 
 /** Builds (or rebuilds) the shaped table from the raw table; returns the plan's columns. */
-async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: DataColumn[], steps: Step[]) {
+export async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: DataColumn[], steps: Step[]) {
   const plan = planSteps(raw, steps);
   if (!plan.ok) return plan;
   if (plan.columns.length === 0) return { ok: false as const, step: steps.length, reason: 'A table needs at least one column' };
@@ -84,8 +86,9 @@ async function buildShaped(ds: Dataset, name: string, rawTable: string, raw: Dat
 // comment='': left to guess, the reader drops every line starting with a '#'.
 const CSV_OPTIONS = 'header=true, auto_detect=true, sample_size=-1, comment=\'\'';
 
-type TextReason = 'digits' | 'dates' | 'years' | 'fractions';
-const TEXT_NOTES: Record<TextReason, (column: string) => string> = {
+/** 'kept': the caller asked for the column's text (a code such as 007 in a column that is Text already). */
+type TextReason = 'digits' | 'dates' | 'years' | 'fractions' | 'kept';
+const TEXT_NOTES: Record<Exclude<TextReason, 'kept'>, (column: string) => string> = {
   digits: (c) => `${c} loaded as Text: some values have more digits than a number column can hold.`,
   dates: (c) => `${c} loaded as Text: day and month order is ambiguous.`,
   years: (c) => `${c} loaded as Text: two-digit years don't say which century.`,
@@ -109,24 +112,27 @@ const datePart = (v: string, part: 1 | 2) =>
  * Casts every raw column to the type the model holds exactly. Zone-aware timestamps become UTC wall-clock via
  * epoch microseconds (core functions only, independent of the session zone). A column is re-read as text, with a
  * note, when a sniffed number holds a value with more than 15 significant digits (no digits are lost), or when a
- * sniffed date's day/month order isn't proven by any value (no date is guessed).
+ * sniffed date's day/month order isn't proven by any value (no date is guessed), or when it is one of `keepText`.
  */
 async function normaliseRaw(
   engine: Engine,
   rawTable: string,
   file?: string,
   n = 0,
+  keepText: ReadonlySet<string> = new Set(),
 ): Promise<{ columns: DataColumn[]; notes: string[] }> {
   const described = await engine.query(`DESCRIBE ${sqlIdent(rawTable)}`);
   const cols = described.map((r) => {
     const duck = String(r.column_type).toUpperCase();
     return { name: String(r.column_name), duck, type: duckToModelType(duck), asText: undefined as TextReason | undefined };
   });
+  const kept = file ? cols.filter((c) => c.duck !== 'VARCHAR' && keepText.has(c.name)) : [];
+  for (const c of kept) c.asText = 'kept';
   const txt = `__txt_${n}`;
   try {
-    const numbers = cols.filter((c) => c.duck === 'DOUBLE' || c.duck === 'BIGINT');
-    const dates = cols.filter((c) => DATE_TYPES.has(c.duck));
-    if (file && numbers.length + dates.length > 0) {
+    const numbers = cols.filter((c) => !c.asText && (c.duck === 'DOUBLE' || c.duck === 'BIGINT'));
+    const dates = cols.filter((c) => !c.asText && DATE_TYPES.has(c.duck));
+    if (file && numbers.length + dates.length + kept.length > 0) {
       await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(txt)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS}, all_varchar=true)`);
       for (const c of numbers) {
         const rows = await engine.query(`SELECT ${longDigits(sqlIdent(c.name))} AS n FROM ${sqlIdent(txt)}`);
@@ -180,7 +186,7 @@ async function normaliseRaw(
     }
     return {
       columns: cols.map((c) => ({ name: c.name, type: c.type })),
-      notes: cols.flatMap((c) => (c.asText ? [TEXT_NOTES[c.asText](c.name)] : [])),
+      notes: cols.flatMap((c) => (c.asText && c.asText !== 'kept' ? [TEXT_NOTES[c.asText](c.name)] : [])),
     };
   } finally {
     await dropQuietly(engine, txt);
@@ -204,7 +210,7 @@ async function register(
   return table;
 }
 
-async function dropQuietly(engine: Engine, ...tables: string[]) {
+export async function dropQuietly(engine: Engine, ...tables: string[]) {
   for (const t of tables) await engine.exec(`DROP TABLE IF EXISTS ${sqlIdent(t)}`).catch(() => {});
 }
 
@@ -220,21 +226,30 @@ export function importCsv(ds: Dataset, fileName: string, bytes: Uint8Array): Pro
   return serialised(ds, () => importCsvNow(ds, fileName, bytes));
 }
 
+/** Registers a CSV file's text; returns its path and a note on lines above the headings that are left out. */
+export async function registerCsv(engine: Engine, name: string, bytes: Uint8Array): Promise<{ file: string; leftOut: string[] }> {
+  const text = normaliseLineEnds(toUtf8(bytes));
+  const file = await registerEngineFile(engine, name, text.slice()); // registering may take the buffer away
+  const [sniffed] = await engine.query(`SELECT SkipRows AS skip, Delimiter AS d FROM sniff_csv(${sqlString(file)}, ${CSV_OPTIONS})`);
+  const leftOut = skippedLinesNote(text, Number(sniffed.skip), String(sniffed.d));
+  return { file, leftOut: leftOut ? [leftOut] : [] };
+}
+
+/** Reads a registered CSV file into a raw table, with the text of the columns named in `keepText`. */
+export async function readCsvInto(engine: Engine, rawTable: string, file: string, n: number, keepText?: ReadonlySet<string>) {
+  await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS})`);
+  return normaliseRaw(engine, rawTable, file, n, keepText);
+}
+
 async function importCsvNow(ds: Dataset, fileName: string, bytes: Uint8Array): Promise<ImportedTable> {
   const n = nextId(ds);
   const rawTable = `__raw_${n}`;
   const base = fileName.replace(/\.[^.]*$/, '') || fileName;
   const name = uniqueTableName(ds, base);
   try {
-    const text = normaliseLineEnds(toUtf8(bytes));
-    const file = await registerEngineFile(ds.engine, `import_${n}_${fileName.replace(/[\\/]/g, '_')}`, text.slice()); // registering may take the buffer away
-    const [sniffed] = await ds.engine.query(`SELECT SkipRows AS skip, Delimiter AS d FROM sniff_csv(${sqlString(file)}, ${CSV_OPTIONS})`);
-    const leftOut = skippedLinesNote(text, Number(sniffed.skip), String(sniffed.d));
-    await ds.engine.exec(
-      `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, ${CSV_OPTIONS})`,
-    );
-    const { columns, notes } = await normaliseRaw(ds.engine, rawTable, file, n);
-    return await register(ds, base, fileName, rawTable, columns, [], leftOut ? [leftOut, ...notes] : notes);
+    const { file, leftOut } = await registerCsv(ds.engine, `import_${n}_${fileName.replace(/[\\/]/g, '_')}`, bytes);
+    const { columns, notes } = await readCsvInto(ds.engine, rawTable, file, n);
+    return await register(ds, base, fileName, rawTable, columns, [], [...leftOut, ...notes]);
   } catch (e) {
     await dropQuietly(ds.engine, rawTable, name);
     return fail(e);
@@ -271,23 +286,28 @@ async function importRowsNow(
   const rawTable = `__raw_${n}`;
   const name = uniqueTableName(ds, base);
   try {
-    if (rows.length === 0) {
-      const defs = columns.map((c) => `${sqlIdent(c.name)} ${MODEL_TYPE_MAP[c.type]}`).join(', ');
-      await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} (${defs})`);
-    } else {
-      // The heading row is a placeholder (the names are given below; DuckDB can't read a heading with a line break).
-      // It must stay: without it, an empty first line of a one-column table is skipped.
-      const text = [columns.map((_, i) => `c${i}`).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))].join('\r\n') + '\r\n';
-      const file = await registerEngineFile(ds.engine, `import_${n}_rows.csv`, new TextEncoder().encode(text));
-      const types = columns.map((c) => `${sqlString(c.name)}: ${sqlString(MODEL_TYPE_MAP[c.type])}`).join(', ');
-      await ds.engine.exec(
-        `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, columns={${types}}, header=true, allow_quoted_nulls=false, delim=',', quote='"', escape='"')`,
-      );
-    }
+    await fillRows(ds.engine, rawTable, n, columns, rows);
     return await register(ds, base, source, rawTable, columns, problems);
   } catch (e) {
     await dropQuietly(ds.engine, rawTable, name);
     return fail(e);
+  }
+}
+
+/** Makes a raw table of typed rows. */
+export async function fillRows(engine: Engine, rawTable: string, n: number, columns: DataColumn[], rows: Literal[][]): Promise<void> {
+  if (rows.length === 0) {
+    const defs = columns.map((c) => `${sqlIdent(c.name)} ${MODEL_TYPE_MAP[c.type]}`).join(', ');
+    await engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} (${defs})`);
+  } else {
+    // The heading row is a placeholder (the names are given below; DuckDB can't read a heading with a line break).
+    // It must stay: without it, an empty first line of a one-column table is skipped.
+    const text = [columns.map((_, i) => `c${i}`).join(','), ...rows.map((r) => columns.map((_, i) => csvCell(r[i] ?? null)).join(','))].join('\r\n') + '\r\n';
+    const file = await registerEngineFile(engine, `import_${n}_rows.csv`, new TextEncoder().encode(text));
+    const types = columns.map((c) => `${sqlString(c.name)}: ${sqlString(MODEL_TYPE_MAP[c.type])}`).join(', ');
+    await engine.exec(
+      `CREATE OR REPLACE TABLE ${sqlIdent(rawTable)} AS SELECT * FROM read_csv(${sqlString(file)}, columns={${types}}, header=true, allow_quoted_nulls=false, delim=',', quote='"', escape='"')`,
+    );
   }
 }
 
@@ -354,6 +374,7 @@ export interface SavedTable {
   notes: string[];
   /** (lower-case name, raw column) of every column a step removed: see `removedColumns`. */
   removed: [string, string][];
+  revision?: number;
 }
 
 export const removedColumnsOf = (t: ImportedTable): [string, string][] => [...(removedColumns.get(t) ?? [])];
@@ -366,8 +387,8 @@ export function adoptTable(ds: Dataset, spec: SavedTable, fill: (rawTable: strin
     await fill(rawTable);
     const plan = await buildShaped(ds, spec.name, rawTable, spec.raw, spec.steps);
     if (!plan.ok) throw new Error(plan.reason);
-    const { name, source, raw, steps, problems, notes, removed } = spec;
-    const table: ImportedTable = { name, source, rawTable, raw, steps, columns: plan.columns, problems, notes };
+    const { name, source, raw, steps, problems, notes, removed, revision } = spec;
+    const table: ImportedTable = { name, source, rawTable, raw, steps, columns: plan.columns, problems, notes, ...(revision ? { revision } : {}) };
     removedColumns.set(table, new Map(removed));
     ds.tables.push(table);
     return table;
@@ -381,7 +402,7 @@ const ADDED = '\u0000';
  * keyed by the name it was added with (and how many earlier date steps used that name), so a rename of it is followed
  * like any other and removing an unrelated step leaves it alone.
  */
-function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
+export function shapedNames(raw: DataColumn[], steps: Step[]): Map<string, string> {
   let cols = raw.map((c) => ({ name: c.name, raw: c.name }));
   const added = new Map<string, number>();
   const add = (to: string) => {
@@ -418,7 +439,7 @@ const removedColumns = new WeakMap<ImportedTable, Map<string, string>>();
  * shaped name), or why the change is refused: it would make a measure use a different column than the one it was
  * written for (another column taking the name of a removed one).
  */
-function followColumns(
+export function followColumns(
   ds: Dataset,
   t: ImportedTable,
   before: Map<string, string>,
@@ -500,7 +521,7 @@ const relText = (r: Relationship) => `${r.fromTable}[${r.fromColumn}] to ${r.toT
  * Drops the relationships of table `t` that its new columns break: a key column renamed (`renames`, old → new name)
  * or removed, or a key whose type no longer matches the other side. Returns what it removed, for the user.
  */
-function pruneRelationships(ds: Dataset, t: ImportedTable, renames: Map<string, string>): string | undefined {
+export function pruneRelationships(ds: Dataset, t: ImportedTable, renames: Map<string, string>): string | undefined {
   const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const columnOf = (table: string, column: string) =>
     ds.tables.find((x) => eq(x.name, table))?.columns.find((c) => eq(c.name, column));
@@ -530,13 +551,13 @@ function pruneRelationships(ds: Dataset, t: ImportedTable, renames: Map<string, 
   return said.length ? said.join(' ') : undefined;
 }
 
-/** Drops the relationships to a key of `t` whose values the steps left repeated or blank, and says so. */
-async function pruneOneSides(ds: Dataset, t: ImportedTable): Promise<string> {
+/** Drops the relationships to a key of `t` whose values the steps left repeated or blank, and says so. `from`: where its rows are, when not in the table itself. */
+export async function pruneOneSides(ds: Dataset, t: ImportedTable, from?: string): Promise<string> {
   const said: string[] = [];
   for (const r of ds.relationships.filter((x) => x.toTable.toLowerCase() === t.name.toLowerCase())) {
     const c = t.columns.find((x) => x.name.toLowerCase() === r.toColumn.toLowerCase());
     if (!c) continue;
-    const problem = await oneSideProblem(ds, { table: t, column: c.name, type: c.type });
+    const problem = await oneSideProblem(ds, { table: t, column: c.name, type: c.type }, from);
     if (!problem) continue;
     ds.relationships = ds.relationships.filter((x) => x !== r);
     said.push(`The relationship ${relText(r)} was removed: ${problem}`);
@@ -545,11 +566,11 @@ async function pruneOneSides(ds: Dataset, t: ImportedTable): Promise<string> {
 }
 
 /** Keeps the mark of a date table on its column, or takes it away when the steps left the days incomplete, and says so. */
-async function pruneDateMark(ds: Dataset, t: ImportedTable, renames: Map<string, string>): Promise<string | undefined> {
+export async function pruneDateMark(ds: Dataset, t: ImportedTable, renames: Map<string, string>, from?: string): Promise<string | undefined> {
   const mark = ds.dateMarks?.find((m) => m.table.toLowerCase() === t.name.toLowerCase());
   if (!mark) return undefined;
   const now = { table: t.name, column: renames.get(mark.column) ?? mark.column };
-  const problem = await dateMarkProblem(ds, now);
+  const problem = await dateMarkProblem(ds, now, from);
   ds.dateMarks = ds.dateMarks!.flatMap((m) => (m !== mark ? [m] : problem ? [] : [now]));
   return problem && `${t.name} is no longer marked as a date table: ${problem}.`;
 }
@@ -583,6 +604,22 @@ async function effectOf(ds: Dataset, t: ImportedTable, step: Step): Promise<Step
   };
 }
 
+/** How many values of a column a type change can't convert exactly; `from` is the table's SQL. */
+export async function unconvertible(engine: Engine, from: string, step: Extract<Step, { kind: 'changeType' }>): Promise<number> {
+  const col = sqlIdent(step.column);
+  const cast = `TRY_CAST(${col} AS ${MODEL_TYPE_MAP[step.to]})`;
+  // A Fixed decimal number with more than 15 significant digits can't be shown exactly, so it counts as not converted.
+  const tooBig =
+    step.to === 'decimal'
+      ? ` OR length(ltrim(regexp_replace(rtrim(CAST(${cast} AS VARCHAR), '0'), '[^0-9]', '', 'g'), '0')) > 15`
+      : step.to === 'int64'
+        ? // Beyond 2^53 the grid can't hold a whole number exactly.
+          ` OR ${cast} > ${Number.MAX_SAFE_INTEGER} OR ${cast} < -${Number.MAX_SAFE_INTEGER}`
+        : '';
+  const rows = await engine.query(`SELECT COUNT(*) FILTER (WHERE ${col} IS NOT NULL AND (${cast} IS NULL${tooBig})) AS n FROM ${from}`);
+  return Number(rows[0].n);
+}
+
 export async function applyStep(ds: Dataset, table: string, step: Step): Promise<StepResult> {
   const t = findTable(ds, table);
   const steps = [...t.steps, step];
@@ -590,20 +627,7 @@ export async function applyStep(ds: Dataset, table: string, step: Step): Promise
   if (!plan.ok) return { ok: false, reason: plan.reason };
   if (step.kind === 'changeType') {
     try {
-      const col = sqlIdent(step.column);
-      const cast = `TRY_CAST(${col} AS ${MODEL_TYPE_MAP[step.to]})`;
-      // A Fixed decimal number with more than 15 significant digits can't be shown exactly, so it counts as not converted.
-      const tooBig =
-        step.to === 'decimal'
-          ? ` OR length(ltrim(regexp_replace(rtrim(CAST(${cast} AS VARCHAR), '0'), '[^0-9]', '', 'g'), '0')) > 15`
-          : step.to === 'int64'
-            ? // Beyond 2^53 the grid can't hold a whole number exactly.
-              ` OR ${cast} > ${Number.MAX_SAFE_INTEGER} OR ${cast} < -${Number.MAX_SAFE_INTEGER}`
-            : '';
-      const rows = await ds.engine.query(
-        `SELECT COUNT(*) FILTER (WHERE ${col} IS NOT NULL AND (${cast} IS NULL${tooBig})) AS n FROM ${sqlIdent(t.name)}`,
-      );
-      const bad = Number(rows[0].n);
+      const bad = await unconvertible(ds.engine, sqlIdent(t.name), step);
       if (bad > 0) {
         return {
           ok: false,
@@ -640,7 +664,7 @@ export async function removeStep(ds: Dataset, table: string, index: number): Pro
 }
 
 /** Names of the raw columns that still feed a shaped column after `steps`, on their own or through a column made from them. */
-function liveRawColumns(t: ImportedTable): Set<string> {
+export function liveRawColumns(t: ImportedTable): Set<string> {
   const live = new Set(shapedNames(t.raw, t.steps).keys());
   t.steps.forEach((s, i) => {
     const used = s.kind === 'datePart' || s.kind === 'split' ? [s.column] : s.kind === 'unpivot' ? s.columns

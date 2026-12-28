@@ -67,14 +67,14 @@ function check(ds: Dataset, many: ColumnRef, one: ColumnRef): { many: Resolved; 
 
 /**
  * Why `one` can't be the one side, from its data: every row needs a value, and the values must be unique (text
- * compared ignoring case, as the engine matches keys).
+ * compared ignoring case, as the engine matches keys). `from`: where the rows are, when not in the table itself.
  */
-export async function oneSideProblem(ds: Dataset, one: Resolved): Promise<string | undefined> {
+export async function oneSideProblem(ds: Dataset, one: Resolved, from = one.table.name): Promise<string | undefined> {
   const c = sqlIdent(one.column);
   const text = one.type === 'string';
   const key = text ? `lower(${c})` : c;
   const name = ref(one.table.name, one.column);
-  const t = sqlIdent(one.table.name);
+  const t = sqlIdent(from);
   const [dup] = await ds.engine.query(
     `SELECT CAST(min(${c}) AS VARCHAR) AS v, COUNT(*) AS n FROM ${t} WHERE ${c} IS NOT NULL GROUP BY ${key} HAVING COUNT(*) > 1 ORDER BY n DESC, ${key} LIMIT 1`,
   );

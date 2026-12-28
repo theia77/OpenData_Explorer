@@ -743,6 +743,7 @@ a.odx-btn { text-decoration: none; }
 
 /* Data view */
 .odx-dataview { flex: 1; min-height: 0; display: flex; }
+.odx-dataview__toast { position: relative; }
 .odx-dataview__main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .odx-dataview__banner { flex: none; padding: var(--odx-s-3) var(--odx-s-4) 0; }
 .odx-dataview__tools { flex: none; display: flex; flex-wrap: wrap; gap: var(--odx-s-1); padding: var(--odx-s-2) var(--odx-s-4); }
@@ -1227,6 +1228,15 @@ a.odx-btn { text-decoration: none; }
 }
 .odx-merge__preview p { margin: 0; }
 .odx-merge__preview p + p { margin-top: var(--odx-s-1); }
+/* Update data: the file chosen, and the choices about the rows and columns there now. */
+.odx-newfile__file { display: flex; align-items: center; flex-wrap: wrap; gap: var(--odx-s-2) var(--odx-s-3); font-size: var(--odx-fs-md); overflow-wrap: anywhere; }
+.odx-newfile__mode, .odx-newfile__columns { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--odx-s-2); }
+.odx-newfile__mode legend, .odx-newfile__columns legend { padding: 0; margin-bottom: var(--odx-s-2); font-size: var(--odx-fs-md); font-weight: 500; }
+.odx-newfile__mode label { display: flex; align-items: flex-start; gap: var(--odx-s-2); font-size: var(--odx-fs-md); cursor: pointer; }
+.odx-newfile__mode input { margin: 3px 0 0; accent-color: var(--odx-accent); }
+.odx-newfile__mode small { display: block; color: var(--odx-text-2); font-size: var(--odx-fs-sm); }
+.odx-newfile__status:empty { display: none; }
+.odx-newfile__warning { font-weight: 600; }
 .odx-append__table { display: flex; align-items: center; gap: var(--odx-s-2); min-height: 34px; font-size: var(--odx-fs-md); }
 .odx-append__table input { margin: 0; accent-color: var(--odx-accent); }
 .odx-append__order {

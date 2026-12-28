@@ -8,7 +8,7 @@ export const SIMPLE_VISUALS: readonly BuilderVisualType[] = [
 
 /** What simple mode leaves in the ribbon, by tab. A trailing * keeps every command starting so. */
 const KEPT: Record<string, readonly string[]> = {
-  home: ['paste', 'cut', 'copy', 'add-data', 'enter-data', 'new-visual', 'text-box', 'quick-measure', 'ask-ai', 'export', 'save-account', 'share', 'show-all'],
+  home: ['paste', 'cut', 'copy', 'add-data', 'update-data', 'enter-data', 'new-visual', 'text-box', 'quick-measure', 'ask-ai', 'export', 'save-account', 'share', 'show-all'],
   insert: ['new-page', ...SIMPLE_VISUALS.map((t) => `insert-${t}`), 'image'],
   design: ['theme-*', 'page-size'],
   view: ['simple-mode', 'page-view', 'pane-filters', 'pane-viz', 'pane-data'],
