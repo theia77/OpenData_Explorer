@@ -3,13 +3,13 @@ import { STACKED_AREAS } from '../../builder/roles';
 import { boolProp, numProp } from '../theme';
 import { percent } from './additive';
 import {
-  axisStyle, chartLegend, chartModel, EChart, highlightOnClick, legendGrid, SELECTED_BORDER, valueText, type ChartModel,
+  axisStyle, chartLegend, chartModel, highlightOnClick, legendGrid, SELECTED_BORDER, valueText, type ChartModel,
 } from './BarColumn';
-import { Placeholder, Spinner } from './Placeholder';
+import { Chart, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
 import { shares } from './Stacked';
-import { extrasOf, forecastSeries, readOut, trendSeries, WithNotes } from './trendLines';
-import { fieldFormat, roleItems, useVisualData } from './useVisualData';
+import { extrasOf, forecastSeries, NO_EXTRAS, readOut, trendSeries } from './trendLines';
+import { fieldFormat, roleItems, useVisualData, type ReadyData } from './useVisualData';
 
 /** How opaque an area chart's fill is (Power BI draws it light, so overlapping series stay readable). */
 export const AREA_OPACITY = 0.35;
@@ -21,12 +21,13 @@ const STACKED_OPACITY = 0.7;
  * category is drawn on a continuous axis (with categoryAxis start/end as its range).
  */
 export function Line(props: VisualProps) {
-  const data = useVisualData(props, { chart: 'filter' });
-  if (data.status === 'loading') return <Spinner />;
-  if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
+  return <Chart props={props} data={useVisualData(props, { chart: 'filter' })} draw={drawLines} />;
+}
+
+function drawLines(props: VisualProps, data: ReadyData, shared?: Shared): Drawn | { unsupported: string } {
   // Another visual's highlight arrives as a filter (no overlay); the source keeps all points, selected ones emphasised.
-  const m = chartModel(props, data);
-  if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
+  const m = chartModel(props, data, shared);
+  if ('unsupported' in m) return m;
 
   const objs = props.visual.objects;
   const { type } = props.visual;
@@ -34,10 +35,10 @@ export function Line(props: VisualProps) {
   const area = type === 'areaChart' || stacked;
   const full = type === 'hundredPercentStackedAreaChart';
   const parts = full ? shares(m.series) : undefined;
-  if (full && !parts) return <Placeholder reason="a 100% chart with negative values" />;
+  if (full && !parts) return { unsupported: 'a 100% chart with negative values' };
   const st = axisStyle(props);
   const continuous = !stacked && m.categories.length > 0 && m.categories.every((c) => typeof c === 'number');
-  const extras = extrasOf(props, m);
+  const extras = shared ? NO_EXTRAS : extrasOf(props, m);
   // A forecast adds its own categories to the right.
   const categories = [...m.categories, ...(extras.forecast?.categories ?? [])];
   const catFs = fieldFormat(props.project.model, roleItems(data.spec, 'Category')[0].field);
@@ -45,8 +46,8 @@ export function Line(props: VisualProps) {
   const categoryAxis = continuous
     ? {
       type: 'value',
-      min: numProp(objs, 'categoryAxis', 'start') ?? 'dataMin',
-      max: numProp(objs, 'categoryAxis', 'end') ?? 'dataMax',
+      min: numProp(objs, 'categoryAxis', 'start') ?? (shared ? Math.min(...m.categories as number[]) : 'dataMin'),
+      max: numProp(objs, 'categoryAxis', 'end') ?? (shared ? Math.max(...m.categories as number[]) : 'dataMax'),
       axisLabel: { ...st.categoryLabel, formatter: (v: number) => categoryText[categories.indexOf(v)] ?? String(v) },
       splitLine: { show: false },
     }
@@ -80,7 +81,7 @@ export function Line(props: VisualProps) {
     ...(stacked ? { stack: 'all', stackStrategy: 'all' } : {}),
     ...(area ? { areaStyle: { color: s.color, opacity: stacked ? STACKED_OPACITY : AREA_OPACITY } } : {}),
   });
-  const legend = chartLegend(props, m);
+  const legend = shared ? undefined : chartLegend(props, m);
   const place = continuous ? (i: number) => categories[i] : undefined;
   const more = Boolean(extras.trends || extras.forecast);
   const option = {
@@ -97,7 +98,7 @@ export function Line(props: VisualProps) {
     ...(legend ? { legend } : {}),
     xAxis: categoryAxis,
     yAxis: {
-      type: 'value', show: st.showValueAxis, ...(parts ? { min: 0, max: 1, interval: 0.25 } : {}),
+      type: 'value', show: st.showValueAxis, ...(parts ? { min: 0, max: 1, interval: shared ? 0.5 : 0.25 } : shared?.scale),
       axisLabel: { ...st.valueLabel, formatter: parts ? (v: number) => `${Math.round(v * 100)}%` : m.valueAxisLabel },
       splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
     },
@@ -108,9 +109,5 @@ export function Line(props: VisualProps) {
     ],
   };
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
-  return (
-    <WithNotes notes={extras.notes}>
-      <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />
-    </WithNotes>
-  );
+  return { option, notes: extras.notes, onClick: m.legend ? undefined : highlightOnClick(props, data.spec, m.categories) };
 }

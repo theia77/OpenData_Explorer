@@ -1,4 +1,4 @@
-import { isElement, isSlicer, LEGEND_CHARTS } from '../builder/roles';
+import { isElement, isSlicer, LEGEND_CHARTS, SMALL_MULTIPLES } from '../builder/roles';
 import { sqlIdent, sqlString } from '../engine/engine';
 import type { DaxExpr } from '../dax/ast';
 import { compileQuery, type VisualQuery } from '../dax/compile';
@@ -28,8 +28,9 @@ export interface InteractionState {
 
 export interface RoleItem { key: string; field: FieldRef; displayName: string }
 /**
- * `categoryQuery` (charts with a legend): the categories in display order, each with its own label and its value of
- * the Y measure at category level; `query` then gives the value per category and series (see src/query/series.ts).
+ * `categoryQuery` (charts with a legend, or split into small multiples): the categories in display order, each with its own label and its value of
+ * the Y measure at category level; `query` then gives the value per category and series (see src/query/series.ts and
+ * smallMultiples.ts).
  */
 export interface VisualSpec {
   query: VisualQuery;
@@ -50,6 +51,7 @@ const fail = (reason: string): never => { throw new UnsupportedError(reason); };
 const CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart']);
 export type RoleUse = 'group' | 'measure' | 'auto';
 const CHART_ROLES: Record<string, RoleUse> = { Category: 'group', Series: 'group', Y: 'measure' };
+const SPLIT_ROLES: Record<string, RoleUse> = { ...CHART_ROLES, Rows: 'group' };
 const COMBO_ROLES: Record<string, RoleUse> = { ...CHART_ROLES, Y2: 'measure' };
 const PIE_ROLES: Record<string, RoleUse> = { Category: 'group', Y: 'measure' };
 /** The roles each visual type accepts, in grouping order; 'auto' puts columns in groups and the rest in measures. */
@@ -61,8 +63,8 @@ export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleU
   advancedSlicerVisual: { Values: 'group' },
   listSlicer: { Values: 'group' },
   textSlicer: { Values: 'group' },
-  stackedAreaChart: CHART_ROLES,
-  hundredPercentStackedAreaChart: CHART_ROLES,
+  stackedAreaChart: SPLIT_ROLES,
+  hundredPercentStackedAreaChart: SPLIT_ROLES,
   ribbonChart: CHART_ROLES,
   waterfallChart: PIE_ROLES,
   funnel: PIE_ROLES,
@@ -72,16 +74,16 @@ export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleU
   keyDriversVisual: { Target: 'group', ExplainBy: 'group' },
   decompositionTreeVisual: { Analyze: 'measure', ExplainBy: 'group' },
   gauge: { Y: 'measure', MinValue: 'measure', MaxValue: 'measure', TargetValue: 'measure' },
-  clusteredBarChart: CHART_ROLES,
-  clusteredColumnChart: CHART_ROLES,
-  barChart: CHART_ROLES,
-  columnChart: CHART_ROLES,
-  hundredPercentStackedBarChart: CHART_ROLES,
-  hundredPercentStackedColumnChart: CHART_ROLES,
+  clusteredBarChart: SPLIT_ROLES,
+  clusteredColumnChart: SPLIT_ROLES,
+  barChart: SPLIT_ROLES,
+  columnChart: SPLIT_ROLES,
+  hundredPercentStackedBarChart: SPLIT_ROLES,
+  hundredPercentStackedColumnChart: SPLIT_ROLES,
   lineClusteredColumnComboChart: COMBO_ROLES,
   lineStackedColumnComboChart: COMBO_ROLES,
-  lineChart: CHART_ROLES,
-  areaChart: CHART_ROLES,
+  lineChart: SPLIT_ROLES,
+  areaChart: SPLIT_ROLES,
   pieChart: PIE_ROLES,
   donutChart: PIE_ROLES,
   scatterChart: { Category: 'group', X: 'measure', Y: 'measure' },
@@ -355,6 +357,17 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
     if (by) fail(`legend field ${roles.Series[0].field.name}, which is sorted by column ${by}`);
   }
 
+  const split = SMALL_MULTIPLES.has(visual.type) && roles.Rows !== undefined;
+  if (split) {
+    if (!roles.Category) fail('small multiples without an X axis field');
+    if (!roles.Y?.length) fail('small multiples without a value');
+    if (roles.Rows.length > 1) fail('small multiples by several fields');
+    const f = roles.Rows[0].field;
+    if ([...roles.Category, ...(roles.Series ?? [])].some((x) => sameField(x.field, f))) fail(`small multiples by ${f.name}, which the chart already shows`);
+    const by = b.column(f).sortByColumn;
+    if (by) fail(`small multiples by ${f.name}, which is sorted by column ${by}`);
+  }
+
   // Report, page and visual filters.
   const levels: [FilterDef[], boolean][] = [[report.filters, false], [page.filters, false], [visual.filters, true]];
   let topN: { field: FieldRef; cond: Extract<Condition, { op: 'topn' }> } | undefined;
@@ -441,19 +454,21 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
     if ('unsupported' in compiled) throw new UnsupportedError(compiled.reason);
     return q;
   };
-  if (legend) {
+  if (legend || split) {
     // The categories, sorted as asked, come from the measure at category level (Power BI sorts a legend chart by the
     // category's total); the values per category and series are listed by series, then category.
-    if (b.measureFilters.length) fail('visual filter on a measure in a chart with a legend');
-    if (sort.some((x) => x.key === roles.Series[0].key)) fail('sort by the legend field');
+    if (b.measureFilters.length) fail(`visual filter on a measure in ${split ? 'small multiples' : 'a chart with a legend'}`);
+    if (legend && sort.some((x) => x.key === roles.Series[0].key)) fail('sort by the legend field');
+    if (split && sort.some((x) => x.key === roles.Rows[0].key)) fail('sort by the small multiples field');
     // The line of a combo chart is not split by the legend, so its values come from the category level too.
     const shown = new Set([...roles.Y, ...(roles.Y2 ?? [])].map((x) => x.key));
     const categoryQuery = check({ groupBy: [b.groupBy[0]], measures: b.measures.filter((m) => shown.has(m.key)), filters: b.filters, measureFilters: [], orderBy });
     const query = check({
       groupBy: b.groupBy, measures: b.measures, filters: b.filters, measureFilters: [],
-      orderBy: [{ key: roles.Series[0].key, dir: 'asc', nulls: 'first' }, { key: roles.Category[0].key, dir: 'asc', nulls: 'first' }],
+      orderBy: [...(split ? roles.Rows : []), ...(roles.Series ?? []), ...roles.Category].map((x) => ({ key: x.key, dir: 'asc' as const, nulls: 'first' as const })),
     });
-    return { query, roles, categoryQuery };
+    // "Export data" writes the fields in this order: the one the chart is split by comes first, as its rows do.
+    return { query, roles: split ? { Rows: roles.Rows, ...roles } : roles, categoryQuery };
   }
   if (visual.type === 'pivotTable') return { ...matrixQueries(b, visual, roles, sort, check), roles };
   const query = check({

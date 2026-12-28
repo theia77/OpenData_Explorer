@@ -8,7 +8,7 @@ import type { AggFn, Condition, FieldRef, FilterDef, Page, Projection, Report, T
 import { drillFields } from '../query/drill';
 import { friendlyName } from './names';
 import { lit, propsOf, solid, withProp } from './pbir';
-import { DRILL_LEVELS, FORMAT_SPEC, isBuilderType, isElement, labelOfType, LEGEND_CHARTS, ROLE_SPEC, type BuilderVisualType, type RoleSpec } from './roles';
+import { DRILL_LEVELS, FORMAT_SPEC, isBuilderType, isElement, labelOfType, LEGEND_CHARTS, ROLE_SPEC, SMALL_MULTIPLES, type BuilderVisualType, type RoleSpec } from './roles';
 
 export * from './names';
 export * from './roles';
@@ -240,7 +240,7 @@ export function autoTitle(v: Visual): string {
     case 'pivotTable': values = names('Values'); groups = [...names('Rows'), ...names('Columns')]; break;
     case 'kpi': values = [...names('Indicator'), ...names('Goal')]; groups = names('TrendLine'); break;
     case 'textbox': break;
-    default: values = [...names('Y'), ...names('Y2')]; groups = [...names('Category').slice(0, 1), ...names('Series')];
+    default: values = [...names('Y'), ...names('Y2')]; groups = [...names('Category').slice(0, 1), ...names('Series'), ...(SMALL_MULTIPLES.has(v.type) ? names('Rows') : [])];
   }
   const head = joinNames(values);
   if (groups.length === 0) return head;
@@ -286,11 +286,17 @@ function checkRoles(type: string, roles: Record<string, Projection[]>): void {
   if (LEGEND_CHARTS.has(type) && (roles.Series?.length ?? 0) > 0 && (roles.Y?.length ?? 0) > 1) {
     fail('A chart with a Legend takes only one Y axis value: remove the Legend field or the extra values first');
   }
+  const by = SMALL_MULTIPLES.has(type) ? roles.Rows?.[0] : undefined;
+  if (by && [...(roles.Category ?? []), ...(roles.Series ?? [])].some((p) => sameFieldRef(p.field, by.field))) {
+    fail(`The chart already shows ${projectionName(by)}: small multiples need another field`);
+  }
 }
 
 const inRole = (v: Visual, role: string, f: FieldRef) => (v.roles[role] ?? []).some((p) => sameFieldRef(p.field, f));
+/** The well splits the chart's values (a Legend, or small multiples), so it is nothing to sort by. */
+export const splits = (type: string, role: string) => (role === 'Series' && LEGEND_CHARTS.has(type)) || (role === 'Rows' && SMALL_MULTIPLES.has(type));
 const sortable = (v: Visual, f: FieldRef) =>
-  Object.keys(v.roles).some((role) => inRole(v, role, f) && !(role === 'Series' && LEGEND_CHARTS.has(v.type)));
+  Object.keys(v.roles).some((role) => inRole(v, role, f) && !splits(v.type, role));
 
 /** The visual with new roles (empty roles dropped), its title following and a sort on a removed field dropped. */
 function withRoles(v: Visual, roles: Record<string, Projection[]>, check = true): Visual {
@@ -384,6 +390,8 @@ export function suggestRole(visual: Visual, field: FieldRef, model: Model): stri
   const numeric = isNumericField(model, field);
   const rank = (s: RoleSpec) => (s.accepts === 'any' ? 1 : (s.accepts === 'value') === numeric ? 0 : 2);
   const fits = ROLE_SPEC[visual.type].filter((s) => {
+    // Splitting a chart up is asked for, never guessed.
+    if (s.role === 'Rows' && SMALL_MULTIPLES.has(visual.type)) return false;
     try {
       addToVisual(visual, s.role, field, model);
       return true;
@@ -596,10 +604,18 @@ export function changeType(r: Report, visual: string, type: BuilderVisualType): 
   return mapVisual(r, visual, (v) => {
     if (isElement(type) !== isElement(v.type)) fail(`A ${typeLabel(v.type)} can't become a ${typeLabel(type)}`);
     const old = isBuilderType(v.type) ? ROLE_SPEC[v.type].map((s) => s.role) : Object.keys(v.roles);
+    const wasSplit = SMALL_MULTIPLES.has(v.type) && v.roles.Rows !== undefined;
     const all = old.flatMap((role) => v.roles[role] ?? []);
     const used = new Set<number>();
     const roles: Record<string, Projection[]> = {};
+    // A chart stays split by the same field, and nothing else becomes one.
+    const splitBy = SMALL_MULTIPLES.has(type) && wasSplit ? all.indexOf(v.roles.Rows![0]) : -1;
+    if (splitBy >= 0) used.add(splitBy);
     for (const spec of ROLE_SPEC[type]) {
+      if (spec.role === 'Rows' && SMALL_MULTIPLES.has(type)) {
+        if (splitBy >= 0) roles.Rows = [all[splitBy]];
+        continue;
+      }
       // Several fields go on an axis only if they were levels of one: a table's second column is a legend.
       let room = spec.max === DRILL_LEVELS ? Math.max(1, drillFields(v).length) : spec.max ?? Infinity;
       if (spec.role === 'Series' && LEGEND_CHARTS.has(type) && (roles.Y?.length ?? 0) > 1) room = 0;
@@ -675,6 +691,7 @@ export function setSort(r: Report, visual: string, sort: { field: FieldRef; dir:
     if (sort === null) return { ...v, sort: [] };
     const role = Object.keys(v.roles).find((x) => inRole(v, x, sort.field)) ?? fail(`${sort.field.name} is not in the visual`);
     if (role === 'Series' && LEGEND_CHARTS.has(v.type)) fail("A chart can't be sorted by its Legend field");
+    if (splits(v.type, role)) fail("A chart can't be sorted by its Small multiples field");
     const field = v.roles[role].find((p) => sameFieldRef(p.field, sort.field))!.field;
     return { ...v, sort: [{ field, dir: sort.dir }] };
   });

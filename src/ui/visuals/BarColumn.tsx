@@ -16,9 +16,9 @@ import { sameFieldRef } from '../../builder/report';
 import { STACKED_AREAS, STACKED_CHARTS } from '../../builder/roles';
 import type { FieldRef } from '../../report/types';
 import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
-import { Placeholder, Spinner } from './Placeholder';
+import { Chart, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
-import { extrasOf, trendSeries, WithNotes } from './trendLines';
+import { extrasOf, NO_EXTRAS, trendSeries } from './trendLines';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
 
 echarts.use([BarChart, CustomChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
@@ -87,7 +87,7 @@ export const valueText = (v: Literal, fs: string | undefined, grouping: VisualPr
 export const measureKey = (f: FieldRef) => `${f.kind === 'aggregation' ? f.fn : f.kind}(${f.table}.${f.name})`;
 
 /** Builds the chart model from the query result(s), or the reason the chart cannot be drawn exactly. */
-export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { unsupported: string } {
+export function chartModel(props: VisualProps, data: ReadyData, shared?: Shared): ChartModel | { unsupported: string } {
   const { project, visual, grouping } = props;
   const { spec, result, highlighted, selected } = data;
   const objs = visual.objects;
@@ -134,7 +134,7 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
     const painted = paintsBars(visual) ? paintOf(visual, 'fill') : undefined;
     const by = painted && [...ys, ...roleItems(spec, 'Y2')].find((y) => sameFieldRef(y.field, painted.by));
     const follows = by && result.rows.map((r) => r[by.key] ?? null);
-    const range = follows && rangeOfValues(follows);
+    const range = follows && rangeOfValues(shared ? shared.rows.map((r) => r[by.key]) : follows);
     series = ys.map((y, i) => {
       const values = result.rows.map((r) => r[y.key] ?? null);
       const fs = fieldFormat(project.model, y.field);
@@ -169,7 +169,7 @@ export function chartModel(props: VisualProps, data: ReadyData): ChartModel | { 
     const v = s.values[i];
     return t + (typeof v === 'number' ? Math.abs(v) : 0);
   }, 0)));
-  const axisMax = STACKED_CHARTS.has(visual.type) || STACKED_AREAS.has(visual.type) || visual.type === 'ribbonChart' ? stackMax() : Math.max(0, ...series.map((s) => scaleMaxOf(s.values)));
+  const axisMax = shared?.axisMax !== undefined ? shared.axisMax : STACKED_CHARTS.has(visual.type) || STACKED_AREAS.has(visual.type) || visual.type === 'ribbonChart' ? stackMax() : Math.max(0, ...series.map((s) => scaleMaxOf(s.values)));
   const axisFs = series[0]?.formatString ?? fieldFormat(project.model, ys[0].field);
   // Labels are formatted later, inside the chart: a format that cannot be honoured (it depends on the series'
   // display unit, not on the value) fails the whole chart now.
@@ -270,11 +270,12 @@ export function barItem(value: Literal, color: string | undefined, selected: boo
 
 /** Clustered bar (horizontal) and column (vertical) charts. */
 export function BarColumn(props: VisualProps) {
-  const data = useVisualData(props, { chart: 'split' });
-  if (data.status === 'loading') return <Spinner />;
-  if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
-  const m = chartModel(props, data);
-  if ('unsupported' in m) return <Placeholder reason={m.unsupported} />;
+  return <Chart props={props} data={useVisualData(props, { chart: 'split' })} draw={drawBars} />;
+}
+
+function drawBars(props: VisualProps, data: ReadyData, shared?: Shared): Drawn | { unsupported: string } {
+  const m = chartModel(props, data, shared);
+  if ('unsupported' in m) return m;
 
   const horizontal = props.visual.type === 'clusteredBarChart';
   const st = axisStyle(props);
@@ -283,7 +284,7 @@ export function BarColumn(props: VisualProps) {
     axisLabel: { ...st.categoryLabel }, axisTick: { show: false },
   };
   const valueAxis = {
-    type: 'value', show: st.showValueAxis,
+    type: 'value', show: st.showValueAxis, ...shared?.scale,
     axisLabel: { ...st.valueLabel, formatter: m.valueAxisLabel },
     splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
   };
@@ -313,11 +314,11 @@ export function BarColumn(props: VisualProps) {
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
     ...onAxis(1),
   }));
-  const legend = chartLegend(props, m);
-  const extras = extrasOf(props, m);
+  const legend = shared ? undefined : chartLegend(props, m);
+  const extras = shared ? NO_EXTRAS : extrasOf(props, m);
   const top = horizontal ? 4 : 20;
   const option = {
-    grid: legendGrid(props, legend, { left: 4, right: horizontal ? 48 : 8, top, bottom: 4 }),
+    grid: legendGrid(props, legend, { left: 4, right: !horizontal ? 8 : shared && !st.showDataLabels ? 14 : 48, top: shared && !st.showDataLabels ? 6 : top, bottom: 4 }),
     tooltip: { trigger: 'item' },
     ...(legend ? { legend } : {}),
     xAxis: horizontal ? valueAxis : categoryAxes,
@@ -325,9 +326,5 @@ export function BarColumn(props: VisualProps) {
     series: [...base, ...highlights, ...trendSeries(props, m, extras.trends)],
   };
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
-  return (
-    <WithNotes notes={extras.notes}>
-      <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />
-    </WithNotes>
-  );
+  return { option, notes: extras.notes, onClick: m.legend ? undefined : highlightOnClick(props, data.spec, m.categories) };
 }
