@@ -109,6 +109,7 @@ export const Shapes = make('Shapes');
 export const ClipboardPaste = make('ClipboardPaste');
 export const Cut = make('Cut');
 export const EnterData = make('EnterData');
+export const History = make('History');
 export const UpdateData = make('UpdateData');
 export const FormatPainter = make('FormatPainter');
 export const Gauge = make('Gauge');

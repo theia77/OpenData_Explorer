@@ -5,7 +5,7 @@ import { openOdx, saveOdx, savedSignature, type SavedView } from '../../data/odx
 import { datasetProject } from '../../data/workspace';
 import type { Engine } from '../../engine/engine';
 import { autoGapMs, autoLoads, type Person, type Room } from '../../sync/live';
-import { ConflictError, openReport, saveReport, type ReportRow } from '../../sync/reports';
+import { ConflictError, openReport, saveReport, type ReportRow, type ReportVersion } from '../../sync/reports';
 import { confirmDialog } from '../kit';
 import { useAccount } from './context';
 
@@ -244,8 +244,44 @@ export function useCloudReport(o: Options) {
     await load(newer);
   };
 
+  /**
+   * Makes an earlier version the current one. What is here now, unsaved changes included, becomes an earlier version
+   * first. Throws what went wrong; nothing has changed then, except that unsaved changes may have been saved.
+   */
+  const restore = async (version: ReportVersion) => {
+    const { ds } = o;
+    if (!ds || !account || !link || !writable || !o.createEngine || !o.onReload) return;
+    if (o.savingNow.current) throw new Error('The report is being saved. Try again in a moment.');
+    o.savingNow.current = true;
+    o.setSaving(true);
+    let opened: Dataset | undefined;
+    try {
+      const backend = await account.backend();
+      const bytes = await backend.getFile(version.path);
+      const back = await openOdx(bytes, o.createEngine); // before anything is replaced: a damaged file never is
+      opened = back.ds;
+      let ref = { id: link.id, version: link.version };
+      if (o.unsaved) {
+        const view = o.viewNow();
+        const signature = savedSignature(ds, view);
+        const row = await saveReport(backend, link.userId, { name: link.name, bytes: await saveOdx(ds, view), ref });
+        ref = { id: row.id, version: row.version };
+        setLink({ ...link, version: row.version });
+        o.setSavedAs(signature);
+      }
+      const row = await saveReport(backend, link.userId, { name: link.name, bytes, ref, keep: true });
+      room.current?.saved();
+      opened = undefined;
+      o.onReload({ ...datasetProject(back.ds, row.name), saved: back.view, cloud: { ...link, version: row.version } });
+    } finally {
+      void opened?.engine.close().catch(() => {});
+      o.savingNow.current = false;
+      o.setSaving(false);
+    }
+  };
+
   return {
-    account, link, watched, writable, others, save, loadNewer, gone: elsewhere === 'gone',
+    account, link, watched, restore, writable, others, save, loadNewer, gone: elsewhere === 'gone',
     /** A newer version that needs a decision. */
     offer: newer !== undefined && !waiting,
   };

@@ -26,7 +26,7 @@ import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
 import { ApplySlicers, FileCode, Formats, SimpleMode, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, UpdateData, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileSpreadsheet, FileText, House, Table, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, CloudUpload, History, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -42,6 +42,7 @@ import { pickSaveTarget } from '../app/saveFile';
 import type { Engine } from '../engine/engine';
 import { OthersHere } from './account/OthersHere';
 import { ShareDialog } from './account/ShareDialog';
+import { HistoryDialog } from './account/HistoryDialog';
 import { useCloudReport } from './account/useCloudReport';
 import type { Measure } from '../model/types';
 import type { Bookmark, FieldRef, Report, Visual } from '../report/types';
@@ -303,6 +304,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   stateNow.current = state;
   const savingNow = useRef(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const signature = ds && savedSignature(ds, viewOf(state));
   /** Drops the recovery copy, when the work is left behind on purpose. */
@@ -986,6 +988,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     ...(ds ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void save(), disabled: saving }] : []),
     ...(ds && account && !linked ? [{ label: 'Save to account', icon: <CloudUpload size={16} aria-hidden="true" />, onSelect: () => void saveToAccount(), disabled: saving }] : []),
     ...(ds && canShare ? [{ label: 'Share', icon: <Share2 size={16} aria-hidden="true" />, onSelect: () => setShareOpen(true) }] : []),
+    ...(ds && linked ? [{ label: 'Version history', icon: <History size={16} aria-hidden="true" />, onSelect: () => setHistoryOpen(true), disabled: saving }] : []),
     ...(ds && linked ? [{ label: 'Save a copy to this computer', icon: <Download size={16} aria-hidden="true" />, onSelect: () => void saveFile(), disabled: saving }] : []),
     ...(folder ? [{ label: 'Save', icon: <Save size={16} aria-hidden="true" />, onSelect: () => void saveFolder(), disabled: !folderUnsaved || saving }] : []),
     ...(ds ? [{ label: simple ? 'Show all tools' : 'Simple mode', icon: <SimpleMode size={16} aria-hidden="true" />, onSelect: toggleSimple }] : []),
@@ -1272,6 +1275,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
             </div>
           )}
           {askOpen && account && ds && <AskDialog account={account} model={model} onPlan={addPlan} onClose={() => setAskOpen(false)} />}
+          {historyOpen && link && <HistoryDialog reportId={link.id} name={link.name} onRestore={cloud.restore} onClose={() => setHistoryOpen(false)} />}
           {shareOpen && link && <ShareDialog reportId={link.id} name={link.name} onClose={() => setShareOpen(false)} />}
           {saveError && (
             <div className="odx-shell__banner">

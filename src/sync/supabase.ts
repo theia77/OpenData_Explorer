@@ -1,7 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { SESSION_KEY, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { supabaseRooms, type JoinRoom } from './live';
-import type { Backend, Device, ReportRow, Share } from './reports';
+import type { Backend, Device, ReportRow, ReportVersion, Share } from './reports';
 
 export interface User {
   id: string;
@@ -58,6 +58,11 @@ function backendOf(client: SupabaseClient): Backend {
     },
     getFile: async (path) => new Uint8Array(await (check(await files().download(path)) as Blob).arrayBuffer()),
     removeFile: async (path) => { check(await files().remove([path])); },
+    versions: async (reportId) => check(await client.from('report_versions').select('report_id,path,size,saved_at,saved_by').eq('report_id', reportId)) as ReportVersion[],
+    keepVersion: async (reportId, path) => {
+      check(await client.from('report_versions').upsert({ report_id: reportId, path }, { onConflict: 'path', ignoreDuplicates: true }));
+    },
+    removeVersion: async (path) => { check(await client.from('report_versions').delete().eq('path', path)); },
     shares: async (reportId) => check(await client.from('report_shares').select('report_id,email,role').eq('report_id', reportId).order('email')) as Share[],
     sharedWith: async (email) => check(await client.from('report_shares').select('report_id,email,role').eq('email', email.toLowerCase())) as Share[],
     addShare: async (share) => { check(await client.from('report_shares').upsert(share, { onConflict: 'report_id,email' })); },
