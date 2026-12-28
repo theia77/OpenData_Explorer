@@ -26,7 +26,7 @@ import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
 import { ApplySlicers, FileCode, Formats, SimpleMode, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, UpdateData, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileSpreadsheet, FileText, House, Table, Image, LayoutGrid, Plus, Redo2, SquareFunction,
-  BetweenHorizontalEnd, CloudUpload, History, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
+  BetweenHorizontalEnd, CloudUpload, History, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2, Paintbrush,
 } from './icons';
 import {
   addField, addFilter, addPage, addVisual, autoTitle, BuilderError, changeType, deletePage, DEFAULT_SIZE, duplicateVisual, findVisual,
@@ -252,6 +252,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   /** On a phone the ribbon starts folded, whatever was chosen on a larger screen; undefined follows that choice. */
   const [phoneRibbon, setPhoneRibbon] = useState(() => (isPhone() ? true : undefined));
   const [vizOpen, setVizOpen] = useState(() => project.resume?.vizOpen ?? !isNarrow());
+  const [vizTab, setVizTab] = useState<'build' | 'format'>('build');
   const [dataOpen, setDataOpen] = useState(() => project.resume?.dataOpen ?? !isNarrow());
   const [issuesDismissed, setIssuesDismissed] = useState(false);
   const [viewPrefs, setViewPrefs] = useViewPrefs();
@@ -750,6 +751,17 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     const n = openCount(comments.comments, v.name);
     return [{ label: n ? `Comments (${n})` : 'Comment', icon: <MessageSquare size={16} aria-hidden="true" />, onSelect: () => { selectVisual(v.name); setCommentsPane('open'); }, divider: true }];
   };
+  /** Opens the visual's format options. On a narrow screen the panes lie over each other, so the others make room. */
+  const formatVisual = (name: string) => {
+    selectVisual(name);
+    setVizTab('format');
+    setVizOpen(true);
+    if (!isNarrow()) return;
+    setDataOpen(false);
+    setCommentsPane('off');
+    // Past the grid of types, which fills most of a phone.
+    requestAnimationFrame(() => document.querySelector('.odx-vizpane__tabs')?.scrollIntoView?.({ block: 'start' }));
+  };
   const removeVisualNamed = (name: string) => {
     if (edit((r) => removeVisual(r, name))) {
       setSelected(undefined);
@@ -801,7 +813,8 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
       ...(actionOf(v) ? [{ label: describeAction(actionOf(v)!, project.report), icon: <Link size={16} aria-hidden="true" />, onSelect: () => runAction(actionOf(v)!), divider: true }] : []),
       ...explainable(v).map((m, i) => ({ label: `Explain ${m.name}`, icon: <CircleHelp size={16} aria-hidden="true" />, onSelect: () => setExplaining({ measure: m, visual: v }), divider: i === 0 })),
       ...commentItem(v),
-      { label: 'Duplicate', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => duplicateVisualNamed(v.name), divider: true },
+      { label: 'Format', icon: <Paintbrush size={16} aria-hidden="true" />, onSelect: () => formatVisual(v.name), divider: true },
+      { label: 'Duplicate', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => duplicateVisualNamed(v.name) },
       { label: 'Delete', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => removeVisualNamed(v.name) },
     ],
   } : undefined;
@@ -1477,6 +1490,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
             <VisualizationsPane
               model={model} visual={visual} view={page && { project, page, state, dispatch, grouping }}
               onPickType={pickType} edit={edit} onDropOnWell={dropOnWell} dates={dates} simple={simple}
+              tab={vizTab} onTab={setVizTab}
             />
           </SidePane>
         )}

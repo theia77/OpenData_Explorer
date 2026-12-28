@@ -29,6 +29,9 @@ interface Props {
   dates?: DateChoices;
   /** Simple mode: only the common visual types, with a button for the rest. */
   simple?: boolean;
+  /** Which of the two is open below the types: the fields, or the look. */
+  tab: 'build' | 'format';
+  onTab: (tab: 'build' | 'format') => void;
 }
 
 /** Shows a date column by its dates, month or year (src/data/dateParts.ts). */
@@ -191,8 +194,7 @@ function Well({ visual, spec, model, edit, onDrop, dates }: {
  * The Visualizations pane: the visual types, then for the selected visual its field wells (Build) or its format
  * options (Format).
  */
-export function VisualizationsPane({ model, visual, view, onPickType, edit, onDropOnWell, dates, simple }: Props) {
-  const [tab, setTab] = useState<'build' | 'format'>('build');
+export function VisualizationsPane({ model, visual, view, onPickType, edit, onDropOnWell, dates, simple, tab, onTab: setTab }: Props) {
   const base = useId();
   const tabs = [{ id: 'build' as const, label: 'Build', Icon: Rows3 }, { id: 'format' as const, label: 'Format', Icon: Paintbrush }];
   const builderType = visual && isBuilderType(visual.type) ? visual.type : undefined;
@@ -216,6 +218,7 @@ export function VisualizationsPane({ model, visual, view, onPickType, edit, onDr
             onClick={() => setTab(t.id)} onKeyDown={onTabKey}
           >
             <t.Icon size={18} aria-hidden="true" />
+            <span>{t.label}</span>
           </button>
         ))}
       </div>

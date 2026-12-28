@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { Check } from '../icons';
 
 /**
@@ -14,14 +15,17 @@ export type MenuProps = {
   align?: 'start' | 'end';
   /**
    * Fixed: the list is placed against the window (above the trigger when there is no room below), so a scrolling
-   * pane doesn't clip it. Not for menus inside a transformed element such as the report canvas.
+   * pane doesn't clip it. Not for menus inside a transformed element such as the report canvas: those need `outside`.
    */
   fixed?: boolean;
+  /** Fixed, and drawn outside the page around it: a report page that is drawn small would make the list small too. */
+  outside?: boolean;
   /** Text shown at the top of the list, not a command: for example who is signed in. */
   header?: ReactNode;
 };
 
-export function Menu({ trigger, items, align = 'start', fixed = false, header }: MenuProps) {
+export function Menu({ trigger, items, align = 'start', fixed: pinned = false, outside = false, header }: MenuProps) {
+  const fixed = pinned || outside;
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<React.CSSProperties>();
   const listRef = useRef<HTMLDivElement>(null);
@@ -62,7 +66,7 @@ export function Menu({ trigger, items, align = 'start', fixed = false, header }:
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current?.contains(e.target as Node)) return;
+      if (rootRef.current?.contains(e.target as Node) || listRef.current?.contains(e.target as Node)) return;
       setOpen(false);
       // After the browser has moved focus to whatever was clicked: if nothing took it, give it back to the trigger.
       setTimeout(() => {
@@ -72,7 +76,7 @@ export function Menu({ trigger, items, align = 'start', fixed = false, header }:
     };
     document.addEventListener('mousedown', onDown);
     // A fixed list would be left behind by scrolling: close it instead.
-    const onScroll = (e: Event) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
+    const onScroll = (e: Event) => { if (!rootRef.current?.contains(e.target as Node) && !listRef.current?.contains(e.target as Node)) setOpen(false); };
     if (fixed) {
       window.addEventListener('scroll', onScroll, true);
       window.addEventListener('resize', onScroll);
@@ -108,36 +112,41 @@ export function Menu({ trigger, items, align = 'start', fixed = false, header }:
     else if (e.key === 'Enter') { e.preventDefault(); select(items[i]); }
   };
 
+  const list = open && (
+    <div
+      ref={listRef} className={`odx-menu__list odx-menu__list--${align}`} role="menu"
+      style={fixed ? (place ?? { position: 'fixed', visibility: 'hidden' }) : undefined}
+    >
+      {header && <div className="odx-menu__header">{header}</div>}
+      {items.map((item, i) => (
+        <Fragment key={item.label}>
+        {item.section && <div className={item.divider ? 'odx-menu__section odx-menu__item--divider' : 'odx-menu__section'} aria-hidden="true">{item.section}</div>}
+        <button
+          ref={(el) => { itemRefs.current[i] = el; }}
+          type="button"
+          role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+          aria-checked={item.checked}
+          className={item.divider && !item.section ? 'odx-menu__item odx-menu__item--divider' : 'odx-menu__item'}
+          disabled={item.disabled}
+          onClick={() => select(item)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+        >
+          {item.checked !== undefined && <Check size={16} aria-hidden="true" className="odx-menu__check" style={{ visibility: item.checked ? 'visible' : 'hidden' }} />}
+          {item.icon}
+          {item.label}
+        </button>
+        </Fragment>
+      ))}
+    </div>
+  );
+  // React passes events on to the page around the menu even from outside it, where a press would start a drag.
+  const keep = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <div className="odx-menu" ref={rootRef}>
       {trigger({ open, toggle: () => setOpen((o) => !o), ref: triggerRef })}
-      {open && (
-        <div
-          ref={listRef} className={`odx-menu__list odx-menu__list--${align}`} role="menu"
-          style={fixed ? (place ?? { position: 'fixed', visibility: 'hidden' }) : undefined}
-        >
-          {header && <div className="odx-menu__header">{header}</div>}
-          {items.map((item, i) => (
-            <Fragment key={item.label}>
-            {item.section && <div className={item.divider ? 'odx-menu__section odx-menu__item--divider' : 'odx-menu__section'} aria-hidden="true">{item.section}</div>}
-            <button
-              ref={(el) => { itemRefs.current[i] = el; }}
-              type="button"
-              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-              aria-checked={item.checked}
-              className={item.divider && !item.section ? 'odx-menu__item odx-menu__item--divider' : 'odx-menu__item'}
-              disabled={item.disabled}
-              onClick={() => select(item)}
-              onKeyDown={(e) => onKeyDown(e, i)}
-            >
-              {item.checked !== undefined && <Check size={16} aria-hidden="true" className="odx-menu__check" style={{ visibility: item.checked ? 'visible' : 'hidden' }} />}
-              {item.icon}
-              {item.label}
-            </button>
-            </Fragment>
-          ))}
-        </div>
-      )}
+      {list && outside
+        ? createPortal(<div className="odx-menu__outside" onPointerDown={keep} onMouseDown={keep} onClick={keep} onDoubleClick={keep} onKeyDown={keep}>{list}</div>, document.body)
+        : list}
     </div>
   );
 }

@@ -291,6 +291,18 @@ test('insertTabAddsATextBoxWithEditableText', async () => {
   await waitFor(() => expect(visuals()[0].textContent).toContain('Sales overview'));
 });
 
+test('aVisualsOwnMenuOpensItsFormatOptions', async () => {
+  await open();
+  fireEvent.click(fieldBox('amount'));
+  await waitFor(() => expect(visuals()).toHaveLength(1));
+  expect(viz().getByRole('tab', { name: 'Format' }).textContent).toBe('Format'); // in words, not only a picture
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Visualizations' }));
+  fireEvent.click(within(visuals()[0].closest<HTMLElement>('.odx-shell__stage')!).getByRole('button', { name: /^More options/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Format' }));
+  expect(viz().getByRole('tab', { name: 'Format' }).getAttribute('aria-selected')).toBe('true');
+  expect(viz().getByLabelText('Title text')).toBeTruthy();
+});
+
 test('formatTitleAndSize', async () => {
   const ds = await open();
   fireEvent.click(fieldBox('amount'));
