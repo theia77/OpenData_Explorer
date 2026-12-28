@@ -6,6 +6,9 @@ import chapters from './demoChapters.json';
 /** 75 seconds as 1:15. */
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
+/** ElevenLabs asks for its name in the title of what its free plan spoke. */
+const TITLE = 'How to use (voice: elevenlabs.io)';
+
 /** The header's demo: a short narrated video of the app, fetched only when asked for, with a list of what is in it. */
 export function HowToUse() {
   const [open, setOpen] = useState(false);
@@ -31,7 +34,7 @@ export function HowToUse() {
         <CirclePlay size={16} aria-hidden="true" />
         <span className="odx-hide-narrow">How to use</span>
       </button>
-      <Dialog open={open} title="How to use" onClose={() => setOpen(false)} actions={<Button onClick={() => setOpen(false)}>Close</Button>}>
+      <Dialog open={open} title={TITLE} onClose={() => setOpen(false)} actions={<Button onClick={() => setOpen(false)}>Close</Button>}>
         {failed ? (
           <div role="alert">
             <p className="odx-dialog__text">The video couldn't be loaded. Check your connection, then try again.</p>

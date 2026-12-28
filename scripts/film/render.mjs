@@ -12,11 +12,12 @@ import { CHROME, ffmpeg, WORK } from './paths.mjs';
 
 const page = join(import.meta.dirname, 'film.html');
 const served = ['cap', 'out'].map((d) => join(WORK, d) + sep);
-const types = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg' };
+const mark = join(import.meta.dirname, '..', '..', 'public', 'icons', 'mark.svg');
+const types = { '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg' };
 const server = createServer((req, res) => {
   const path = decodeURIComponent(req.url.split('?')[0]);
-  const file = path === '/film.html' ? page : resolve(WORK, `.${path}`);
-  if ((file !== page && !served.some((d) => file.startsWith(d))) || !types[extname(file)]) { res.writeHead(403).end(); return; }
+  const file = path === '/film.html' ? page : path === '/mark.svg' ? mark : resolve(WORK, `.${path}`);
+  if ((file !== page && file !== mark && !served.some((d) => file.startsWith(d))) || !types[extname(file)]) { res.writeHead(403).end(); return; }
   try { const body = readFileSync(file); res.writeHead(200, { 'Content-Type': types[extname(file)] }).end(body); } catch { res.writeHead(404).end(); }
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));

@@ -1,16 +1,10 @@
 [
-  {"title": "The start page", "at": 10.77},
-  {"title": "Open your data", "at": 20.43},
-  {"title": "A dashboard in one click", "at": 27.0},
-  {"title": "Click to filter", "at": 31.54},
-  {"title": "Build your own chart", "at": 43.14},
-  {"title": "Ask AI", "at": 52.84},
-  {"title": "Tidy up your data", "at": 70.97},
-  {"title": "Combine tables", "at": 80.31},
-  {"title": "Link your tables", "at": 92.72},
-  {"title": "Write your own formulas", "at": 98.47},
-  {"title": "Make it yours", "at": 107.0},
-  {"title": "Export and save", "at": 111.25},
-  {"title": "Sync and share", "at": 120.2},
-  {"title": "Power BI files and apps", "at": 130.62}
+  {"title": "Open your data", "at": 6.04},
+  {"title": "A dashboard in one click", "at": 11.46},
+  {"title": "Click to filter", "at": 15.66},
+  {"title": "Build your own chart", "at": 20.53},
+  {"title": "Ask AI", "at": 29.19},
+  {"title": "Fix your data", "at": 38.89},
+  {"title": "Export and save", "at": 44.68},
+  {"title": "Share it", "at": 52.46}
 ]
