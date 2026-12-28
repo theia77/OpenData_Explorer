@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Filter, MoreHorizontal, Pencil, Plus, Search, Sheet, Trash2, X } from '../icons';
+import { ChevronDown, ChevronRight, CircleHelp, Filter, MoreHorizontal, Pencil, Plus, Search, Sheet, Trash2, X } from '../icons';
 import { isBuilderType, ROLE_SPEC } from '../../builder/report';
 import type { Measure, Model } from '../../model/types';
 import type { FieldRef, Visual } from '../../report/types';
@@ -17,6 +17,7 @@ interface Props {
   onAddToRole: (field: FieldRef, role: string) => void;
   onAddFilter: (field: FieldRef, target: FilterTarget) => void;
   onNewMeasure: (table: string) => void;
+  onExplainMeasure: (m: Measure) => void;
   onEditMeasure: (m: Measure) => void;
   onDeleteMeasure: (m: Measure) => void;
 }
@@ -67,7 +68,7 @@ function FieldRow({ field, label, typeName, Icon, checked, menu, onToggle }: {
  * Checking a field adds it to the selected visual (or a new one); a field can be dragged to a well, a visual, the
  * canvas or the Filters pane, and its menu offers the same without dragging.
  */
-export function DataPane({ model, visual, onToggle, onAddToRole, onAddFilter, onNewMeasure, onEditMeasure, onDeleteMeasure }: Props) {
+export function DataPane({ model, visual, onToggle, onAddToRole, onAddFilter, onNewMeasure, onExplainMeasure, onEditMeasure, onDeleteMeasure }: Props) {
   const [search, setSearch] = useState('');
   const [closed, setClosed] = useState<Set<string>>(() => new Set(model.tables.slice(1).map((t) => t.name)));
   const needle = search.trim().toLowerCase();
@@ -96,7 +97,8 @@ export function DataPane({ model, visual, onToggle, onAddToRole, onAddFilter, on
       }));
     }
     if (measure) {
-      items.push({ label: 'Edit measure', icon: <Pencil size={16} aria-hidden="true" />, onSelect: () => onEditMeasure(measure), divider: items.length > 0 });
+      items.push({ label: 'Explain measure', icon: <CircleHelp size={16} aria-hidden="true" />, onSelect: () => onExplainMeasure(measure), divider: items.length > 0 });
+      items.push({ label: 'Edit measure', icon: <Pencil size={16} aria-hidden="true" />, onSelect: () => onEditMeasure(measure) });
       items.push({ label: 'Delete measure', icon: <Trash2 size={16} aria-hidden="true" />, onSelect: () => onDeleteMeasure(measure) });
     }
     return items;
