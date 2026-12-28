@@ -948,6 +948,7 @@ a.odx-btn { text-decoration: none; }
 .odx-share__list li > span:first-child, .odx-share__list .odx-here__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .odx-share__list li > .odx-here__face:first-child { flex: none; }
 .odx-profile__when { color: var(--odx-text-2); font-size: var(--odx-fs-xs); }
+.odx-history__when { display: grid; gap: 2px; }
 .odx-share__note { margin: 0; color: var(--odx-text-2); }
 .odx-share__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--odx-s-2); }
 .odx-share__form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--odx-fs-xs); color: var(--odx-text-2); }

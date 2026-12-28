@@ -40,7 +40,7 @@ export function AccountReports({ busy, onOpen }: { busy: boolean; onOpen: (row: 
 
   const remove = async (row: ReportRow) => {
     const ok = await confirmDialog(
-      `${row.name} is removed from your account on every device. Copies saved on your computer stay. This can't be undone.`,
+      `${row.name} is removed from your account on every device, with its earlier versions. Copies saved on your computer stay. This can't be undone.`,
       { title: `Delete ${row.name}?`, confirmLabel: 'Delete', danger: true },
     );
     if (!ok) return;

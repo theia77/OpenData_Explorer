@@ -19,7 +19,8 @@ test('savingAgainReplacesTheFileAndCountsTheVersionUp', async () => {
   const first = await saveReport(backend, 'u', { name: 'sales', bytes: bytes(1) });
   const second = await saveReport(backend, 'u', { name: 'sales', bytes: bytes(2), ref: first });
   expect([second.id, second.version]).toEqual([first.id, 2]);
-  expect([...files.keys()]).toEqual([second.path]);
+  const third = await saveReport(backend, 'u', { name: 'sales', bytes: bytes(3), ref: second });
+  expect([...files.keys()]).toEqual([first.path, third.path]); // the first is an earlier version; a quick save in between is not
 });
 
 test('anOlderCopyIsRefusedAndNothingIsOverwritten', async () => {
@@ -27,7 +28,7 @@ test('anOlderCopyIsRefusedAndNothingIsOverwritten', async () => {
   const first = await saveReport(backend, 'u', { name: 'sales', bytes: bytes(1) });
   const newer = await saveReport(backend, 'u', { name: 'sales', bytes: bytes(2), ref: first });
   await expect(saveReport(backend, 'u', { name: 'sales', bytes: bytes(3), ref: first })).rejects.toBeInstanceOf(ConflictError);
-  expect([...files.entries()]).toEqual([[newer.path, bytes(2)]]);
+  expect([...files.entries()]).toEqual([[first.path, bytes(1)], [newer.path, bytes(2)]]);
 });
 
 test('aChangeThatLandsDuringTheUploadIsRefusedAndTheUploadRemoved', async () => {

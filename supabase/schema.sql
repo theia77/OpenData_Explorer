@@ -203,3 +203,61 @@ begin
 end $$;
 revoke execute on function public.take_ai_question() from public, anon;
 grant execute on function public.take_ai_question() to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Version history: earlier files of a report that are still kept. The app decides how many (src/sync/reports.ts).
+alter table public.reports add column if not exists updated_by text;
+
+create table if not exists public.report_versions (
+  path text primary key,
+  report_id uuid not null references public.reports (id) on delete cascade,
+  size bigint not null,
+  saved_at timestamptz not null,
+  saved_by text
+);
+create index if not exists report_versions_report on public.report_versions (report_id, saved_at desc);
+
+-- Who saved is taken from the sign-in, whatever the app sends.
+create or replace function private.stamp_saver() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' or new.path <> old.path then
+    new.updated_by := auth.jwt() ->> 'email';
+  else
+    new.updated_by := old.updated_by;
+  end if;
+  return new;
+end $$;
+drop trigger if exists stamp_saver on public.reports;
+create trigger stamp_saver before insert or update on public.reports for each row execute function private.stamp_saver();
+
+-- A version is what the report points at just before it is replaced; its details come from there, not from the app.
+create or replace function private.stamp_version() returns trigger language plpgsql set search_path = '' as $$
+begin
+  select r.size, r.updated_at, r.updated_by into new.size, new.saved_at, new.saved_by
+  from public.reports r where r.id = new.report_id and r.path = new.path;
+  if not found then raise exception 'only the current file of a report can be kept'; end if;
+  return new;
+end $$;
+drop trigger if exists stamp_version on public.report_versions;
+create trigger stamp_version before insert on public.report_versions for each row execute function private.stamp_version();
+
+create or replace function private.can_save(report uuid) returns boolean language sql stable security definer set search_path = '' as $$
+  select private.owns(report) or coalesce(private.shared_role(report) = 'editor', false)
+$$;
+revoke all on function private.can_save(uuid), private.stamp_saver(), private.stamp_version() from public;
+grant execute on function private.can_save(uuid) to authenticated;
+
+alter table public.report_versions enable row level security;
+revoke all on public.report_versions from anon, authenticated;
+grant select, insert, delete on public.report_versions to authenticated;
+drop policy if exists "versions: read" on public.report_versions;
+create policy "versions: read" on public.report_versions for select to authenticated using (private.can_save(report_id));
+drop policy if exists "versions: keep" on public.report_versions;
+create policy "versions: keep" on public.report_versions for insert to authenticated with check (private.can_save(report_id));
+drop policy if exists "versions: drop" on public.report_versions;
+create policy "versions: drop" on public.report_versions for delete to authenticated using (private.can_save(report_id));
+
+-- Someone who may only view gets the report as it is now, not what used to be in it.
+drop policy if exists "shared report files: read" on storage.objects;
+create policy "shared report files: read" on storage.objects for select to authenticated
+  using (bucket_id = 'reports' and exists (select 1 from private.file_role(name) f where f.current or f.role = 'editor'));

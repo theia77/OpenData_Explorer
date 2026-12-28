@@ -1,12 +1,20 @@
-import type { Backend, Device, ReportRow, Share } from '../../src/sync/reports';
+import type { Backend, Device, ReportRow, ReportVersion, Share } from '../../src/sync/reports';
 
 /** The account's table and bucket in memory, with the same "only if the version still matches" rule. */
 export function memoryBackend() {
   const rows = new Map<string, ReportRow>();
   const files = new Map<string, Uint8Array>();
   let shares: Share[] = [];
+  const versions = new Map<string, ReportVersion>();
   const devices = new Map<string, Device>();
   const backend: Backend = {
+    versions: async (id) => [...versions.values()].filter((v) => v.report_id === id),
+    keepVersion: async (id, path) => {
+      const row = rows.get(id);
+      if (row?.path !== path) throw new Error('only the current file of a report can be kept');
+      if (!versions.has(path)) versions.set(path, { report_id: id, path, size: row.size, saved_at: row.updated_at, saved_by: 'ann@example.com' });
+    },
+    removeVersion: async (path) => { versions.delete(path); },
     shares: async (reportId) => shares.filter((s) => s.report_id === reportId),
     sharedWith: async (email) => shares.filter((s) => s.email === email),
     addShare: async (share) => { shares = [...shares.filter((s) => s.report_id !== share.report_id || s.email !== share.email), share]; },
@@ -23,7 +31,7 @@ export function memoryBackend() {
       rows.set(id, { ...row, ...patch });
       return true;
     },
-    remove: async (id) => { rows.delete(id); },
+    remove: async (id) => { rows.delete(id); for (const v of versions.values()) if (v.report_id === id) versions.delete(v.path); },
     putFile: async (path, bytes) => {
       if (files.has(path)) throw new Error('exists');
       files.set(path, bytes);
@@ -35,5 +43,5 @@ export function memoryBackend() {
     },
     removeFile: async (path) => { files.delete(path); },
   };
-  return { backend, rows, files, devices, shares: () => shares, clear: () => { rows.clear(); files.clear(); devices.clear(); shares = []; } };
+  return { backend, rows, files, devices, versions, shares: () => shares, clear: () => { rows.clear(); files.clear(); devices.clear(); versions.clear(); shares = []; } };
 }
