@@ -24,6 +24,8 @@ import { receiveFiles } from '../app/incoming';
 import { isInstalledApp } from '../app/install';
 import { Story, StoryCue } from './story/Story';
 import { AppVersion, UpdateBanner } from './shell/AppUpdate';
+import { RecoverBanner } from './RecoverBanner';
+import { readCopy, type RecoveryCopy } from '../app/recovery';
 import type { DirHandle } from '../app/pbipWrite';
 import { duplicateNames, snapshotPages } from '../project/pbipSave';
 
@@ -139,6 +141,20 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     try {
       const { ds, view } = await openOdx(new Uint8Array(await file.arrayBuffer()), createEngine, setStatus);
       onLoaded({ ...datasetProject(ds, file.name.replace(REPORT_ENDING, '') || file.name), saved: view });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStatus('');
+    }
+  };
+
+  const recover = async (copy: RecoveryCopy) => {
+    if (busy) return;
+    reset();
+    setStatus('Reading the recovery copy');
+    try {
+      const { ds, view } = await openOdx(await readCopy(copy), createEngine, setStatus);
+      onLoaded({ ...datasetProject(ds, copy.name), saved: view, recovered: copy.id, ...(copy.cloud ? { cloud: copy.cloud } : {}) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -302,6 +318,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       <main className="odx-landing__main">
         <div className="odx-landing__column">
           <UpdateBanner />
+          <RecoverBanner busy={busy} onRecover={(copy) => void recover(copy)} />
           {section === 'home' ? (
             <>
               <div className="odx-start__top">

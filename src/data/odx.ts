@@ -151,6 +151,49 @@ export function saveOdx(ds: Dataset, view: SavedView): Promise<Uint8Array> {
   });
 }
 
+/** Thrown by `odxParts` when the rows are more than it was allowed to write. */
+export class TooManyValues extends Error {}
+
+export interface OdxParts {
+  manifest: string;
+  /** One key a table, in the manifest's order. The same key always means the same rows. */
+  keys: string[];
+  /** The rows that `known` did not have yet, by key. */
+  rows: Map<string, Uint8Array>;
+}
+
+/**
+ * What saveOdx writes, in pieces, so that rows already written once are not written again. `known` holds the number of
+ * rows of the keys that are.
+ */
+export function odxParts(ds: Dataset, view: () => SavedView, known: Map<string, number>, maxValues = Infinity): Promise<OdxParts> {
+  return serialised(ds, async () => {
+    const manifest = JSON.parse(savedSignature(ds, view())) as Manifest;
+    const tables = ds.tables.map((t) => ({ name: t.name, rawTable: t.rawTable, raw: t.raw, key: `${t.rawTable}:${t.revision ?? 0}` }));
+    let values = 0;
+    for (const t of tables) values += (known.get(t.key) ?? await countRows(ds.engine, sqlIdent(t.rawTable))) * t.raw.length;
+    if (values > maxValues) throw new TooManyValues();
+    const rows = new Map<string, Uint8Array>();
+    for (const [i, t] of tables.entries()) {
+      if (!known.has(t.key)) {
+        const written = await exportTable(ds.engine, t.name, t.rawTable, t.raw, i);
+        rows.set(t.key, written.bytes);
+        known.set(t.key, written.rows);
+      }
+      manifest.tables[i].rows = known.get(t.key)!;
+    }
+    return { manifest: JSON.stringify(manifest), keys: tables.map((t) => t.key), rows };
+  });
+}
+
+/** The report file made of the pieces: its manifest, and each table's rows in the manifest's order. */
+export function packOdx(manifest: string, rows: Uint8Array[]): Promise<Uint8Array> {
+  const zip = new JSZip();
+  (JSON.parse(manifest) as Manifest).tables.forEach((t, i) => zip.file(t.file, rows[i]));
+  zip.file('manifest.json', manifest);
+  return zip.generateAsync({ type: 'uint8array', compression: 'STORE' });
+}
+
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const every = (v: unknown, test: (x: any) => boolean): boolean => Array.isArray(v) && v.every(test);

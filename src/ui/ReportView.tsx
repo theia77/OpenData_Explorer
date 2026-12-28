@@ -37,6 +37,7 @@ import { addMeasure, removeMeasure, updateMeasure } from '../data/measures';
 import { saveOdx, savedSignature, type SavedView } from '../data/odx';
 import { askBeforeClosing, isNative, pickerTypes } from '../app/native';
 import { work } from '../engine/leaving';
+import { useRecovery } from './useRecovery';
 import { pickSaveTarget } from '../app/saveFile';
 import type { Engine } from '../engine/engine';
 import { OthersHere } from './account/OthersHere';
@@ -286,7 +287,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     setReveal((r) => ({ table: result.added[0].name, seq: (r?.seq ?? 0) + 1 }));
   };
   // Saving: the report is "Saved" while saving again would write the same thing.
-  const [savedAs, setSavedAs] = useState(() => (ds && project.saved ? savedSignature(ds, viewOf(startState(project))) : undefined));
+  const [savedAs, setSavedAs] = useState(() => (ds && project.saved && !project.recovered ? savedSignature(ds, viewOf(startState(project))) : undefined));
   const unsaved = ds !== undefined && savedSignature(ds, viewOf(state)) !== savedAs;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>();
@@ -304,9 +305,12 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   const [shareOpen, setShareOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const signature = ds && savedSignature(ds, viewOf(state));
+  /** Drops the recovery copy, when the work is left behind on purpose. */
+  const forget = useRef(async () => {});
   const cloud = useCloudReport({
     project, ds, viewNow: () => viewOf(stateNow.current), signature, unsaved, saving, savingNow, setSaving, setSaveError,
-    setSavedAs, createEngine, onReload,
+    setSavedAs, createEngine,
+    onReload: onReload && ((next) => { void forget.current(); onReload(next); }),
     // Not over a query being written, an import or an export.
     resume: () => (view === 'sql' || exporting || imp.status !== '' ? undefined : { page: pages[current]?.name, view, filtersOpen, vizOpen, dataOpen, zoom }),
   });
@@ -318,6 +322,10 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     return () => clearTimeout(timer);
   }, [updated]);
   const { account, link, writable: linked } = cloud;
+  forget.current = useRecovery({
+    ds, name: link?.name ?? project.project.name, cloud: link, viewNow: () => viewOf(stateNow.current), signature, unsaved,
+    from: project.recovered, warn: (message) => say('error', message),
+  });
   const saveFile = async () => {
     if (!ds || savingNow.current) return;
     savingNow.current = true;
@@ -395,7 +403,11 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', ask);
-    const stopAsking = isNative() ? askBeforeClosing(confirmLeave) : undefined;
+    const stopAsking = isNative() ? askBeforeClosing(async () => {
+      if (!(await confirmLeave())) return false;
+      await Promise.race([forget.current(), new Promise((ok) => { setTimeout(ok, 3000); })]);
+      return true;
+    }) : undefined;
     return () => {
       window.removeEventListener('beforeunload', ask);
       stopAsking?.();
@@ -404,6 +416,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
   const goHome = async () => {
     if (!onHome) return;
     if (losable && !(await confirmLeave())) return;
+    void forget.current();
     onHome();
   };
   useBackButton(onHome && goHome);
