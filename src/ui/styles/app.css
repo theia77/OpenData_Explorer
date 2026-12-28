@@ -1706,3 +1706,6 @@ button.odx-model__colbtn:focus-visible { outline-offset: -2px; }
 
 /* Pictures of pages: a scrollbar can't be used there and would cover the text */
 .odx-export-stage * { scrollbar-width: none; }
+
+/* The words under a chart: what its forecast is, or what it leaves out. */
+.odx-chartnote { padding: 2px 4px; font-size: 11px; line-height: 1.35; opacity: 0.75; }

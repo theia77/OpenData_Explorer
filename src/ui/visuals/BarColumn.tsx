@@ -18,6 +18,7 @@ import type { FieldRef } from '../../report/types';
 import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
+import { extrasOf, trendSeries, WithNotes } from './trendLines';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
 
 echarts.use([BarChart, CustomChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
@@ -313,6 +314,7 @@ export function BarColumn(props: VisualProps) {
     ...onAxis(1),
   }));
   const legend = chartLegend(props, m);
+  const extras = extrasOf(props, m);
   const top = horizontal ? 4 : 20;
   const option = {
     grid: legendGrid(props, legend, { left: 4, right: horizontal ? 48 : 8, top, bottom: 4 }),
@@ -320,8 +322,12 @@ export function BarColumn(props: VisualProps) {
     ...(legend ? { legend } : {}),
     xAxis: horizontal ? valueAxis : categoryAxes,
     yAxis: horizontal ? categoryAxes : valueAxis,
-    series: [...base, ...highlights],
+    series: [...base, ...highlights, ...trendSeries(props, m, extras.trends)],
   };
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
-  return <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />;
+  return (
+    <WithNotes notes={extras.notes}>
+      <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />
+    </WithNotes>
+  );
 }

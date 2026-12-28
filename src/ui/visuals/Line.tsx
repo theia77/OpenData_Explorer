@@ -3,12 +3,13 @@ import { STACKED_AREAS } from '../../builder/roles';
 import { boolProp, numProp } from '../theme';
 import { percent } from './additive';
 import {
-  axisStyle, chartLegend, chartModel, EChart, highlightOnClick, legendGrid, SELECTED_BORDER, type ChartModel,
+  axisStyle, chartLegend, chartModel, EChart, highlightOnClick, legendGrid, SELECTED_BORDER, valueText, type ChartModel,
 } from './BarColumn';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { shares } from './Stacked';
-import { useVisualData } from './useVisualData';
+import { extrasOf, forecastSeries, readOut, trendSeries, WithNotes } from './trendLines';
+import { fieldFormat, roleItems, useVisualData } from './useVisualData';
 
 /** How opaque an area chart's fill is (Power BI draws it light, so overlapping series stay readable). */
 export const AREA_OPACITY = 0.35;
@@ -36,15 +37,20 @@ export function Line(props: VisualProps) {
   if (full && !parts) return <Placeholder reason="a 100% chart with negative values" />;
   const st = axisStyle(props);
   const continuous = !stacked && m.categories.length > 0 && m.categories.every((c) => typeof c === 'number');
+  const extras = extrasOf(props, m);
+  // A forecast adds its own categories to the right.
+  const categories = [...m.categories, ...(extras.forecast?.categories ?? [])];
+  const catFs = fieldFormat(props.project.model, roleItems(data.spec, 'Category')[0].field);
+  const categoryText = [...m.categoryText, ...(extras.forecast?.categories ?? []).map((c) => valueText(c, catFs, props.grouping))];
   const categoryAxis = continuous
     ? {
       type: 'value',
       min: numProp(objs, 'categoryAxis', 'start') ?? 'dataMin',
       max: numProp(objs, 'categoryAxis', 'end') ?? 'dataMax',
-      axisLabel: { ...st.categoryLabel, formatter: (v: number) => m.categoryText[m.categories.indexOf(v)] ?? String(v) },
+      axisLabel: { ...st.categoryLabel, formatter: (v: number) => categoryText[categories.indexOf(v)] ?? String(v) },
       splitLine: { show: false },
     }
-    : { type: 'category', data: m.categoryText, boundaryGap: false, axisLabel: { ...st.categoryLabel } };
+    : { type: 'category', data: categoryText, boundaryGap: false, axisLabel: { ...st.categoryLabel } };
   const showMarker = boolProp(objs, 'lineStyles', 'showMarker') ?? false;
   const point = (v: Literal, i: number) => {
     const y = v === null ? (stacked ? 0 : '-') : v;
@@ -75,9 +81,19 @@ export function Line(props: VisualProps) {
     ...(area ? { areaStyle: { color: s.color, opacity: stacked ? STACKED_OPACITY : AREA_OPACITY } } : {}),
   });
   const legend = chartLegend(props, m);
+  const place = continuous ? (i: number) => categories[i] : undefined;
+  const more = Boolean(extras.trends || extras.forecast);
   const option = {
     grid: legendGrid(props, legend, { left: 4, right: 12, top: 12, bottom: 4 }),
-    tooltip: { trigger: 'axis' },
+    tooltip: {
+      trigger: 'axis',
+      ...(more ? {
+        formatter: (ps: { seriesType: string; dataIndex: number }[]) => {
+          const at = ps.find((p) => p.seriesType === 'line');
+          return at ? readOut(m, categoryText, extras, at.dataIndex) : '';
+        },
+      } : {}),
+    },
     ...(legend ? { legend } : {}),
     xAxis: categoryAxis,
     yAxis: {
@@ -85,8 +101,16 @@ export function Line(props: VisualProps) {
       axisLabel: { ...st.valueLabel, formatter: parts ? (v: number) => `${Math.round(v * 100)}%` : m.valueAxisLabel },
       splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
     },
-    series: m.series.map((s, k) => line(s, parts ? parts[k] : s.values, st.showDataLabels, k)),
+    series: [
+      ...m.series.map((s, k) => line(s, parts ? parts[k] : s.values, st.showDataLabels, k)),
+      ...trendSeries(props, m, extras.trends, place),
+      ...(extras.forecast ? forecastSeries(m, extras.forecast, place ?? ((i) => i), continuous) : []),
+    ],
   };
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
-  return <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />;
+  return (
+    <WithNotes notes={extras.notes}>
+      <EChart option={option} onClick={m.legend ? undefined : highlightOnClick(props, data.spec, m.categories)} />
+    </WithNotes>
+  );
 }

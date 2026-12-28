@@ -5,7 +5,7 @@ import {
   autoTitle, colorOf, dataLabelsOn, FORMAT_SPEC, isBuilderType, LEGEND_CHARTS, moveResize, projectionName, setColor,
   setDataLabels, setSort, setTextboxText, setTitle, textboxText, titleState,
 } from '../../builder/report';
-import { formatOf, frameColours, setFormat, setSeriesColor, takes, type Card, type SeriesKey } from '../../builder/format';
+import { formatOf, FORECAST_POINTS, frameColours, setForecast, setFormat, setSeriesColor, setTrend, takes, type Card, type SeriesKey } from '../../builder/format';
 import { findColumn } from '../../model/load';
 import { isSlicer } from '../../builder/roles';
 import { slicerStyle, type SlicerStyle } from '../../query/slicer';
@@ -138,6 +138,8 @@ export function FormatTab({ visual, view, edit }: Props) {
   const isPie = visual.type === 'pieChart' || visual.type === 'donutChart';
   const hasLegend = takes(visual.type, 'legend') && (isPie || Boolean(visual.roles.Series?.length) || (visual.roles.Y?.length ?? 0) + (visual.roles.Y2?.length ?? 0) > 1);
   const manySeries = isPie || hasLegend;
+  const canForecast = takes(visual.type, 'forecast') && !visual.roles.Series?.length && (visual.roles.Y?.length ?? 0) < 2;
+  const forecasting = get('forecast', 'show') === true && get('forecast', 'points') !== undefined;
   const slicerField = visual.type === 'slicer' ? visual.roles.Values?.[0]?.field : undefined;
   const fieldType = slicerField && findColumn(view.project.model, slicerField.table, slicerField.name)?.dataType;
   const style = slicerStyle(visual, fieldType);
@@ -234,6 +236,31 @@ export function FormatTab({ visual, view, edit }: Props) {
             {numberOf('Value text size', 'valueAxis', 'fontSize', labelSize)}
             {numberOf('Category text size', 'categoryAxis', 'fontSize', labelSize)}
           </div>
+        </Section>
+      )}
+      {takes(visual.type, 'trend') && (
+        <Section title={canForecast ? 'Trend and forecast' : 'Trend'}>
+          <Check label="Show trend line" checked={get('trend', 'show') === true} onChange={(on) => edit((r) => setTrend(r, v, on))} />
+          {get('trend', 'show') === true && colourOf('Trend line colour', 'trend', 'lineColor', color ?? theme.dataColors[0] ?? '#117865')}
+          {canForecast && <Check label="Show forecast" checked={forecasting} onChange={(on) => edit((r) => setForecast(r, v, on))} />}
+          {canForecast && forecasting && (
+            <>
+              <div className="odx-fmt__grid">
+                {numberOf('Points ahead', 'forecast', 'points', FORECAST_POINTS)}
+                {numberOf('Leave out last', 'forecast', 'ignoreLast', 0)}
+                {numberOf('Pattern length', 'forecast', 'seasonality', 0)}
+              </div>
+              <label className="odx-fmt__row">
+                <span>Range</span>
+                <select className="odx-input odx-fmt__grow" aria-label="Forecast range" value={String(get('forecast', 'confidence') ?? '95')} onChange={(e) => set('forecast', 'confidence', e.target.value, false)}>
+                  <option value="80">80 in 100</option>
+                  <option value="90">90 in 100</option>
+                  <option value="95">95 in 100</option>
+                </select>
+              </label>
+              <p className="odx-pane-hint">Leave out the last point if its month or day isn't over yet. Pattern length is how many points until things repeat, such as 12 for months; 0 finds it.</p>
+            </>
+          )}
         </Section>
       )}
       {visual.type === 'pivotTable' && (

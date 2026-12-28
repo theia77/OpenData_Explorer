@@ -8,13 +8,14 @@ import { literalValue, lit, propsOf, solid, withProp } from './pbir';
 import { BuilderError, clampPage, mapVisual, pageOf } from './report';
 import { LEGEND_CHARTS } from './roles';
 
-export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis' | 'rowHeaders' | 'subTotals' | 'indicator' | 'status' | 'data' | 'general' | 'header';
+export type Card = 'title' | 'background' | 'border' | 'labels' | 'legend' | 'valueAxis' | 'categoryAxis' | 'rowHeaders' | 'subTotals' | 'indicator' | 'status' | 'data' | 'general' | 'header' | 'trend' | 'forecast';
 
-interface Setting { kind: 'bool' | 'colour' | 'number' | 'choice'; min?: number; max?: number; choices?: string[] }
+interface Setting { kind: 'bool' | 'colour' | 'number' | 'choice'; min?: number; max?: number; whole?: boolean; choices?: string[] }
 
 const bool: Setting = { kind: 'bool' };
 const colour: Setting = { kind: 'colour' };
 const number = (min: number, max: number): Setting => ({ kind: 'number', min, max });
+const whole = (min: number, max: number): Setting => ({ kind: 'number', min, max, whole: true });
 const textSize = number(6, 60);
 
 /** `title`, `background` and `border` belong to the frame around a visual; the rest to the visual inside it. */
@@ -35,6 +36,13 @@ const SETTINGS: Record<Card, Record<string, Setting>> = {
   general: { selfFilterEnabled: bool },
   header: { show: bool },
   status: { direction: { kind: 'choice', choices: ['Positive', 'Negative'] } },
+  /** A line per series; `combineSeries` is Power BI's one line for all of them, which this app doesn't draw. */
+  trend: { show: bool, lineColor: colour, combineSeries: bool },
+  /** All but `show` are this app's own: the forecast of an opened Power BI report is worked out differently. */
+  forecast: {
+    show: bool, points: whole(1, 120), ignoreLast: whole(0, 60), seasonality: whole(0, 60),
+    confidence: { kind: 'choice', choices: ['80', '90', '95'] },
+  },
 };
 const FRAME: ReadonlySet<Card> = new Set(['title', 'background', 'border']);
 
@@ -53,6 +61,8 @@ const TAKES: Partial<Record<Card, ReadonlySet<string>>> = {
   general: new Set(['slicer']),
   header: new Set(['slicer', 'advancedSlicerVisual', 'listSlicer', 'textSlicer']),
   status: new Set(['kpi']),
+  trend: new Set(['lineChart', 'areaChart', 'clusteredColumnChart', 'scatterChart']),
+  forecast: new Set(['lineChart']),
 };
 
 export const takes = (type: string, card: Card) => TAKES[card]?.has(type) ?? true;
@@ -78,12 +88,27 @@ export function setFormat(r: Report, visual: string, card: Card, prop: string, v
       if (setting.kind === 'colour') encoded = solid(checkColour(value));
       else if (setting.kind === 'bool') encoded = typeof value === 'boolean' ? lit(value) : fail(`${card}.${prop} is on or off`);
       else if (setting.kind === 'choice') encoded = setting.choices!.includes(String(value)) ? lit(value) : fail(`${String(value)} is not one of ${setting.choices!.join(', ')}`);
-      else if (typeof value === 'number' && value >= setting.min! && value <= setting.max!) encoded = lit(value);
-      else fail(`${card}.${prop} is a number between ${setting.min} and ${setting.max}`);
+      else if (typeof value === 'number' && value >= setting.min! && value <= setting.max! && (!setting.whole || Number.isInteger(value))) encoded = lit(value);
+      else fail(`${card}.${prop} is a ${setting.whole ? 'whole ' : ''}number between ${setting.min} and ${setting.max}`);
     }
     const bag = FRAME.has(card) ? 'vcObjects' : 'objects';
     return { ...v, [bag]: withProp(v[bag], card, prop, encoded) };
   });
+}
+
+/** How far ahead a forecast looks until told otherwise. */
+export const FORECAST_POINTS = 6;
+
+/** Turns the trend line on or off, one for each series. */
+export function setTrend(r: Report, visual: string, on: boolean): Report {
+  return setFormat(setFormat(r, visual, 'trend', 'combineSeries', false), visual, 'trend', 'show', on);
+}
+
+/** Turns the forecast on or off; `points` marks it as this app's own. */
+export function setForecast(r: Report, visual: string, on: boolean): Report {
+  const v = r.pages.flatMap((p) => p.visuals).find((x) => x.name === visual);
+  const sized = v && formatOf(v, 'forecast', 'points') === undefined ? setFormat(r, visual, 'forecast', 'points', FORECAST_POINTS) : r;
+  return setFormat(sized, visual, 'forecast', 'show', on);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
