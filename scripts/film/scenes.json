@@ -3,19 +3,23 @@
     "lines": [["You have a spreadsheet, and someone wants a report."], ["Here's how to make one, in about a minute."]],
     "actions": [] },
   { "id": "open", "title": "Open your data",
+    "keys": [["Read on your device", 1, 0.1]],
     "lines": [["Drop in a CSV or Excel file.", "Drop in a C S V, or Excel file."], ["It's read right on your own device."]],
     "actions": [
       {"id": "open", "do": "import", "file": "sales", "target": "css:.odx-drop", "line": 0, "at": 1, "zoom": 1, "settle": "button:Suggest charts from my data", "before": {"top": true}}] },
   { "id": "suggest", "title": "A dashboard in one click",
+    "keys": [["From your own data", 0, 0.3]],
     "lines": [["Press Suggest charts, and you've got a full page to start from."]],
     "actions": [
       {"id": "suggest", "do": "click", "target": "button:Suggest charts from my data", "line": 0, "at": 0.9, "zoom": 1.5, "then": [375, 400, 1.9], "wait": 4500}] },
   { "id": "filter", "title": "Click to filter",
+    "keys": [["Click again to clear", 1, 0]],
     "lines": [["Click a bar, and the other charts follow."], ["Click it again to clear."]],
     "actions": [
       {"id": "bar", "do": "click", "target": "bar", "line": 0, "at": 0.4, "zoom": [375, 400, 1.9], "then": [375, 400, 1.9], "wait": 3000},
       {"id": "unbar", "do": "click", "target": "bar", "line": 1, "at": 0.5, "zoom": [375, 400, 1.9], "wait": 2500, "then": [375, 400, 1.9]}] },
   { "id": "build", "title": "Build your own chart",
+    "keys": [["Small multiples", 2, 0.5]],
     "lines": [["To build your own, tick the fields you need, then pick a chart."], ["Want one small chart for each region?"], ["Add Region to Small multiples."]],
     "actions": [
       {"id": "newPage", "do": "click", "target": "button:New page", "line": 0, "at": 0, "zoom": 1.3, "wait": 1500},
@@ -25,6 +29,7 @@
       {"id": "regionMenu", "do": "click", "target": "button:More options for Region", "line": 1, "at": 1.0, "zoom": 1.4, "wait": 700},
       {"id": "multiples", "do": "click", "target": "button:Add to Small multiples", "line": 2, "at": 0.3, "zoom": 1.4, "then": [237, 330, 2.7], "wait": 2500}] },
   { "id": "ask", "title": "Ask AI",
+    "keys": [["Never your rows", 1, 2.5]],
     "lines": [["Or sign in, and just ask."], ["Ask AI sees your question and your column names, never your rows.", "Ask A I sees your question and your column names, never your rows."], ["The app works out every number itself."]],
     "actions": [
       {"id": "askPage", "do": "click", "target": "button:New page", "line": 0, "at": 0, "zoom": 1, "wait": 1200, "quiet": true},
@@ -32,6 +37,7 @@
       {"id": "askType", "do": "type", "target": "css:[role=dialog] textarea", "text": "Top 5 products by sales, and sales by month", "line": 1, "at": 0.2, "zoom": 1.45, "wait": 500},
       {"id": "askCreate", "do": "click", "target": "dialog:Create", "line": 2, "at": 0, "zoom": 1.45, "then": [375, 400, 1.9], "wait": 4500}] },
   { "id": "shape", "title": "Fix your data",
+    "keys": [["Every step can be undone", 1, 1.4]],
     "lines": [["Something wrong in your data?"], ["Fix it in the Data view. Every step can be taken back."]],
     "actions": [
       {"id": "dataView", "do": "click", "target": "button:Data", "line": 0, "at": 0.6, "zoom": 1, "wait": 2000},
@@ -40,11 +46,13 @@
       {"id": "renameType", "do": "type", "target": "css:[role=dialog] input", "text": "Quantity", "clear": true, "line": 1, "at": 1.3, "zoom": 1.35, "wait": 400},
       {"id": "renameDone", "do": "click", "target": "dialog:Rename", "line": 1, "at": 2.2, "zoom": 1.2, "then": [980, 300, 1.45], "wait": 2200}] },
   { "id": "save", "title": "Export and save",
+    "keys": [["PDF or web page", 0, 0.5], ["Save your work", 1, 0.2]],
     "lines": [["Then export a PDF, or a web page that anyone can open.", "Then export a P D F, or a web page that anyone can open."], ["And save your work as a file, so you can carry on later."]],
     "actions": [
       {"id": "export", "do": "click", "target": "button:Export", "line": 0, "at": 0.2, "zoom": 1.45, "wait": 1000, "before": {"click": ["button:Report", "tab:Home"]}},
       {"id": "saveFile", "do": "hover", "target": "button:Save", "line": 1, "at": 0.4, "zoom": 1.45, "wait": 800, "before": {"key": "Escape"}}] },
   { "id": "share", "title": "Share it",
+    "keys": [["View or edit", 0, 1.4]],
     "lines": [["Working with a team? Share it, to view or to edit."]],
     "actions": [
       {"id": "shareOpen", "do": "click", "target": "button:Share", "line": 0, "at": 0.9, "zoom": 1.4, "wait": 1000, "before": {"click": ["button:Save to account", "dialog:Upload"]}},

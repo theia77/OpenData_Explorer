@@ -33,8 +33,12 @@ function finish() {
     '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-shortest', out('demo.mp4')]);
   // The poster is the finished dashboard, just before the second feature is left.
   const { scenes } = JSON.parse(readFileSync(out('timeline.json'), 'utf8'));
-  const poster = scenes.find((s) => s.id === 'suggest').end - 0.4;
+  const poster = scenes.find((s) => s.id === 'suggest').end - 0.6;
   run(ffmpeg, ['-y', '-loglevel', 'error', '-ss', String(poster), '-i', out('demo.mp4'), '-frames:v', '1', '-q:v', '3', out('poster.jpg')]);
+  // One picture of every chapter, one under another, for the list beside the video.
+  const shots = scenes.filter((s) => s.title).map((s) => `eq(n,${Math.round((s.end - 0.7) * 30)})`);
+  run(ffmpeg, ['-y', '-loglevel', 'error', '-i', out('demo.mp4'), '-vf', `select='${shots.join('+')}',crop=1456:819:232:160,scale=224:126,tile=1x${shots.length}`,
+    '-frames:v', '1', '-q:v', '4', out('chapters.jpg')]);
   run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height', '-of', 'default=noprint_wrappers=1', out('demo.mp4')]);
 }
 
@@ -52,6 +56,6 @@ if (!names.includes(first)) throw new Error(`--from takes one of: ${names.join('
 for (const name of names.slice(names.indexOf(first))) { console.log(`\n${name}`); steps[name](); }
 
 mkdirSync(to, { recursive: true });
-for (const file of ['demo.mp4', 'demo.vtt', 'poster.jpg']) copyFileSync(out(file), join(to, file));
+for (const file of ['demo.mp4', 'demo.vtt', 'poster.jpg', 'chapters.jpg']) copyFileSync(out(file), join(to, file));
 if (!process.argv.includes('--to')) copyFileSync(out('chapters.json'), chaptersTo);
 console.log(`\nWritten to ${to}`);

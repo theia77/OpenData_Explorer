@@ -224,7 +224,7 @@ Signing in is optional. It is used to open the same reports on more than one dev
 - A report can be at most 50 MB. Reports are private to you and the people you share them with, but not end-to-end encrypted: whoever runs the site's database can read them.
 - **Sign out** ends the session on that device.
 
-**How to use**, in the header, plays a video tour of the app with captions. Pick a chapter in the list to jump to it.
+**How to use**, in the header, plays a one-minute video of the app with captions. Pick a chapter in the list to jump to it. **Try it yourself** closes the video and points at the place in your own report where that is done; without a report, it asks you to open a file first.
 
 Running your own copy: create a Supabase project, run `supabase/schema.sql` in its SQL editor, turn on Google sign-in, switch off "Allow public access" under Realtime > Settings, and put the project's URL and publishable key in `src/sync/config.ts`.
 

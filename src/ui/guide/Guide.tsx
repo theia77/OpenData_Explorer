@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { placeCard, type Box } from './place';
-import { STEPS, type Stage, type Step } from './steps';
+import { locate, STEPS, type Stage, type Step } from './steps';
+import { FIRST_A_FILE, OPEN_A_FILE, TRIES, TRY_EVENT } from './tries';
 
 const key = (stage: Stage) => `odx-guide:${stage}`;
 const seen = (stage: Stage) => {
   try { return localStorage.getItem(key(stage)) !== null; } catch { return true; } // no storage: don't ask every time
 };
-const onScreen = (stage: Stage) => STEPS[stage].filter((s) => document.querySelector(s.target));
+const onScreen = (stage: Stage) => STEPS[stage].filter((s) => locate(s.target));
+
+/** Whether something is there and not behind something else, such as a pane that is open over it on a phone. */
+const uncovered = (e: Element | undefined) => {
+  if (!e) return false;
+  const r = e.getBoundingClientRect();
+  const top = document.elementFromPoint?.(r.x + r.width / 2, r.y + r.height / 2);
+  return !top || e.contains(top);
+};
 
 /** A step-by-step pointer to the parts of the screen: shown the first time, and again on the `odx-guide` event. */
 export function Guide({ stage }: { stage: Stage }) {
@@ -17,27 +26,46 @@ export function Guide({ stage }: { stage: Stage }) {
   const card = useRef<HTMLDivElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const before = useRef<Element | null>(null);
+  /** The chapter of the video to show as soon as a file is open. */
+  const waiting = useRef<string>();
+  /** Whether the steps shown are the guide of this stage, which is then not shown by itself again. */
+  const own = useRef(true);
   const titleId = useId();
   const textId = useId();
 
   const start = useCallback(() => {
     before.current = document.activeElement;
+    own.current = true;
     setIndex(0);
     setSteps(onScreen(stage));
   }, [stage]);
 
+  const show = useCallback((chapter: string) => {
+    const needsFile = stage === 'start' && chapter !== OPEN_A_FILE;
+    waiting.current = needsFile ? chapter : undefined;
+    const step = needsFile ? FIRST_A_FILE : (TRIES[chapter]?.find((s) => uncovered(locate(s.target))) ?? TRIES[chapter]?.filter((s) => locate(s.target)).at(-1));
+    if (!step) return;
+    before.current = document.activeElement;
+    own.current = false;
+    setIndex(0);
+    setSteps([step]);
+  }, [stage]);
+
   useEffect(() => {
     setSteps([]);
-    if (!seen(stage)) start();
+    if (waiting.current && stage !== 'start') show(waiting.current);
+    else if (!seen(stage)) start();
+    const onTry = (e: Event) => show((e as CustomEvent<string>).detail);
     window.addEventListener('odx-guide', start);
-    return () => window.removeEventListener('odx-guide', start);
-  }, [stage, start]);
+    window.addEventListener(TRY_EVENT, onTry);
+    return () => { window.removeEventListener('odx-guide', start); window.removeEventListener(TRY_EVENT, onTry); };
+  }, [stage, start, show]);
 
   const step = steps[index];
   useLayoutEffect(() => {
     if (!step) return undefined;
     const measure = () => {
-      const r = document.querySelector(step.target)?.getBoundingClientRect();
+      const r = locate(step.target)?.getBoundingClientRect();
       const found = r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
       setBox(found);
       setAt(placeCard(found, { width: card.current?.offsetWidth ?? 0, height: card.current?.offsetHeight ?? 0 },
@@ -50,7 +78,7 @@ export function Guide({ stage }: { stage: Stage }) {
   }, [step]);
 
   const close = useCallback(() => {
-    try { localStorage.setItem(key(stage), '1'); } catch { /* shown again next time */ }
+    if (own.current) try { localStorage.setItem(key(stage), '1'); } catch { /* shown again next time */ }
     setSteps([]);
     if (before.current instanceof HTMLElement) before.current.focus({ preventScroll: true });
   }, [stage]);
@@ -84,7 +112,7 @@ export function Guide({ stage }: { stage: Stage }) {
         <h2 id={titleId} className="odx-guide__title">{step.title}</h2>
         <p id={textId} className="odx-guide__text">{step.text}</p>
         <div className="odx-guide__foot">
-          <span className="odx-guide__count">{index + 1} of {steps.length}</span>
+          {steps.length > 1 && <span className="odx-guide__count">{index + 1} of {steps.length}</span>}
           {!last && <button type="button" className="odx-guide__button" onClick={close}>Skip</button>}
           {index > 0 && <button type="button" className="odx-guide__button" onClick={() => setIndex(index - 1)}>Back</button>}
           <button ref={next} type="button" className="odx-guide__button odx-guide__button--main" onClick={last ? close : () => setIndex(index + 1)}>

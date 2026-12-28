@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { CirclePlay } from '../icons';
 import { Button, Dialog } from '../kit';
+import { TRY_EVENT } from '../guide/tries';
 import chapters from './demoChapters.json';
 
 /** 75 seconds as 1:15. */
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+/** A chapter's own picture, out of the one that holds them all. */
+const shot = (i: number) => ({
+  backgroundImage: 'url(./demo/chapters.jpg)', backgroundSize: `100% ${chapters.length * 100}%`, backgroundPosition: `0 ${(i / (chapters.length - 1)) * 100}%`,
+});
 
 /** ElevenLabs asks for its name in the title of what its free plan spoke. */
 const TITLE = 'How to use (voice: elevenlabs.io)';
@@ -28,6 +34,12 @@ export function HowToUse() {
     setTime(at);
     void video.current!.play()?.catch(() => {}); // refused by the browser: the controls are there
   };
+  /** Leaves the video for the same thing in the person's own report. */
+  const tryIt = () => {
+    const chapter = chapters[Math.max(0, current)].title;
+    setOpen(false);
+    setTimeout(() => window.dispatchEvent(new CustomEvent(TRY_EVENT, { detail: chapter })), 0); // once the dialog is gone
+  };
   return (
     <>
       <button type="button" className="odx-btn odx-btn--subtle" onClick={() => { start(); setOpen(true); }} aria-label="How to use" title="Watch a short demo">
@@ -42,16 +54,23 @@ export function HowToUse() {
           </div>
         ) : (
           <div className="odx-demo">
-            <video
-              ref={video} className="odx-demo__video" src="./demo/demo.mp4" poster="./demo/poster.jpg" controls autoPlay playsInline
-              onError={() => setFailed(true)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-            >
-              <track kind="captions" src="./demo/demo.vtt" srcLang="en" label="Steps" default />
-            </video>
+            <div className="odx-demo__stage">
+              <video
+                ref={video} className="odx-demo__video" src="./demo/demo.mp4" poster="./demo/poster.jpg" controls autoPlay playsInline
+                onError={() => setFailed(true)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+              >
+                <track kind="captions" src="./demo/demo.vtt" srcLang="en" label="Steps" default />
+              </video>
+              <div className="odx-demo__try">
+                <span>{chapters[Math.max(0, current)].title}</span>
+                <Button variant="primary" onClick={tryIt}>Try it yourself</Button>
+              </div>
+            </div>
             <ol className="odx-demo__chapters" aria-label="In this video">
               {chapters.map((c, i) => (
                 <li key={c.title}>
                   <button type="button" className="odx-tables__item" aria-current={i === current ? 'true' : undefined} onClick={() => goTo(c.at)}>
+                    <span className="odx-demo__shot" style={shot(i)} aria-hidden="true" />
                     <span className="odx-tables__name">{c.title}</span>
                     <span className="odx-demo__time">{clock(c.at)}</span>
                   </button>
