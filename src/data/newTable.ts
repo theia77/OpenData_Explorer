@@ -14,14 +14,14 @@ export async function addFormulaTable(ds: Dataset, name: string, formula: string
 }
 
 /** Why a column can't be the date of a date table, or undefined when each day from its first to its last is there once. */
-export async function dateMarkProblem(ds: Dataset, { table, column }: ColumnRef): Promise<string | undefined> {
+export async function dateMarkProblem(ds: Dataset, { table, column }: ColumnRef, from = table): Promise<string | undefined> {
   const c = ds.tables.find((t) => eq(t.name, table))?.columns.find((x) => eq(x.name, column));
   if (!c) return `There is no column ${column} in ${table}`;
   if (c.type !== 'dateTime') return `${column} is not a Date/time column`;
   const x = sqlIdent(column);
   const [r] = await ds.engine.query(
     `SELECT COUNT(*) AS n, COUNT(${x}) AS filled, COUNT(DISTINCT ${x}) AS days, COUNT(*) FILTER (WHERE ${x} <> date_trunc('day', ${x})) AS timed, `
-    + `date_diff('day', MIN(${x}), MAX(${x})) + 1 AS span FROM ${sqlIdent(table)}`,
+    + `date_diff('day', MIN(${x}), MAX(${x})) + 1 AS span FROM ${sqlIdent(from)}`,
   );
   const [n, filled, days, timed, span] = [r.n, r.filled, r.days, r.timed, r.span].map(Number);
   if (n === 0) return `${table} has no rows`;

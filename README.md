@@ -47,7 +47,7 @@ A CSV becomes one table. For an `.xlsx` workbook you choose which sheets to load
 
 Imported data opens in the Report view, ready to build on. The title bar has **Save**, **Undo**, **Redo** and a search box that finds any command or page by name (Alt+Q). Under it is the ribbon, with a **File** menu and seven tabs:
 
-- **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export** (the page as a picture, the report as a PDF or a web page, or the selected visual's data).
+- **Home**: **Paste**, **Cut**, **Copy** and **Format painter** for visuals; **Get data** (imports more files into the same set of tables), **Update data** (puts a newer file into a table you have) and **Enter data** (type a small table, or paste one from Excel); **Transform data**, **Merge queries**, **Append queries** and **SQL query**; **New visual** and **Text box**; **New measure** and **Quick measure**; **Export** (the page as a picture, the report as a PDF or a web page, or the selected visual's data).
 - **Insert**: **New page** (blank, or a copy of this page), each visual type, and **Text box**, **Buttons**, **Shapes** and **Image**.
 - **Modeling**: **Manage relationships**, **New relationship**, **New measure**, **Quick measure**, **New column**, **New table**, **Date table**, **Mark as date table**, **Time comparison** and **Default formats**.
 - **Design**: the themes side by side, **Customise theme**, **Download theme**, **Import theme**, **Page size**, **Page background** and **Wallpaper**.
@@ -152,6 +152,14 @@ Clicking another visual filters stacked charts, line charts and matrices; side b
 
 **Mark as date table** lets you use a date table of your own for time comparisons. Its date column must have every day from the first to the last once, without blanks or times. If later steps break that, the mark goes and the app says so.
 
+### Updating a table from a newer file
+
+**Update data** (Home tab) puts next month's file into a table and keeps the report: the applied steps, measures, relationships and visuals stay and use the new rows. Choose whether the file's rows replace those there now or are added after them. Before anything changes, the dialog shows how many rows the table will have and warns about rows that are already there, relationships the new rows would break, and tables made from this one, which don't change.
+
+- Columns are matched by name; their order doesn't matter. For a column the file doesn't have, choose another of its columns or leave it blank. New columns are added at the end.
+- A column keeps its type. If a value doesn't fit, such as "n/a" in a number column, the update is refused and nothing changes. Whole numbers that now have decimals make the column a decimal number; nothing is rounded.
+- Tables made by Merge, Append, SQL or a formula can't be updated from a file. An update can't be undone.
+
 ### Merge, Append and SQL
 
 - **Merge queries** joins two tables on matching key columns into a new table: Left outer, Right outer, Full outer, Inner, Left anti or Right anti. Text keys match only with the same case.
@@ -162,7 +170,7 @@ A table made by Merge, Append or SQL is a copy of the result when it was made: i
 
 ### Relationships in the Model view
 
-**Date table** (Modeling tab) makes a table of every day of the years your data covers, with Year, Quarter and Month, and relates it to the date columns you choose. **Time comparison** makes measures from a value: year, quarter or month to date, the same period last year, one month before, and the change as a number or a percentage. Show them by the date table's fields. An unfinished month or year is compared with the whole one before it, and the table doesn't grow when you add later data: make a new one then.
+**Date table** (Modeling tab) makes a table of every day of the years your data covers, with Year, Quarter and Month, and relates it to the date columns you choose. **Time comparison** makes measures from a value: year, quarter or month to date, the same period last year, one month before, and the change as a number or a percentage. Show them by the date table's fields. An unfinished month or year is compared with the whole one before it, and the table grows by itself when **Update data** brings dates of a new year; for dates that come another way, make a new one.
 
 The Model view shows each table with its columns, and its relationships as lines from the many side (*) to the one side (1). Drag a column onto the matching column of another table, or use **New relationship**, to relate them. A relationship is many-to-one and filters one way; the one side's values must be unique and not blank, both columns must have the same type, and two tables can be related along one path only. The **Relationships** pane lists them, each with a delete button that asks first and names the measures that may change. A `.pbip` model is shown read-only.
 

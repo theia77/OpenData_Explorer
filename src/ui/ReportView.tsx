@@ -20,10 +20,11 @@ import { duplicatePage, paintFormat, pasteVisual } from '../builder/clipboard';
 import { importTheme, themeFile } from '../builder/themeFile';
 import { QuickMeasureDialog } from './builder/QuickMeasureDialog';
 import { EnterDataDialog } from './data/EnterDataDialog';
+import { UpdateDataDialog } from './data/UpdateDataDialog';
 import { CommandSearch, commandsOf } from './shell/CommandSearch';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { QueryRunContext } from './visuals/useVisualData';
-import { ApplySlicers, FileCode, Formats, SimpleMode, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
+import { ApplySlicers, FileCode, Formats, SimpleMode, Bookmark as BookmarkIcon, ButtonIcon, ColumnAdd, DateMark, Link, RotateCcw, UpdateData, Shapes, ClipboardPaste, Cut, EnterData, FormatPainter, QuickMeasure, Transform, CalendarClock, CalendarDays, CircleHelp,
   ChartColumnBig, Copy, Download, FilePlus2, FileSpreadsheet, FileText, House, Table, Image, LayoutGrid, Plus, Redo2, SquareFunction,
   BetweenHorizontalEnd, CloudUpload, ListTree, Share2, Merge, MessageSquare, Network, Save, SquareTerminal, Table2, Trash2, Type, Undo2,
 } from './icons';
@@ -270,6 +271,7 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
     if (!isPhone()) setMobileChosen(undefined);
     if (view === 'model' || view === 'sql') setView('report');
   };
+  const [updateOpen, setUpdateOpen] = useState(false);
   // Add data (ribbon): the new table opens in the Data view, selected and focused.
   const imp = useImport(noEngine);
   const addPicker = useRef<HTMLInputElement>(null);
@@ -1027,6 +1029,9 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
             title: 'Add tables from Excel or CSV files', busy: imp.status !== '', busyLabel: 'Adding data',
             onSelect: () => addPicker.current?.click(),
           }, {
+            id: 'update-data', label: 'Update data', icon: <UpdateData size={20} aria-hidden="true" />,
+            title: 'Put a newer file into a table and keep the report', onSelect: () => setUpdateOpen(true),
+          }, {
             id: 'enter-data', label: 'Enter data', icon: <EnterData size={20} aria-hidden="true" />,
             title: 'Type a small table, or paste one from Excel', onSelect: () => setEnterOpen(true),
           }],
@@ -1297,7 +1302,12 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
               project={project} state={sql} onState={setSql}
               onSaved={() => { if (ds) onProjectChange?.(datasetProject(ds, project.project.name)); }}
             />
-          ) : onData ? <DataView project={project} onFormat={ds ? (table, column) => setColumnFormat({ table, column }) : undefined} onStatus={setDataStatus} onTable={noteTable} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} /> : (
+          ) : onData ? (
+            <>
+              <DataView project={project} onFormat={ds ? (table, column) => setColumnFormat({ table, column }) : undefined} onStatus={setDataStatus} onTable={noteTable} onChange={onProjectChange} focusOnMount={handoff} reveal={reveal} />
+              {toast && <div className="odx-dataview__toast"><Toast tone={toast.tone} message={toast.message} onDismiss={dismissNotice} /></div>}
+            </>
+          ) : (
             <>
               <div
                 id={PAGE_STAGE_ID} className={ds ? 'odx-shell__stage odx-shell__stage--build' : 'odx-shell__stage'}
@@ -1420,6 +1430,17 @@ export function ReportView({ project, grouping: deviceGrouping, onHome, onProjec
       {ds && (
         <>
           <EnterDataDialog open={enterOpen} ds={ds} onClose={() => setEnterOpen(false)} onDone={showNewTable} />
+          {updateOpen && (
+            <UpdateDataDialog
+              ds={ds} table={onData ? dataTable.current : undefined} onClose={() => setUpdateOpen(false)}
+              onDone={(table, message) => {
+                setUpdateOpen(false);
+                refreshModel();
+                if (onData) setReveal((r) => ({ table, seq: (r?.seq ?? 0) + 1 }));
+                say('success', message);
+              }}
+            />
+          )}
           <QuickMeasureDialog
             open={quickOpen} ds={ds} onClose={() => setQuickOpen(false)}
             onDone={(name, table) => { setQuickOpen(false); refreshModel(); say('success', `Measure ${name} created. Find it in the Data pane under ${table}.`); }}

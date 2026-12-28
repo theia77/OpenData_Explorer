@@ -3,7 +3,7 @@ import { daxReferences } from '../dax/parse';
 import { sqlIdent, sqlString } from '../engine/engine';
 import type { Measure } from '../model/types';
 import { columnForGrain } from './dateParts';
-import { addDerivedTable, applyStep, uniqueTableName, type Dataset } from './dataset';
+import { addDerivedTable, applyStep, buildShaped, uniqueTableName, type Dataset, type ImportedTable } from './dataset';
 import { addMeasure } from './measures';
 import { addRelationship, type ColumnRef } from './relationships';
 
@@ -27,6 +27,46 @@ export function dateTables(ds: Dataset): ColumnRef[] {
   return out;
 }
 
+const DATE_TABLE_SOURCE = 'Date table';
+const daysNote = (from: number, to: number) => `Every day from ${from}-01-01 to ${to}-12-31.`;
+const daysSql = (from: number, to: number) => {
+  const day = (y: number, rest: string) => `TIMESTAMP ${sqlString(`${String(y).padStart(4, '0')}-${rest}`)}`;
+  return `SELECT CAST(d AS TIMESTAMP) AS "Date", CAST(year(d) AS VARCHAR) || ' Q' || CAST(quarter(d) AS VARCHAR) AS "Quarter" `
+    + `FROM generate_series(${day(from, '01-01')}, ${day(to, '12-31')}, INTERVAL 1 DAY) AS s(d)`;
+};
+
+/** A date table the app made, not one of the user's own. */
+export const isMadeDateTable = (t: ImportedTable) => t.source === DATE_TABLE_SOURCE;
+
+/**
+ * Lets the date tables the app made cover the years of table `t`'s dates after its rows were updated; years they have
+ * already stay. Returns what it did, or couldn't do, for the user.
+ */
+export async function growDateTables(ds: Dataset, t: ImportedTable): Promise<string[]> {
+  const said: string[] = [];
+  for (const r of ds.relationships.filter((x) => eq(x.fromTable, t.name))) {
+    const dates = ds.tables.find((x) => eq(x.name, r.toTable));
+    if (!dates || !isMadeDateTable(dates) || dates.columns.find((c) => eq(c.name, r.toColumn))?.type !== 'dateTime') continue;
+    const years = (column: string, table: string) => ds.engine.query(
+      `SELECT CAST(year(MIN(${sqlIdent(column)})) AS INTEGER) AS a, CAST(year(MAX(${sqlIdent(column)})) AS INTEGER) AS b FROM ${sqlIdent(table)}`);
+    const [[data], [had]] = [await years(r.fromColumn, t.name), await years('Date', dates.rawTable)];
+    if (data.a == null || had.a == null) continue;
+    const [from, to] = [Math.min(Number(data.a), Number(had.a)), Math.max(Number(data.b), Number(had.b))];
+    if (from === Number(had.a) && to === Number(had.b)) continue;
+    if (to - from >= MAX_YEARS) {
+      said.push(`${dates.name} was not extended: the dates now run from ${from} to ${to}, and a date table takes up to ${MAX_YEARS} years.`);
+      continue;
+    }
+    await ds.engine.exec(`CREATE OR REPLACE TABLE ${sqlIdent(dates.rawTable)} AS ${daysSql(from, to)}`);
+    const built = await buildShaped(ds, dates.name, dates.rawTable, dates.raw, dates.steps);
+    if (!built.ok) throw new Error(built.reason);
+    dates.notes = [daysNote(from, to), ...dates.notes.filter((n) => n !== daysNote(Number(had.a), Number(had.b)))];
+    dates.revision = (dates.revision ?? 0) + 1;
+    said.push(`${dates.name} now covers ${from === to ? from : `${from} to ${to}`}.`);
+  }
+  return said;
+}
+
 export type DateTableResult = { ok: true; table: string; notRelated: string[] } | { ok: false; reason: string };
 
 /**
@@ -44,12 +84,9 @@ export async function makeDateTable(ds: Dataset, dates: ColumnRef[]): Promise<Da
     if (range?.a == null) return { ok: false, reason: 'These columns hold no dates.' };
     const [from, to] = [Number(range.a), Number(range.b)];
     if (to - from >= MAX_YEARS) return { ok: false, reason: `The dates run from ${from} to ${to}. Correct the dates that are wrong first: a date table takes up to ${MAX_YEARS} years.` };
-    const day = (y: number, rest: string) => `TIMESTAMP ${sqlString(`${String(y).padStart(4, '0')}-${rest}`)}`;
     const made = await addDerivedTable(
-      ds, uniqueTableName(ds, 'Dates'), 'Date table',
-      `SELECT CAST(d AS TIMESTAMP) AS "Date", CAST(year(d) AS VARCHAR) || ' Q' || CAST(quarter(d) AS VARCHAR) AS "Quarter" `
-        + `FROM generate_series(${day(from, '01-01')}, ${day(to, '12-31')}, INTERVAL 1 DAY) AS s(d)`,
-      { columns: [{ name: 'Date', type: 'dateTime' }, { name: 'Quarter', type: 'string' }], notes: [`Every day from ${from}-01-01 to ${to}-12-31.`] },
+      ds, uniqueTableName(ds, 'Dates'), DATE_TABLE_SOURCE, daysSql(from, to),
+      { columns: [{ name: 'Date', type: 'dateTime' }, { name: 'Quarter', type: 'string' }], notes: [daysNote(from, to)] },
     );
     if (!made.ok) return made;
     const table = made.table.name;
