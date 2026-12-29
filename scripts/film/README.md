@@ -11,6 +11,10 @@ It builds the app from the source as it is now, with one change: `account.ts` st
 - After changing words: `--from voice`. Only timing or zoom: `--from compose`. The drawing in `film.html`: `--from render`.
 - `node scripts/film/render.mjs 12 30.5` draws single stills at those seconds.
 
+## The LinkedIn advert
+
+`ad.html` draws a 30 second advert (1080 x 1350) from the same recordings, so `make.mjs` must have run once. `node scripts/film/render.mjs --page ad` writes `out/ad-video.mp4`; `ad_sound.py` writes its music and, given recordings of a voice, a second mix with it. The words are in `ad.html`, and every cut falls on a beat of `ad_sound.py`: change both together.
+
 ## Tools
 
 They are kept outside the project, in `%LOCALAPPDATA%\odx-film` (or the folder named by the `ODX_FILM` variable), about 1 GB:

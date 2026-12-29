@@ -470,6 +470,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
             : 'Runs entirely on your device. Your files are never uploaded.'}
         </span>
         <a href="./welcome.html">What this app does</a>
+        <a href="./privacy.html">Privacy</a>
         <AppVersion />
       </footer>
       <LocateFileDialog />

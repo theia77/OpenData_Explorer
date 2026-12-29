@@ -1,0 +1,225 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ad</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<canvas id="c" width="1080" height="1350"></canvas>
+<script>
+// The LinkedIn advert: 31 seconds, tall, and complete without sound. Pictures of the app are the help video's recordings.
+// With ?wide it is 1920 x 1080: one line of words on top, and the app's charts fill the window under it.
+const WIDE = location.search === '?wide';
+const canvas = document.getElementById('c'), pen = canvas.getContext('2d');
+if (WIDE) { canvas.width = 1920; canvas.height = 1080; }
+const W = canvas.width, H = canvas.height, INK = '#252423', YELLOW = '#f2c811', GREEN = '#0f6b59', PAPER = '#f3f2f1', BAR = '#117a65';
+const FONT = '"Segoe UI", sans-serif';
+const BOX = WIDE ? { x: 200, y: 210, w: 1520, h: 930 } : { x: 44, y: 440, w: W - 88, h: H - 440 + 60 }; // runs off the bottom edge
+const TURN = 0.45; // how long one colour takes to push the last one out
+let cap;
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (p) => p * p * p * (p * (p * 6 - 15) + 10);
+const out = (p) => 1 - (1 - clamp(p)) ** 4;
+const mix = (a, b, p) => a + (b - a) * p;
+
+const images = new Map();
+async function frame(file) {
+  if (!images.has(file)) {
+    const image = new Image();
+    image.src = `/cap/${file}`;
+    await image.decode();
+    images.set(file, image);
+    if (images.size > 6) images.delete(images.keys().next().value);
+  }
+  return images.get(file);
+}
+function shotAt(at) {
+  let low = 0, high = cap.frames.length - 1;
+  while (low < high) { const mid = (low + high + 1) >> 1; if (cap.frames[mid].at <= at) low = mid; else high = mid - 1; }
+  return cap.frames[low].file;
+}
+const before = (id) => shotAt(cap.events[id].pre - 0.02);
+
+function words(lines, t, options = {}) {
+  // Side by side the lines of a headline are one, but still come in one after the other.
+  if (WIDE) { row(options.wide ?? [lines], t, options); return; }
+  column(lines, t, options);
+}
+function row(rows, t, { colour = INK, wideY = 142, wideSize = 92 }) {
+  pen.save();
+  pen.textAlign = 'left'; pen.textBaseline = 'alphabetic'; pen.fillStyle = colour;
+  pen.font = `700 ${wideSize}px ${FONT}`;
+  const space = pen.measureText(' ').width;
+  let n = 0;
+  rows.forEach((parts, i) => {
+    let x = (W - pen.measureText(parts.join(' ')).width) / 2;
+    for (const part of parts) {
+      const p = out((t - n * 0.14) / 0.55);
+      pen.globalAlpha = p;
+      pen.fillText(part, x, wideY + i * wideSize * 1.14 + (1 - p) * 50);
+      x += pen.measureText(part).width + space;
+      n += 1;
+    }
+  });
+  pen.restore();
+}
+function column(lines, t, { x = 60, y = 150, size = 104, colour = INK, align = 'left', gap = 0.14 } = {}) {
+  pen.save();
+  pen.textAlign = align; pen.textBaseline = 'alphabetic'; pen.fillStyle = colour;
+  pen.font = `700 ${size}px ${FONT}`;
+  lines.forEach((line, i) => {
+    const p = out((t - i * gap) / 0.55);
+    pen.globalAlpha = p;
+    pen.fillText(line, x, y + i * size * 1.12 + (1 - p) * 60);
+  });
+  pen.restore();
+}
+
+function pointer(x, y, press) {
+  pen.save();
+  pen.translate(x, y); pen.scale(3 * press, 3 * press);
+  pen.shadowColor = 'rgba(0,0,0,0.3)'; pen.shadowBlur = 10; pen.shadowOffsetY = 4;
+  pen.beginPath();
+  [[0, 0], [0, 19], [4.6, 14.8], [7.8, 21.8], [11, 20.3], [7.9, 13.6], [14, 13.4]].forEach(([px, py], i) => (i ? pen.lineTo(px, py) : pen.moveTo(px, py)));
+  pen.closePath(); pen.fillStyle = INK; pen.fill();
+  pen.shadowColor = 'transparent'; pen.strokeStyle = '#fff'; pen.lineWidth = 1.4; pen.stroke();
+  pen.restore();
+}
+
+/** The app in its window: `view` is [x, y, scale] in app pixels, `click` = { id, t } moves the pointer there and presses. */
+async function app({ from, to, p = 0, view, click, t, start = [900, 640] }) {
+  const [cx, cy, k] = view, { x, y, w, h } = BOX;
+  const rise = (1 - out(t / 0.7)) * 160;
+  const left = x + w / 2 - cx * k, top = y + rise + h / 2 - 30 - cy * k;
+  pen.save();
+  pen.shadowColor = 'rgba(0,0,0,0.28)'; pen.shadowBlur = 60; pen.shadowOffsetY = 18;
+  pen.fillStyle = '#fff'; pen.beginPath(); pen.roundRect(x, y + rise, w, h, 22); pen.fill();
+  pen.shadowColor = 'transparent'; pen.clip();
+  pen.imageSmoothingQuality = 'high';
+  pen.drawImage(await frame(from), left, top, 1280 * k, 720 * k);
+  if (to && p > 0) { pen.globalAlpha = p; pen.drawImage(await frame(to), left, top, 1280 * k, 720 * k); pen.globalAlpha = 1; }
+  if (click) {
+    const e = cap.events[click.id], move = ease(clamp((t - click.t + 0.9) / 0.8)), since = t - click.t;
+    const px = left + mix(start[0], e.x, move) * k, py = top + mix(start[1], e.y, move) * k;
+    if (since > 0 && since < 0.6) {
+      pen.strokeStyle = `rgba(242,200,17,${1 - since / 0.6})`; pen.lineWidth = 9;
+      pen.beginPath(); pen.arc(px, py, 20 + out(since / 0.6) * 90, 0, 7); pen.stroke();
+    }
+    pen.globalAlpha = clamp((t - click.t + 1) / 0.2) * clamp((click.t + 1.2 - t) / 0.3);
+    pointer(px, py, Math.abs(since) < 0.09 ? 0.85 : 1);
+  }
+  pen.restore();
+}
+
+const SALES = [['North', 412, 5240], ['South', 168, 2110], ['East', 97, 1350], ['West', 305, 3980], ['Central', 221, 2870]];
+const said = (n) => n.toLocaleString('en-US');
+/** A sheet of numbers whose sales turn into columns: p 0 is the sheet, 1 the chart. */
+function sheet(t, turn) {
+  const x = 60, y = 520, row = 118, cols = [330, 290, 340];
+  pen.save();
+  if (WIDE) pen.translate(420, -270);
+  pen.shadowColor = 'rgba(0,0,0,0.25)'; pen.shadowBlur = 50; pen.shadowOffsetY = 16;
+  pen.fillStyle = '#fff'; pen.beginPath(); pen.roundRect(x - 20, y - 20, 1000, 6 * row + 40, 18); pen.fill();
+  pen.shadowColor = 'transparent';
+  pen.textBaseline = 'middle';
+  const grid = clamp(1 - (t - turn) / 0.35);
+  pen.globalAlpha = grid;
+  pen.fillStyle = PAPER; pen.fillRect(x, y, 960, row);
+  pen.strokeStyle = '#c8c6c4'; pen.lineWidth = 2; pen.font = `600 40px ${FONT}`;
+  ['Region', 'Orders', 'Sales'].forEach((name, c) => {
+    const left = x + cols.slice(0, c).reduce((a, b) => a + b, 0);
+    pen.fillStyle = '#605e5c'; pen.fillText(name, left + 28, y + row / 2);
+    for (let r = 0; r < 6; r += 1) pen.strokeRect(left, y + r * row, cols[c], row);
+  });
+  const base = y + 6 * row - 70;
+  SALES.forEach(([region, orders, sales], r) => {
+    const own = ease(clamp((t - turn - r * 0.07) / 0.8)), top = y + (r + 1) * row + row / 2;
+    const middle = x + 96 + r * 192, high = (sales / 5240) * 500;
+    pen.font = `400 40px ${FONT}`; pen.fillStyle = INK; pen.textAlign = 'left';
+    pen.globalAlpha = grid; pen.fillText(String(orders), x + cols[0] + 28, top);
+    if (own > 0) {
+      const wide = mix(cols[2], 130, own), tall = mix(row, high, own), mid = mix(x + 790, middle, own), low = mix(top + row / 2, base, own);
+      pen.globalAlpha = clamp(own * 4); pen.fillStyle = BAR;
+      pen.beginPath(); pen.roundRect(mid - wide / 2, low - tall, wide, tall, [8, 8, 0, 0]); pen.fill();
+    }
+    pen.globalAlpha = 1; pen.fillStyle = INK;
+    const half = (text) => pen.measureText(text).width / 2;
+    pen.fillText(region, mix(x + 28, middle - half(region), own), mix(top, base + 40, own));
+    pen.fillText(said(sales), mix(x + cols[0] + cols[1] + 28, middle - half(said(sales)), own), mix(top, base - high - 34, own));
+  });
+  pen.restore();
+}
+
+const icon = new Image();
+const DASH = WIDE ? [378, 415, 2.36] : [378, 420, 1.56];
+const push = (view, t, by = 0.02) => [view[0], view[1], view[2] * (1 + by * t / 4)];
+const go = (a, b, p) => a.map((v, i) => mix(v, b[i], ease(clamp(p))));
+
+const SCENES = [
+  { at: 0, colour: INK, draw: async (t) => { words(['This is a', 'spreadsheet.'], t + 1, { colour: '#fff', y: 190, size: 124 }); sheet(0, 9); } },
+  { at: 2.5, colour: YELLOW, draw: async (t) => { words(['This is the same', 'spreadsheet.'], t, { y: 190, size: 124 }); sheet(t, 0.55); } },
+  { at: 6, colour: GREEN, draw: async (t) => {
+    words(['One click,', 'and it’s a report.'], t, { colour: '#fff', y: 180, size: 112 });
+    await app({ from: before('suggest'), to: before('bar'), p: clamp((t - 1.65) / 0.3), view: push(DASH, t), click: { id: 'suggest', t: 1.5 }, t });
+  } },
+  { at: 10, colour: PAPER, draw: async (t) => {
+    words(['Click a bar.', 'Everything follows.'], t, { y: 180, size: 104 });
+    await app({ from: before('bar'), to: before('unbar'), p: clamp((t - 1.65) / 0.25), view: push(DASH, t), click: { id: 'bar', t: 1.5 }, t, start: [420, 600] });
+  } },
+  { at: 14, colour: INK, draw: async (t) => {
+    words(['Ask for a chart', 'in plain words.'], t, { colour: '#fff', y: 180, size: 112 });
+    const type = cap.events.askType, typing = clamp((t - 0.7) / 2.1), done = 3.5;
+    await app({
+      from: t < done ? shotAt(typing < 1 ? type.at + typing * (type.end - type.at) : type.end) : before('dataView'),
+      to: t < done ? before('dataView') : null, p: clamp((t - 3.25) / 0.25), t,
+      view: go(WIDE ? [640, 360, 2.2] : [640, 372, 1.86], DASH, (t - 3.1) / 0.6), click: { id: 'askCreate', t: 3.1 }, start: [760, 640],
+    });
+  } },
+  { at: 19.5, colour: YELLOW, draw: async (t) => {
+    words(['Or build', 'your own.'], t, { y: 180, size: 112 });
+    await app({ from: before('regionMenu'), to: before('askPage'), p: clamp((t - 1.3) / 0.3), view: push(WIDE ? [214, 326, 4.4] : [214, 322, 3.1], t), t });
+  } },
+  { at: 23, colour: GREEN, draw: async (t) => {
+    words(['Your file', 'opens on your', 'own device.'], t, { colour: '#fff', y: 520, size: 136, wide: [['Your file opens'], ['on your own device.']], wideY: 470, wideSize: 150 });
+    words(['Start without signing up.'], t - 0.9, { colour: YELLOW, y: 1010, size: 70, wideY: 800, wideSize: 72 });
+  } },
+  { at: 26, colour: YELLOW, draw: async (t) => {
+    const p = out(t / 0.6);
+    pen.globalAlpha = p; pen.drawImage(icon, WIDE ? 865 : 60, (WIDE ? 150 : 300) + (1 - p) * 60, 190, 190); pen.globalAlpha = 1;
+    words(['OpenData', 'Explorer'], t - 0.15, { y: 650, size: 170, wideY: 520, wideSize: 170 });
+    words(['Free on the web,', 'Windows and Android.'], t - 0.7, { y: 960, size: 66, wideY: 660, wideSize: 66 });
+    const q = out((t - 1.2) / 0.5);
+    pen.save(); pen.globalAlpha = q;
+    pen.font = `600 38px ${FONT}`; const url = 'theia77.github.io/OpenData_Explorer';
+    const wide = pen.measureText(url).width + 72, left = WIDE ? (W - wide) / 2 : 60, top = (WIDE ? 760 : 1110) + (1 - q) * 40;
+    pen.fillStyle = INK; pen.beginPath(); pen.roundRect(left, top, wide, 92, 14); pen.fill();
+    pen.fillStyle = '#fff'; pen.textBaseline = 'middle'; pen.fillText(url, left + 36, top + 47);
+    pen.restore();
+  } },
+];
+window.TOTAL = 31;
+
+async function scene(s, t) {
+  pen.save();
+  pen.fillStyle = s.colour; pen.fillRect(0, 0, W, H);
+  await s.draw(t);
+  pen.restore();
+}
+window.render = async (t) => {
+  const i = SCENES.findLastIndex((s) => s.at <= t), s = SCENES[i], since = t - s.at;
+  const p = i === 0 ? 1 : ease(clamp(since / TURN));
+  // The sheet stays where it is while the colour changes behind it: it has to be the same sheet.
+  if (p < 1) await scene(SCENES[i - 1], t - SCENES[i - 1].at);
+  pen.save();
+  if (p < 1) { pen.beginPath(); pen.rect(0, H * (1 - p), W, H); pen.clip(); if (i > 1) pen.translate(0, H * (1 - p)); }
+  await scene(s, since);
+  pen.restore();
+  return canvas.toDataURL('image/jpeg', 0.95).slice(23);
+};
+
+(async () => {
+  cap = await (await fetch('/cap/capture.json')).json();
+  icon.src = '/mark.svg';
+  await icon.decode();
+  await document.fonts.ready;
+  window.READY = true;
+})();
+</script>
