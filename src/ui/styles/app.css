@@ -185,7 +185,7 @@ a.odx-btn { text-decoration: none; }
   padding: 0 var(--odx-s-3) 0 var(--odx-s-2);
   background: var(--odx-surface); border-bottom: 1px solid var(--odx-border);
 }
-.odx-appheader__brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--odx-s-3); }
+.odx-appheader__brand { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--odx-s-3); }
 .odx-appheader__home, .odx-appheader__static {
   flex: none; display: inline-flex; align-items: center; gap: var(--odx-s-2); height: var(--odx-h-md); padding: 0 var(--odx-s-2);
   border: 0; border-radius: var(--odx-r-md); background: transparent; color: var(--odx-text); font: inherit;
@@ -197,6 +197,7 @@ a.odx-btn { text-decoration: none; }
 .odx-appheader__title { flex: none; font-family: var(--odx-font-display); font-size: var(--odx-fs-md); font-weight: 600; white-space: nowrap; }
 .odx-appheader__sep { flex: none; width: 1px; height: 20px; background: var(--odx-border-strong); }
 .odx-appheader__subtitle {
+  max-width: 320px;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--odx-fs-md); font-weight: 400; color: var(--odx-text);
 }
@@ -212,7 +213,8 @@ a.odx-btn { text-decoration: none; }
 .odx-element--button:active { filter: brightness(.94); }
 .odx-element--button:focus-visible { outline: 2px solid var(--odx-accent); outline-offset: -2px; }
 .odx-titletools { flex: none; display: inline-flex; align-items: center; gap: 2px; }
-.odx-search { position: relative; flex: 0 1 420px; min-width: 0; }
+/* The search box takes what the report's name and the buttons leave, up to 420px. */
+.odx-search { position: relative; flex: 1000 1 140px; min-width: 140px; max-width: 420px; }
 .odx-search__icon { position: absolute; left: 10px; top: 50%; margin-top: -8px; color: var(--odx-text-2); pointer-events: none; }
 .odx-search__input {
   width: 100%; height: 30px; padding: 0 var(--odx-s-3) 0 34px; border: 1px solid var(--odx-border); border-radius: var(--odx-r-md);
@@ -227,7 +229,9 @@ a.odx-btn { text-decoration: none; }
 .odx-search__item[aria-selected="true"] { background: var(--odx-surface-3); }
 .odx-search__where { color: var(--odx-text-2); font-size: var(--odx-fs-xs); white-space: nowrap; }
 .odx-search__none { padding: 7px 10px; color: var(--odx-text-2); font-size: var(--odx-fs-md); }
-@media (max-width: 899px) { .odx-search { display: none; } }
+@media (max-width: 1049px) { .odx-search { display: none; } }
+@media (max-width: 899px) { .odx-appheader__home .odx-appheader__title { display: none; } }
+@media (max-width: 699px) { .odx-appheader__badge { display: none; } }
 /* A phone's title bar is short: Save is in the File menu there */
 @media (max-width: 599px) { .odx-titletools__save { display: none; } .odx-titletools { gap: 0; } }
 .odx-keys { margin: 0; display: flex; flex-direction: column; gap: var(--odx-s-2); font-size: var(--odx-fs-md); }
@@ -283,8 +287,10 @@ a.odx-btn { text-decoration: none; }
 .odx-here__count { display: none; }
 
 /* With others in it, a middling header keeps the report's name by dropping the words beside its icons. */
-@media (max-width: 899px) {
+@media (max-width: 1249px) {
   .odx-appheader__actions:has(.odx-here) .odx-hide-narrow { display: none; }
+}
+@media (max-width: 899px) {
   .odx-here .odx-here__face { display: none; }
   .odx-here .odx-here__count { display: inline-flex; }
 }

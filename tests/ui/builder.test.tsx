@@ -254,6 +254,8 @@ test('pagesAddRenameDelete', async () => {
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Summary' })).toBeTruthy());
   expect(ds.report.pages.map((p) => p.displayName)).toEqual(['Page 1', 'Summary']);
   fireEvent.click(screen.getByRole('button', { name: 'Page options' }));
+  // At the bottom of the window: placed against the window, so that it can open upwards.
+  expect(screen.getByRole('menu').style.position).toBe('fixed');
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete page' }));
   // An empty page goes without asking.
   await waitFor(() => expect(ds.report.pages.map((p) => p.displayName)).toEqual(['Page 1']));
