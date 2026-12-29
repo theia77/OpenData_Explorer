@@ -1,7 +1,8 @@
 // Draws film.html frame by frame in hidden Chrome and hands the frames to ffmpeg.
 //   node render.mjs            the whole film to out/video.mp4
 //   node render.mjs 3 12.5     single stills at those seconds, to out/still-<t>.jpg
-//   node render.mjs --page ad  draws ad.html instead, to out/ad-video.mp4 (stills: out/ad-still-<t>.jpg)
+//   node render.mjs --page ad  draws ad.html instead, to out/ad-video.mp4 (stills: out/ad-still-<t>.jpg);
+//                              with --wide after it, the horizontal one, to out/ad-wide-video.mp4
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,8 @@ import { CHROME, ffmpeg, WORK } from './paths.mjs';
 
 const args = process.argv.slice(2);
 const name = args[0] === '--page' ? args.splice(0, 2)[1] : 'film';
-const prefix = name === 'film' ? '' : `${name}-`;
+const wide = args[0] === '--wide' && Boolean(args.shift());
+const prefix = name === 'film' ? '' : `${name}-${wide ? 'wide-' : ''}`;
 const page = join(import.meta.dirname, `${name}.html`);
 const served = ['cap', 'out'].map((d) => join(WORK, d) + sep);
 const mark = join(import.meta.dirname, '..', '..', 'public', 'icons', 'mark.svg');
@@ -39,7 +41,7 @@ try {
     try { tab = await connect(PORT); } catch (e) { if (i > 100) throw e; await wait(200); }
   }
   await tab.send('Page.enable');
-  await tab.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/${name}.html` });
+  await tab.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/${name}.html${wide ? '?wide' : ''}` });
   for (let i = 0; !(await tab.run('window.READY === true').catch(() => false)); i += 1) {
     if (i > 100) throw new Error('The film page did not load.');
     await wait(200);
