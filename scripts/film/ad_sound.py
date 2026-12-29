@@ -118,5 +118,5 @@ if len(sys.argv) > 1:
     total = np.concatenate([[0.0], np.cumsum((np.abs(voice) > 0.01).astype(float))])
     i = np.arange(N)
     talking = (total[np.clip(i + width // 2, 0, N)] - total[np.clip(i - width // 2, 0, N)]) / width
-    write('ad-mix-voice.wav', voice + (bed + fx * 0.8) * (1 - 0.65 * np.clip(talking * 2.5, 0, 1)))
+    write('ad-mix-voice.wav', voice + (bed * 0.62 + fx * 0.6) * (1 - 0.72 * np.clip(talking * 2.5, 0, 1)))
 print('sound done')
