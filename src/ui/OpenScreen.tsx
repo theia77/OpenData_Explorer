@@ -114,6 +114,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   const excelPicker = useRef<HTMLInputElement>(null);
   const dropZone = useRef<HTMLButtonElement>(null);
   const problem = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLElement>(null);
   const [refocus, setRefocus] = useState(false);
   const busy = status !== '' || imp.status !== '';
   /** The tour is for visitors of the website, not for someone who has the app. */
@@ -127,6 +128,8 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
   }, [refocus, busy]);
 
   // A file can be opened from the tour, further down than where a problem is told.
+  // The projects to choose from are under everything else, often below the edge of the window.
+  useEffect(() => { if (projects.length > 0) list.current?.scrollIntoView?.({ block: 'nearest' }); }, [projects]);
   useEffect(() => { if (error || imp.error) problem.current?.scrollIntoView?.({ block: 'nearest' }); }, [error, imp.error]);
 
   const reset = () => {
@@ -252,6 +255,8 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
       setProjects(found.projects);
       setSkipped(found.skipped);
       if (found.projects.length === 0 && found.skipped.length === 0) setError('No .pbip project found in this folder');
+      // Nothing to choose: open it. The list stays, to try again if that fails.
+      if (found.projects.length === 1 && found.skipped.length === 0) await open(found.projects[0], f);
     } catch (e) {
       if (!isAbort(e)) setError(e instanceof Error ? e.message : String(e));
     }
@@ -275,14 +280,14 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
     }
   };
 
-  const open = async (project: PbipProject) => {
-    if (!files || busy) return;
+  const open = async (project: PbipProject, from = files) => {
+    if (!from || busy) return;
     reset();
     // Busy before the engine starts, so a second click cannot open the project twice.
     setStatus('Starting the engine');
     try {
       // loadProject closes the engine when the open fails or is cancelled.
-      const loaded = await loadProject(files, project, await createEngine(), rememberedResolver(), setStatus, {
+      const loaded = await loadProject(from, project, await createEngine(), rememberedResolver(), setStatus, {
         confirmLarge: async (bytes) => {
           const ok = await confirmDialog(`This data is ${formatGb(bytes)} GB and may exceed browser memory. Continue?`, {
             title: 'Large data',
@@ -292,7 +297,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
           return true;
         },
       });
-      onLoaded(await withFolder(loaded, files, folderHandle.current));
+      onLoaded(await withFolder(loaded, from, folderHandle.current));
     } catch (e) {
       if (!isAbort(e)) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -410,7 +415,7 @@ export function OpenScreen({ createEngine, onLoaded }: Props) {
           />
 
           {projects.length > 0 && (
-            <section className="odx-landing__section" aria-labelledby="odx-projects-title">
+            <section ref={list} className="odx-landing__section" aria-labelledby="odx-projects-title">
               <h2 id="odx-projects-title" className="odx-landing__subtitle">Choose a project</h2>
               <ul className="odx-projects">
                 {projects.map((p) => (

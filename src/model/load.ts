@@ -125,10 +125,17 @@ function relationshipProblem(n: TmdlNode): string | undefined {
   return undefined;
 }
 
+/** A project saved without the TMDL option keeps its whole model in one model.bim file. */
+export const OLD_MODEL_MESSAGE =
+  "This project keeps its data model in an older format (model.bim), which this app can't read. In Power BI Desktop, save the project again in the newer TMDL format, then open that folder here.";
+
 export async function loadModel(files: ProjectFiles, modelDir: string): Promise<Model> {
   const defDir = joinPath(modelDir, 'definition');
   const paths = files.list().filter((p) => p.startsWith(defDir + '/') && p.endsWith('.tmdl')).sort();
-  if (paths.length === 0) throw new Error(`No TMDL files found under ${defDir}`);
+  if (paths.length === 0) {
+    if (files.list().includes(joinPath(modelDir, 'model.bim'))) throw new Error(OLD_MODEL_MESSAGE);
+    throw new Error(`No TMDL files found under ${defDir}`);
+  }
   const docs = [];
   for (const p of paths) docs.push(parseTmdl(p, await files.readText(p)));
 

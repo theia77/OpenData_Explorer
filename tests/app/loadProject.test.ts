@@ -294,3 +294,30 @@ test('failedCastMakesTableUnsupported', async () => {
   const { SqlCompiler } = await import('../../src/dax/compile');
   expect(() => new SqlCompiler(loaded.model).resolveTable('D')).toThrow(/could not be converted/);
 });
+
+test('aWrongDataFileIsNamedPlainlyAndNotRemembered', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const forget = vi.fn(async () => {});
+  const wrong = new TextEncoder().encode('City,People\r\nPune,3\r\n');
+  const loaded = await loadProject(files, project, await newEngine(), async () => ({ size: wrong.length, read: async () => wrong, forget }), noProgress);
+  expect(loaded.layoutOnly).toBe(true);
+  expect(loaded.issues[0].reason).toMatch(/^The data file has no column ".+", which this report uses\. It may be the wrong file/);
+  expect(forget).toHaveBeenCalled();
+});
+
+test('aRightDataFileStaysRemembered', async () => {
+  const files = await withExtra({});
+  const [project] = await findPbipProjects(files);
+  const forget = vi.fn(async () => {});
+  const bytes = await sample();
+  const loaded = await loadProject(files, project, await newEngine(), async () => ({ size: bytes.length, read: async () => bytes, forget }), noProgress);
+  expect(loaded.layoutOnly).toBe(false);
+  expect(forget).not.toHaveBeenCalled();
+});
+
+test('anOlderModelFormatIsExplained', async () => {
+  const files = memoryProjectFiles({ 'x.SemanticModel/model.bim': '{}' });
+  const project = { name: 'x', pbipPath: 'x.pbip', reportDir: 'x.Report', modelDir: 'x.SemanticModel' };
+  await expect(loadProject(files, project, await newEngine(), async () => null, noProgress)).rejects.toThrow(/older format \(model\.bim\).*TMDL/);
+});

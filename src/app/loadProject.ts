@@ -15,7 +15,12 @@ import type { Dataset } from '../data/dataset';
 import type { SavedView } from '../data/odx';
 
 /** A located data file: its size is known without reading it. */
-export interface ResolvedFile { size: number; read(): Promise<Uint8Array> }
+export interface ResolvedFile {
+  size: number;
+  read(): Promise<Uint8Array>;
+  /** Set for a file the user chose: drops it, so the next open asks again instead of failing on it for ever. */
+  forget?(): Promise<void>;
+}
 
 /** Resolves a data file the project needs. Resolves null when the user skipped it. Bytes are accepted for convenience. */
 export type FileResolver = (need: FileNeed, project: string) => Promise<ResolvedFile | Uint8Array | null>;
@@ -114,6 +119,10 @@ export async function autoResolve(files: ProjectFiles, need: FileNeed): Promise<
 export function formatGb(bytes: number): string {
   return (bytes / 1024 ** 3).toFixed(1);
 }
+
+/** The column a query named that the data file does not have, from DuckDB's own words. */
+const missingColumn = (e: unknown) =>
+  /Binder Error:.*?column "([^"]+)".*?not found in FROM clause/i.exec(e instanceof Error ? e.message : String(e))?.[1];
 
 const OOM_PATTERNS = [/out of memory|std::bad_alloc|memory limit/i, /\bOOM\b/]; // OOM is case-sensitive: "room" and "zoom" must not match
 export const isOutOfMemory = (e: unknown) => {
@@ -236,8 +245,13 @@ async function loadInto(
       }
       if (plan.needs.length > 0) tablesWithData++;
     } catch (e) {
+      const column = missingColumn(e);
+      const chosen = plan.needs.map((n) => found.get(n.originalPath)).filter((f) => f?.forget);
+      if (column !== undefined) for (const f of chosen) await f!.forget!().catch(() => {});
       try {
-        await fail(messageOf(e));
+        await fail(column === undefined ? messageOf(e)
+          : `The data file has no column "${column}", which this report uses.`
+            + (chosen.length ? ' It may be the wrong file: open the project again to choose another.' : ''));
       } catch (e2) {
         issues.push({ where: `table ${table.name}`, reason: messageOf(e2) });
       }
