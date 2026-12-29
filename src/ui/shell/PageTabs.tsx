@@ -138,7 +138,7 @@ export function PageTabs({ pages, current, onSelect, editing }: Props) {
         <div className="odx-pagetabs__actions">
           <IconButton className="odx-pagetabs__add" label="New page" icon={<Plus size={16} aria-hidden="true" />} onClick={editing.onAdd} />
           <Menu
-            align="end"
+            align="end" fixed
             items={[
               { label: 'Rename page', icon: <Pencil size={16} aria-hidden="true" />, onSelect: () => setRenaming(current) },
               { label: 'Duplicate page', icon: <Copy size={16} aria-hidden="true" />, onSelect: () => editing.onDuplicate(current) },
