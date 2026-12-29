@@ -547,7 +547,7 @@ a.odx-btn { text-decoration: none; }
 .odx-landing__status { display: flex; align-items: center; justify-content: center; gap: var(--odx-s-2); color: var(--odx-text-2); }
 .odx-landing__features { display: flex; flex-direction: column; padding-top: var(--odx-s-7); border-top: 1px solid var(--odx-border); }
 .odx-landing__footer {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; text-align: center;
   padding: var(--odx-s-4); border-top: 1px solid var(--odx-border); background: var(--odx-surface);
   color: var(--odx-text-2); font-size: var(--odx-fs-xs);
 }

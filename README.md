@@ -204,6 +204,8 @@ So on such a laptop, up to about two million rows can be opened, charted and sav
 
 ## Privacy
 
+The page people see is [Privacy](https://theia77.github.io/OpenData_Explorer/privacy.html) (`public/privacy.html`). Change it with anything that changes what is stored or sent.
+
 Everything runs on your device. Your project files and data are not uploaded unless you choose **Save to account** (below), **Ask AI** sends only your question and column names, and the app has no analytics and no CDN. The DuckDB engine (WebAssembly) is bundled with the site.
 
 The app stores two things in your browser's IndexedDB on your computer: a handle to a data file you located by hand (for example a CSV that lives outside the project folder), so you are not asked again, and a copy of a report you have not saved, with its rows, so it can be recovered (above). Neither leaves your machine. On a computer you share, save or leave your reports before you go, or clear the site's data in your browser.
