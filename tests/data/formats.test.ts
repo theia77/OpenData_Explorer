@@ -4,7 +4,7 @@ import { createDataset, datasetModel, importCsv, type Dataset } from '../../src/
 import { columnFormat, columnStyle, isFormats, setColumnFormat, setDefaultFormats } from '../../src/data/formats';
 import { addMeasure } from '../../src/data/measures';
 import { openOdx, saveOdx } from '../../src/data/odx';
-import { addField, addVisual, renameColumns } from '../../src/builder/report';
+import { addField, addVisual, changeType, renameColumns } from '../../src/builder/report';
 import { formatDateText, formatValue, formatWithUnits, GROUPED } from '../../src/format/format';
 import { toXlsx } from '../../src/export/xlsxWrite';
 import { fieldFormat } from '../../src/ui/visuals/useVisualData';
@@ -126,6 +126,9 @@ test('aSplitChartIsSavedInANewerFileAndComesBack', async () => {
   add('Rows', 'year');
   // An app that doesn't know small multiples says the file is newer, rather than leave the split out.
   expect(await versionOf(ds)).toBe(10);
+  // Splitting a line and column chart came later still.
+  ds.report = changeType(ds.report, a.visual, 'lineClusteredColumnComboChart');
+  expect(await versionOf(ds)).toBe(11);
   const back = await openOdx(await saveOdx(ds, { slicers: [], filters: [] }), createEngine);
   expect(back.ds.report.pages[0].visuals[0].roles.Rows[0].field).toMatchObject({ table: 'sales', name: 'year' });
 });

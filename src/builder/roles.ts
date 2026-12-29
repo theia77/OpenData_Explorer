@@ -35,6 +35,7 @@ const COMBO: RoleSpec[] = [
   { role: 'Y', label: 'Column values', accepts: 'value' },
   { role: 'Y2', label: 'Line values', accepts: 'value' },
   { role: 'Series', label: 'Legend', accepts: 'column', max: 1 },
+  { role: 'Rows', label: 'Small multiples', accepts: 'column', max: 1 },
 ];
 const PIE: RoleSpec[] = [
   { role: 'Category', label: 'Legend', accepts: 'column', max: DRILL_LEVELS },
@@ -224,10 +225,13 @@ export const LEGEND_CHARTS: ReadonlySet<string> = new Set([
   'hundredPercentStackedColumnChart', 'lineClusteredColumnComboChart', 'lineStackedColumnComboChart', 'lineChart', 'areaChart',
   'stackedAreaChart', 'hundredPercentStackedAreaChart', 'ribbonChart',
 ]);
+/** Columns with lines over them (their Y2 well). */
+export const LINE_AND_COLUMN: ReadonlySet<string> = new Set(['lineClusteredColumnComboChart', 'lineStackedColumnComboChart']);
 /** Charts that can be split into one small chart per value of a field (their Rows well). */
 export const SMALL_MULTIPLES: ReadonlySet<string> = new Set([
   'clusteredBarChart', 'clusteredColumnChart', 'barChart', 'columnChart', 'hundredPercentStackedBarChart',
   'hundredPercentStackedColumnChart', 'lineChart', 'areaChart', 'stackedAreaChart', 'hundredPercentStackedAreaChart',
+  ...LINE_AND_COLUMN,
 ]);
 /** Area charts whose series stand on top of each other. */
 export const STACKED_AREAS: ReadonlySet<string> = new Set(['stackedAreaChart', 'hundredPercentStackedAreaChart']);

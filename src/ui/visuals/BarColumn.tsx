@@ -163,7 +163,7 @@ export function chartModel(props: VisualProps, data: ReadyData, shared?: Shared)
       label: (v: Literal) => fmt(v, fs, scaleMax),
     };
   });
-  const lineMax = Math.max(0, ...lines.map((s) => scaleMaxOf(s.values)));
+  const lineMax = shared?.lineMax ?? Math.max(0, ...lines.map((s) => scaleMaxOf(s.values)));
   // Stacked series share one scale that reaches the height of the whole stack.
   const stackMax = () => Math.max(0, ...categories.map((_, i) => series.reduce((t, s) => {
     const v = s.values[i];

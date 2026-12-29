@@ -49,6 +49,8 @@ export type VisualData =
     selected?: Literal[];
     /** Charts with a legend: the result of spec.categoryQuery (the categories in display order). */
     categories?: QueryResult;
+    /** A line and column chart with a legend and small multiples: the result of spec.lineQuery. */
+    lines?: QueryResult;
     /** A matrix: the results of spec.matrix.levels, in that order. */
     levels?: QueryResult[];
   }
@@ -97,13 +99,15 @@ export function useVisualData({ project, page, visual, state }: VisualProps, opt
       if ('unsupported' in result) return done({ status: 'unsupported', reason: result.reason });
       const cats = spec.categoryQuery && await evaluator.evaluate(spec.categoryQuery);
       if (cats && 'unsupported' in cats) return done({ status: 'unsupported', reason: cats.reason });
+      const lines = spec.lineQuery && await evaluator.evaluate(spec.lineQuery);
+      if (lines && 'unsupported' in lines) return done({ status: 'unsupported', reason: lines.reason });
       const levels: QueryResult[] = [];
       for (const l of spec.matrix?.levels ?? []) {
         const r = await evaluator.evaluate(l.query);
         if ('unsupported' in r) return done({ status: 'unsupported', reason: r.reason });
         levels.push(r);
       }
-      const base = { status: 'ready' as const, spec, result, ...(cats ? { categories: cats } : {}), ...(spec.matrix ? { levels } : {}) };
+      const base = { status: 'ready' as const, spec, result, ...(cats ? { categories: cats } : {}), ...(lines ? { lines } : {}), ...(spec.matrix ? { levels } : {}) };
       if (plan.selected) return done({ ...base, selected: plan.selected });
       if (plan.highlightReason !== undefined) return done({ status: 'unsupported', reason: plan.highlightReason });
       if (!plan.hSpec) return done(base);

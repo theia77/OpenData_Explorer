@@ -43,8 +43,9 @@ export function pivotSeries(spec: VisualSpec, result: QueryResult, categories: Q
     const ci = catIndex.get(groupKey(c));
     if (ci === undefined) return { unsupported: 'the categories of the legend values differ from the categories of the totals' };
     seen.add(groupKey(c));
-    // A row can be there for the line's value alone; it makes no column.
-    if (line && (r[y] ?? null) === null) continue;
+    // A row can be there for the line's value alone; it makes no column. (A small chart's rows are already only the series
+    // the whole chart has, and all of them, so that each keeps its colour.)
+    if (line && !spec.roles.Rows && (r[y] ?? null) === null) continue;
     let si = seriesIndex.get(groupKey(s));
     if (si === undefined) {
       si = series.length;

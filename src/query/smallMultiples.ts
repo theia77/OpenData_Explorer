@@ -11,7 +11,8 @@ export const MAX_PANELS = 12;
 /** The chart is split into one small chart per value of a field. */
 export const isSplit = (v: Visual): boolean => SMALL_MULTIPLES.has(v.type) && (v.roles.Rows?.length ?? 0) > 0;
 
-export interface Panel { value: Literal; result: QueryResult; highlighted?: QueryResult }
+/** `categories`: with a legend, this small chart's own category level, which its lines are drawn from. */
+export interface Panel { value: Literal; result: QueryResult; highlighted?: QueryResult; categories?: QueryResult }
 
 /** Ascending as the queries sort: BLANK first, text ignoring case. */
 function ascending(a: Literal, b: Literal): number {
@@ -34,10 +35,11 @@ function valuesOf(rows: Row[], key: string): Literal[] {
 /**
  * A split chart's rows as one result per small chart, the first `limit` of `total`. All have the same categories (in
  * the order of `categories`) and the same series, with a BLANK value where the data has no row, so that they can be
- * compared by eye. A category in one result but not the other makes the chart unsupported, as for a legend.
+ * compared by eye. A category in one result but not the other makes the chart unsupported, as for a legend. `lines` is
+ * the result of spec.lineQuery, when there is one.
  */
 export function splitPanels(
-  spec: VisualSpec, result: QueryResult, categories: QueryResult, highlighted: QueryResult | undefined, limit: number,
+  spec: VisualSpec, result: QueryResult, categories: QueryResult, highlighted: QueryResult | undefined, limit: number, lines?: QueryResult,
 ): { panels: Panel[]; total: number } | { unsupported: string } {
   const cat = spec.roles.Category?.[0]?.key;
   const by = spec.roles.Rows?.[0]?.key;
@@ -56,9 +58,19 @@ export function splitPanels(
     if (cells.has(k)) return { unsupported: 'two values for one category of a small chart' };
     cells.set(k, r);
   }
+  const lineCells = new Map<string, Row>();
+  for (const r of lines?.rows ?? []) {
+    const c = r[cat] ?? null;
+    if (!known.has(groupKey(c))) return { unsupported: 'the categories of the lines differ from the categories of the totals' };
+    seen.add(groupKey(c));
+    lineCells.set(cell(r[by] ?? null, null, c), r);
+  }
   if (seen.size !== known.size) return { unsupported: 'the categories of the totals differ from the categories of the small charts' };
-  const series = ser === undefined ? [null] : valuesOf(result.rows, ser);
-  const values = valuesOf(result.rows, by);
+  // A legend value that only the line has a value for makes no column, in any of the small charts.
+  const y = spec.roles.Y?.[0]?.key;
+  const withColumn = lines && y !== undefined ? result.rows.filter((r) => (r[y] ?? null) !== null) : result.rows;
+  const series = ser === undefined ? [null] : valuesOf(withColumn, ser);
+  const values = valuesOf([...result.rows, ...(lines?.rows ?? [])], by);
   const panels = values.slice(0, limit).map((value): Panel => ({
     value,
     result: {
@@ -67,6 +79,7 @@ export function splitPanels(
         ...cells.get(cell(value, s, c)), [by]: value, [cat]: c, ...(ser === undefined ? {} : { [ser]: s }),
       }))),
     },
+    ...(lines ? { categories: { ...lines, rows: cats.map((c) => ({ ...lineCells.get(cell(value, null, c)), [by]: value, [cat]: c })) } } : {}),
     ...(highlighted ? { highlighted: { ...highlighted, rows: highlighted.rows.filter((r) => groupKey(r[by] ?? null) === groupKey(value)) } } : {}),
   }));
   return { panels, total: values.length };

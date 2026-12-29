@@ -1,10 +1,10 @@
 import type { Literal } from '../../report/types';
 import { STACKED_CHARTS } from '../../builder/roles';
-import { boolProp, strProp } from '../theme';
+import { strProp } from '../theme';
 import {
   axisStyle, barItem, chartLegend, chartModel, escapeHtml, highlightOnClick, legendGrid, type ChartModel,
 } from './BarColumn';
-import { Chart, type Drawn, type Shared } from './Chart';
+import { Chart, hasLineAxis, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
 import { useVisualData, type ReadyData } from './useVisualData';
 
@@ -62,9 +62,9 @@ function drawStacks(props: VisualProps, data: ReadyData, shared?: Shared): Drawn
     splitLine: { show: st.gridlines, lineStyle: { color: st.gridColor } },
   };
   // The line has a scale of its own unless that is turned off: a rate and an amount rarely fit one scale.
-  const second = lines.length > 0 && (boolProp(objects, 'valueAxis', 'secShow') ?? true);
+  const second = lines.length > 0 && hasLineAxis(props.visual);
   const lineAxis = {
-    type: 'value', show: st.showValueAxis, position: 'right',
+    type: 'value', show: st.showValueAxis, position: 'right', ...shared?.lineScale,
     axisLabel: { ...st.valueLabel, formatter: m.lineAxisLabel }, splitLine: { show: false },
   };
 
