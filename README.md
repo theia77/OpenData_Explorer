@@ -273,6 +273,8 @@ This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts
 - Operators: `+ - * /`, `&`, `&&`, `||`, and the comparisons `= == <> < <= > >=`.
 - Measures that call other measures, and calculated columns, as long as they use only the above.
 
+**Model format, in a `.pbip` project:** TMDL (a `definition` folder of `.tmdl` files). The older `model.bim` format can't be opened.
+
 **Power Query (M), in a `.pbip` project:** `File.Contents`, `Csv.Document` (with `Delimiter`, `Columns`, `Encoding`, `QuoteStyle`), `Table.PromoteHeaders`, `Table.TransformColumnTypes` and `#table`. Column types: `Int64.Type`, `number`, `Number.Type`, `Currency.Type`, `decimal`, `text`, `logical`, `date`, `datetime`. A value that does not fit its declared type becomes blank, as in Power BI.
 
 **Not supported yet:** a visual that uses anything else (another visual type, a DAX function or operator not listed, a different M step, an unsupported filter) shows the text "Not supported yet: <reason>" in place of the visual. The whole visual is replaced. The app never draws a partial chart or a number it cannot stand behind.

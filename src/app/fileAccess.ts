@@ -1,5 +1,5 @@
 import { pickerTypes } from './native';
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import type { ProjectFiles } from '../project/files';
 import type { FileNeed } from '../m/toSql';
 import type { FileResolver, ResolvedFile } from './loadProject';
@@ -125,14 +125,15 @@ async function rememberedFile(key: string): Promise<File | null> {
   }
 }
 
-const fromFile = (f: File): ResolvedFile => ({ size: f.size, read: async () => new Uint8Array(await f.arrayBuffer()) });
+const fromFile = (f: File, key: string): ResolvedFile =>
+  ({ size: f.size, read: async () => new Uint8Array(await f.arrayBuffer()), forget: () => del(key) });
 
 /** Remembered file handle (IndexedDB) first, then the locate dialog. A file chosen in the dialog is remembered when it has a handle. */
 export function rememberedResolver(): FileResolver {
   return async (need, project) => {
     const key = keyFor(project, need);
     const file = await rememberedFile(key);
-    if (file) return fromFile(file);
+    if (file) return fromFile(file, key);
     if (!locateHandler) return null;
     const located = await locateHandler(need, project);
     if (!located) return null;
@@ -143,6 +144,6 @@ export function rememberedResolver(): FileResolver {
         /* remembering is best effort */
       }
     }
-    return fromFile(located.file);
+    return fromFile(located.file, key);
   };
 }

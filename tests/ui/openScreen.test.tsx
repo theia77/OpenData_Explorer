@@ -57,6 +57,25 @@ test('aProjectOpensOnceAndAFailedOpenClosesItsEngine', async () => {
   expect(onLoaded).not.toHaveBeenCalled();
 });
 
+test('aFolderWithOneProjectOpensItAndOneWithTwoAsks', async () => {
+  const base = await fixtureFiles('tests/fixtures/parcel');
+  const entries: Record<string, Uint8Array> = {};
+  for (const p of base.list()) entries[p] = await base.read(p);
+  h.files = memoryProjectFiles(entries);
+  const onLoaded = vi.fn();
+  render(<OpenScreen createEngine={async () => engineSpy().engine} onLoaded={onLoaded} />);
+  fireEvent.click(screen.getByRole('button', { name: /Open a project folder/ }));
+  await waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1));
+  cleanup();
+
+  h.files = memoryProjectFiles({ ...entries, 'Second.pbip': entries['Parcel_Delay_Report.pbip'] });
+  const createEngine = vi.fn();
+  render(<OpenScreen createEngine={createEngine} onLoaded={onLoaded} />);
+  fireEvent.click(screen.getByRole('button', { name: /Open a project folder/ }));
+  expect(await screen.findByText('Second')).toBeTruthy();
+  expect(createEngine).not.toHaveBeenCalled();
+});
+
 test('landingHasNoSampleReport', () => {
   const fetchSpy = vi.fn();
   vi.stubGlobal('fetch', fetchSpy);

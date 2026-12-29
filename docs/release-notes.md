@@ -11,16 +11,15 @@ OpenData Explorer turns CSV and Excel files into interactive reports, on your ow
 
 If you already have 0.2.0 or later, install this version over it, without uninstalling. From 0.3.0 on, the app tells you when there is a newer version and can install it.
 
-## What's new in 0.4.6
+## What's new in 0.4.7
 
-- **Privacy page**: what stays on your device, what is sent when you sign in, share or use Ask AI, and how to delete it. The link is at the bottom of the start page.
+For Power BI projects (`.pbip`):
 
-## Fixed
+- A folder with one project in it now opens that project at once.
+- If you choose the wrong data file for a project, the app says which column is missing and asks for the file again next time. Before, it kept using the wrong file.
+- A project saved in Power BI's older model format (`model.bim`) can't be opened, and the app now says so in plain words.
 
-- The **…** menu beside the page tabs opened below the edge of the window, so **Duplicate page** and **Delete page** could not be seen.
-- In a shared report, the search box could cover **Saved to account** and hide the report's name.
-
-Coming from 0.4.4 or earlier? See also [what was new in 0.4.5](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.5): line and column charts with small multiples, which older versions can't open.
+Coming from 0.4.5 or earlier? See also [what was new in 0.4.6](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.6): the privacy page.
 
 ## Good to know
 
