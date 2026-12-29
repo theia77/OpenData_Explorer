@@ -12,7 +12,7 @@ import soundfile as sf
 import soxr
 
 root = Path(os.environ.get('ODX_FILM') or Path(os.environ['LOCALAPPDATA']) / 'odx-film')
-SR, TOTAL, BEAT = 48000, 30.0, 0.5
+SR, TOTAL, BEAT = 48000, 31.0, 0.5
 N = int(SR * TOTAL)
 CUTS = [2.5, 6, 10, 14, 19.5, 23, 26]
 rng = np.random.default_rng(5)
