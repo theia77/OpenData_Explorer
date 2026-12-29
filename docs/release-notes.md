@@ -11,15 +11,12 @@ OpenData Explorer turns CSV and Excel files into interactive reports, on your ow
 
 If you already have 0.2.0 or later, install this version over it, without uninstalling. From 0.3.0 on, the app tells you when there is a newer version and can install it.
 
-## What's new in 0.4.4
+## What's new in 0.4.5
 
-- **Small multiples**: split a bar, column, line or area chart into one small chart for each value of a field, such as one for each region. Put the field in the chart's **Small multiples** box, under **Build**. They share one scale, so they can be compared.
+- **Small multiples for line and column charts**: both kinds can now be split into one small chart for each value of a field. The columns share one scale and the lines another, so the small charts can be compared.
+- **A new How to use video**: about a minute long, in eight chapters. **Try it yourself** takes you from a chapter to the place in the app it shows.
 
-## Fixed
-
-- **Export PNG** and **Export SVG** of a single visual could give a picture that was shifted, with its right and bottom edges cut off.
-
-A report with small multiples doesn't open in 0.4.3 or earlier. Coming from 0.4.2 or earlier? See also [what was new in 0.4.3](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.3) and [in 0.4.2](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.2).
+A line and column chart with small multiples makes a report that doesn't open in 0.4.4 or earlier. Coming from 0.4.3 or earlier? See also [what was new in 0.4.4](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.4) and [in 0.4.3](https://github.com/theia77/OpenData_Explorer/releases/tag/v0.4.3).
 
 ## Good to know
 
