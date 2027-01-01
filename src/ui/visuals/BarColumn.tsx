@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart, CustomChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
+import { LabelLayout } from 'echarts/features';
 import { SVGRenderer } from 'echarts/renderers';
 import { formatValue, formatWithUnits } from '../../format/format';
 import type { Literal } from '../../report/types';
@@ -22,7 +23,7 @@ import type { VisualProps } from './registry';
 import { extrasOf, NO_EXTRAS, trendSeries } from './trendLines';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
 
-echarts.use([BarChart, CustomChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
+echarts.use([BarChart, CustomChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, LabelLayout, SVGRenderer]);
 
 /** Points (Power BI font sizes) to CSS pixels, as ECharts takes them. */
 export const px = (ptSize: number | undefined) => (ptSize === undefined ? undefined : (ptSize * 4) / 3);
@@ -206,7 +207,7 @@ export function legendOption(props: VisualProps, names: string[]) {
     : position === 'Bottom' ? { bottom: 0, left: 0 } : { top: 0, left: 0 };
   return {
     show: true, type: 'scroll', ...place, data: names, selectedMode: false,
-    textStyle: { color: label.color, fontSize: px(label.fontSize) },
+    textStyle: { color: label.color, fontSize: px(numProp(props.visual.objects, 'legend', 'fontSize') ?? label.fontSize) },
     // The arrows of a legend too long for its chart.
     pageTextStyle: { color: label.color }, pageIconColor: label.color, pageIconInactiveColor: '#8A8886',
   };
@@ -249,6 +250,13 @@ export function axisStyle(props: VisualProps) {
   };
 }
 
+/** Names every column of a Power BI file's chart when there is room: left to itself the chart library skips some too soon. */
+export function allNamed(props: VisualProps, m: ChartModel): { interval?: 0 } {
+  const room = (props.visual.width - 70) / (m.categoryText.length || 1);
+  const size = axisStyle(props).categoryLabel.fontSize ?? 12;
+  return !props.project.dataset && widest(m.categoryText).length * size * 0.55 <= room ? { interval: 0 } : {};
+}
+
 /** A chart's option with the names of its category and its values beside the axes, where the report asks for them. */
 export function namedAxes(props: VisualProps, data: ReadyData, m: ChartModel, option: Record<string, unknown>, horizontal = false) {
   const top = Math.max(0, ...m.series.map((s) => scaleMaxOf(s.values)));
@@ -289,7 +297,7 @@ function drawBars(props: VisualProps, data: ReadyData, shared?: Shared): Drawn |
   const st = axisStyle(props);
   const categoryAxis = {
     type: 'category', data: m.categoryText, inverse: horizontal,
-    axisLabel: { ...st.categoryLabel }, axisTick: { show: false },
+    axisLabel: { ...st.categoryLabel, ...(shared || horizontal ? {} : allNamed(props, m)) }, axisTick: { show: false },
   };
   const valueAxis = {
     type: 'value', show: st.showValueAxis, ...shared?.scale,

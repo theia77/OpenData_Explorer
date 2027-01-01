@@ -200,6 +200,8 @@ test('datesTakePowerBiDateFormats', async () => {
   const { formatDateText } = await import('../../src/format/format');
   expect(formatValue('2025-01-01T00:00:00', 'mmm yyyy', 'international')).toBe('Jan 2025');
   expect(formatValue('2025-01-01T00:00:00', 'yyyy', 'international')).toBe('2025');
+  expect(formatValue('2026-05-31', 'Long Date', 'international')).toBe('Sunday, May 31, 2026');
+  expect(formatValue('2026-05-31', 'Short Date', 'international')).toBe('5/31/2026');
   expect(formatDateText('2024-03-09', 'dd/mm/yy')).toBe('09/03/24');
   expect(formatDateText('2024-03-09 13:45:00', 'dddd d mmmm yyyy')).toBe('Saturday 9 March 2024');
   expect(formatDateText('2024-03-09', '"Week of" d mmm')).toBe('Week of 9 Mar');

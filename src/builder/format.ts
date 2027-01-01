@@ -144,6 +144,14 @@ export function seriesProp(objects: Record<string, unknown>, obj: string, key: S
   return (entry && objectProp({ x: [entry] }, 'x', prop)) ?? objectProp(objects, obj, prop);
 }
 
+/** A visual's settings as they are for one of its measures: its own over those all have. */
+export const settingsOf = (objects: Record<string, unknown>, key: SeriesKey): Record<string, unknown> => Object.fromEntries(
+  Object.entries(objects).map(([obj, list]) => {
+    const own = Array.isArray(list) ? list.find((e) => sameSelector(e, key)) : undefined;
+    return [obj, own ? [{ properties: { ...(list as Json[])[0].properties, ...own.properties } }] : list];
+  }),
+);
+
 export function setSeriesColor(r: Report, visual: string, key: SeriesKey, value: string | null): Report {
   return mapVisual(r, visual, (v) => {
     const list = (v.objects.dataPoint as Json[] | undefined) ?? [];

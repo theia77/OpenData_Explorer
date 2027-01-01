@@ -9,6 +9,7 @@ import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
 
+const isNumber = (type: string | undefined) => type === 'int64' || type === 'double' || type === 'decimal';
 const isGroup = (key: string) => /^g\d+$/.test(key);
 
 /** Fetching them would tell other sites who looks at which row. */
@@ -24,6 +25,7 @@ export function TableEx(props: VisualProps) {
   const objs = visual.objects;
   const cols = roleItems(data.spec, 'Values').map((c) => ({
     ...c, fs: fieldFormat(project.model, c.field),
+    right: !isGroup(c.key) || (!project.dataset && isNumber(findColumn(project.model, c.field.table, c.field.name)?.dataType)),
     picture: c.field.kind === 'column' && findColumn(project.model, c.field.table, c.field.name)?.dataCategory?.toLowerCase() === 'imageurl',
   }));
   const { rows, totals } = data.result;
@@ -41,8 +43,8 @@ export function TableEx(props: VisualProps) {
     ? `1px solid ${strProp(objs, 'grid', 'gridHorizontalColor') ?? ruleColour(props.project.report.theme)}` : undefined;
   const painter = cellPainter(visual, cols);
   const ranges = painter && rangesOf(cols, rows.map((r) => (k: string) => r[k]));
-  const cell = (key: string): CSSProperties => ({
-    padding: '3px 6px', textAlign: isGroup(key) ? 'left' : 'right', borderBottom: rule, whiteSpace: 'nowrap',
+  const cell = (c: (typeof cols)[number]): CSSProperties => ({
+    padding: '3px 6px', textAlign: c.right ? 'right' : 'left', borderBottom: rule, whiteSpace: 'nowrap',
   });
   const head: CSSProperties = {
     color: strProp(objs, 'columnHeaders', 'fontColor') ?? label.color,
@@ -59,19 +61,19 @@ export function TableEx(props: VisualProps) {
       <table style={{ borderCollapse: 'collapse', width: '100%', ...font }}>
         <thead>
           <tr>
-            {cols.map((c) => <th key={c.key} style={{ ...cell(c.key), ...head }}>{c.displayName}</th>)}
+            {cols.map((c) => <th key={c.key} style={{ ...cell(c), ...head }}>{c.displayName}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.slice(0, MAX_RENDERED).map((r, i) => (
             <tr key={i}>
-              {cols.map((c) => <td key={c.key} style={{ ...cell(c.key), ...painter?.(c.key, (k) => r[k] ?? null, ranges!) }}>{c.picture && r[c.key] ? WEB_PICTURE : text(r[c.key] ?? null, c)}</td>)}
+              {cols.map((c) => <td key={c.key} style={{ ...cell(c), ...painter?.(c.key, (k) => r[k] ?? null, ranges!) }}>{c.picture && r[c.key] ? WEB_PICTURE : text(r[c.key] ?? null, c)}</td>)}
             </tr>
           ))}
           {totals && (
             <tr style={{ fontWeight: 'bold' }}>
               {cols.map((c, i) => (
-                <td key={c.key} style={cell(c.key)}>
+                <td key={c.key} style={cell(c)}>
                   {isGroup(c.key) ? (i === 0 ? 'Total' : '') : text(totals[c.key] ?? null, c)}
                 </td>
               ))}

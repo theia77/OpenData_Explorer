@@ -101,7 +101,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   const [dropping, setDropping] = useState(false);
   const vc = visual.vcObjects;
   const rect = live ?? visual;
-  const free = isSlicer(visual.type) || isElement(visual.type);
+  const free = isSlicer(visual.type) || (built && isElement(visual.type));
   // The handles lie half outside the frame: while they are there, only what is in the frame is cut off at its edge.
   const handles = editing !== undefined && !lock && selected;
   const style: CSSProperties = {

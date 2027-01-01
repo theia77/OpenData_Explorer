@@ -5,7 +5,7 @@
 import { autoTitle } from '../builder/report';
 import { lit, solid } from '../builder/pbir';
 import { measureKey } from './measureKey';
-import type { Page, Theme, Visual } from './types';
+import type { AggFn, Page, Theme, Visual } from './types';
 
 type Json = any; // PBIR and theme JSON
 type Objects = Record<string, Json[]>;
@@ -40,7 +40,7 @@ function coloured(x: Json, theme: Theme): Json {
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, coloured(v, theme)]));
 }
 
-const isGeneral = (e: Json) => !e?.selector || (e.selector.id === 'default' && Object.keys(e.selector).length === 1);
+const isGeneral = (e: Json) => !e?.selector || (e.selector.id === 'default' && !e.selector.data && !e.selector.metadata);
 
 /** One entry with the settings of the whole visual, first; those of a series, a state or a column after it. */
 function generalFirst(list: Json[]): Json[] {
@@ -93,11 +93,13 @@ function dress(v: Visual, theme: Theme): void {
     Object.entries(coloured(objs, theme) as Record<string, Json>).map(([k, list]) => [k, Array.isArray(list) ? generalFirst(list) : list]),
   );
   const own = withTheme(tidy(v.objects), v.type, 'own', theme);
-  for (const obj of ['dataPoint', 'lineStyles']) if (own[obj]) own[obj] = byMeasure(own[obj], v)!;
+  const themed = Boolean((theme.raw as Json)?.visualStyles);
+  // Power BI's own size for these, whatever the theme's labels have.
+  if (themed && TITLED.has(v.type)) for (const obj of ['categoryAxis', 'valueAxis', 'labels', 'legend']) own[obj] = withDefaults(own[obj], { fontSize: lit(9) });
+  for (const obj of ['dataPoint', 'lineStyles', 'value', 'label']) if (own[obj]) own[obj] = byMeasure(own[obj], v)!;
   v.objects = own;
 
   const frame = withTheme(tidy(v.vcObjects), v.type, 'frame', theme);
-  const themed = Boolean((theme.raw as Json)?.visualStyles);
   if (themed && frame.background?.[0]?.properties.show) frame.background = withDefaults(frame.background, { color: solid(theme.background) });
   if (themed && !PLAIN.has(v.type)) frame.padding = withDefaults(frame.padding, { top: lit(5), bottom: lit(5), left: lit(5), right: lit(5) });
   if (TITLED.has(v.type)) {
@@ -143,9 +145,20 @@ function nameApart(pages: Page[]): void {
   }
 }
 
-export function applyPowerBiLook(pages: Page[], theme: Theme): void {
+/** What Power BI calls a field that is summed up. What it says for the first and last value depends on the field's type. */
+const SUMMED: Partial<Record<AggFn, string>> = { sum: 'Sum', avg: 'Average', median: 'Median', count: 'Count', distinctcount: 'Count' };
+
+function nameSums(v: Visual): void {
+  for (const p of Object.values(v.roles).flat()) {
+    const said = p.field.kind === 'aggregation' && !p.unsupported ? SUMMED[p.field.fn] : undefined;
+    if (said) p.displayName ??= `${said} of ${p.field.name}`;
+  }
+}
+
+export function applyPowerBiLook(pages: Page[], theme: Theme, namedSums: boolean): void {
   nameApart(pages);
   for (const page of pages) {
+    if (namedSums) page.visuals.forEach(nameSums);
     ungroup(page);
     for (const v of page.visuals) dress(v, theme);
   }

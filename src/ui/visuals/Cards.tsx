@@ -1,4 +1,6 @@
 import type { CSSProperties } from 'react';
+import { settingsOf } from '../../builder/format';
+import { measureKey } from '../../report/measureKey';
 import { colourFor, decode } from '../../builder/conditional';
 import { sameFieldRef } from '../../builder/report';
 import { formatValue, tidyDecimal } from '../../format/format';
@@ -9,6 +11,8 @@ import type { VisualProps } from './registry';
 import { capNote, fieldFormat, labelFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
 
 type Json = any; // PBIR JSON
+/** A value as it is shown, with the settings it is shown in. */
+interface CardText { name: string; text: string; objs: Record<string, unknown> }
 
 /** Several values side by side, each over its name. */
 export function MultiValueCard(props: VisualProps) {
@@ -17,14 +21,17 @@ export function MultiValueCard(props: VisualProps) {
   if (data.status === 'unsupported') return <Placeholder reason={data.reason} />;
   const { project, visual, grouping } = props;
   const { textClasses: tc } = project.report.theme;
-  const fmt = labelFormat(visual.objects, 'labels', grouping);
-  if ('unsupported' in fmt) return <Placeholder reason={fmt.unsupported} />;
+  // A Power BI file keeps the settings of the values under `value`, and can have some for a single one.
+  const own = (f: FieldRef) => (project.dataset ? visual.objects : settingsOf(visual.objects, { measure: measureKey(f) }));
   const row = data.result.rows[0] ?? {};
-  let cards: { name: string; text: string }[];
+  let cards: CardText[];
   try {
     cards = roleItems(data.spec, 'Data').map((c) => {
       const v = row[c.key] ?? null;
-      return { name: c.displayName, text: v === null ? '(Blank)' : fmt(v, fieldFormat(project.model, c.field), typeof v === 'number' ? v : 0) };
+      const objs = own(c.field);
+      const fmt = labelFormat(objs, project.dataset ? 'labels' : 'value', grouping);
+      if ('unsupported' in fmt) throw new Error(fmt.unsupported);
+      return { objs, name: c.displayName, text: v === null ? '(Blank)' : fmt(v, fieldFormat(project.model, c.field), typeof v === 'number' ? v : 0) };
     });
   } catch (e) {
     return <Placeholder reason={e instanceof Error ? e.message : String(e)} />;
@@ -43,27 +50,26 @@ export function MultiValueCard(props: VisualProps) {
 }
 
 /** The same, in the sizes, colours and order a Power BI file gives them. */
-function PowerBiCards({ project, visual, cards, row }: VisualProps & { cards: { name: string; text: string }[]; row: (f: FieldRef) => Literal }) {
-  const objs = visual.objects;
+function PowerBiCards({ project, visual, cards, row }: VisualProps & { cards: CardText[]; row: (f: FieldRef) => Literal }) {
   const { callout = {}, label = {} } = project.report.theme.textClasses;
-  const rule = decode((objs as Json).value?.[0]?.properties?.fontColor?.solid?.color?.expr, visual);
-  const face = (obj: string, usual: { fontSize?: number; fontFace?: string; color?: string }): CSSProperties => ({
+  const face = (objs: CardText['objs'], obj: string, usual: { fontSize?: number; fontFace?: string; color?: string }): CSSProperties => ({
     color: strProp(objs, obj, 'fontColor') ?? usual.color, fontSize: pt(numProp(objs, obj, 'fontSize') ?? usual.fontSize),
     fontFamily: strProp(objs, obj, 'fontFamily') ?? (usual.fontFace && `${usual.fontFace}, "Segoe UI", sans-serif`),
     fontWeight: boolProp(objs, obj, 'bold') ? 'bold' : undefined, fontStyle: boolProp(objs, obj, 'italic') ? 'italic' : undefined,
     textAlign: (strProp(objs, obj, 'horizontalAlignment') ?? 'left') as CSSProperties['textAlign'],
   });
-  const ruled = rule && colourFor(rule.paint, row(rule.by), undefined);
-  const named = boolProp(objs, 'label', 'show') ?? true;
-  const above = strProp(objs, 'label', 'position') === 'aboveValue';
   return (
     <ul className="odx-pbi-cards">
       {cards.map((c, i) => {
-        const name = named && <span key="name" style={face('label', label)}>{c.name}</span>;
+        const { objs } = c;
+        const rule = decode((objs as Json).value?.[0]?.properties?.fontColor?.solid?.color?.expr, visual);
+        const ruled = rule && colourFor(rule.paint, row(rule.by), undefined);
+        const above = strProp(objs, 'label', 'position') === 'aboveValue';
+        const name = (boolProp(objs, 'label', 'show') ?? true) && <span key="name" style={face(objs, 'label', label)}>{c.name}</span>;
         return (
           <li key={i}>
             {above && name}
-            <span key="value" data-role="callout" style={{ lineHeight: 1.2, ...face('value', callout), ...(ruled ? { color: ruled } : {}) }}>{c.text}</span>
+            <span key="value" data-role="callout" style={{ lineHeight: 1.2, ...face(objs, 'value', callout), ...(ruled ? { color: ruled } : {}) }}>{c.text}</span>
             {!above && name}
           </li>
         );

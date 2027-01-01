@@ -28,7 +28,7 @@ const col = (name: string, dataType: DataType = 'string', extra: Partial<Column>
 const model: Model = {
   culture: 'en-US', sourceQueryCulture: 'en-US', valueFilterBehavior: 'automatic', relationships: [], unsupported: [], docs: [],
   tables: [{
-    name: 't', partitions: [], columns: [col('c'), col('s'), col('photo', 'string', { dataCategory: 'ImageUrl' })],
+    name: 't', partitions: [], columns: [col('c'), col('s'), col('n', 'int64'), col('photo', 'string', { dataCategory: 'ImageUrl' })],
     measures: ['A', 'B', 'C'].map((name) => ({ table: 't', name, expression: '1' })),
   }],
 };
@@ -87,6 +87,15 @@ describe('cards', () => {
   });
 });
 
+test('a unit chosen for one value of a card is that one\u2019s', async () => {
+  await show({
+    visualType: 'cardVisual', query: roles({ Data: [M('A'), M('B')] }),
+    objects: { value: [...props({ fontSize: lit('20D') }), ...props({ labelDisplayUnits: lit('1D'), fontSize: lit('24D') }, { metadata: 't.A' })] },
+  }, [{ 't.A': 12103, 't.B': 12103 }]);
+  expect((await screen.findByText('12103')).style.fontSize).toBe('24pt');
+  expect(screen.getByText('12.1K').style.fontSize).toBe('20pt');
+});
+
 describe('tile slicers', () => {
   const tiles = {
     visualType: 'advancedSlicerVisual', query: roles({ Values: [C('c')] }),
@@ -101,6 +110,7 @@ describe('tile slicers', () => {
     const tile = await screen.findByRole('button', { name: 'one' });
     expect(tile.style.borderRadius).toBe('14px');
     expect(tile.parentElement!.style.gridAutoColumns).toContain('/ 2');
+    expect(tile.parentElement!.style.gridAutoColumns).toContain('5ch'); // never narrower than its longest word
     expect(screen.queryByText('c')).toBeNull();
   });
   test('the ones that do not fit are reached with an arrow', async () => {
@@ -146,6 +156,19 @@ describe('charts', () => {
     await show({ visualType: 'clusteredColumnChart', query: roles({ Category: [C('c')], Y: [M('A')] }) }, [{ g0: 'x', 't.A': 5 }]);
     expect((await lastOption()).xAxis.name).toBeUndefined();
   });
+  test('every category is named when all the names fit, and only then', async () => {
+    const chart = (width: number) => show({ visualType: 'columnChart', query: roles({ Category: [C('c')], Y: [M('A')] }) }, ['Engineering', 'Sales'].map((g0) => ({ g0, 't.A': 5 })), { top: { position: { x: 0, y: 0, width, height: 200 } } });
+    await chart(400);
+    expect((await lastOption()).xAxis.axisLabel.interval).toBe(0);
+    cleanup(); drawn.options.length = 0;
+    await chart(120);
+    expect((await lastOption()).xAxis.axisLabel.interval).toBeUndefined();
+  });
+  test('the chart library is given what hides labels that overlap', async () => {
+    const { use } = await import('echarts/core');
+    const { LabelLayout } = await import('echarts/features');
+    expect(vi.mocked(use).mock.calls.flat(2)).toContain(LabelLayout);
+  });
   test('each line has its own style, and its name at its end', async () => {
     await show({
       visualType: 'lineChart', query: roles({ Category: [C('c')], Y: [M('A'), M('B')] }),
@@ -165,7 +188,15 @@ describe('charts', () => {
     }, [{ g0: 'x', 't.A': 5, 't.B': 6 }]);
     const total = (await lastOption()).series.at(-1);
     expect(total.data).toEqual([11]);
+    expect(total.label.opacity).toBe(1); // it would take the opacity of the point it hangs on
     expect(total.label.formatter({ dataIndex: 0 })).toBe('11');
+  });
+  test('a label that is higher than its part of the stack is left out', async () => {
+    await show({ visualType: 'columnChart', query: roles({ Category: [C('c')], Y: [M('A'), M('B')] }), objects: { labels: props({ show: lit('true') }) } }, [{ g0: 'x', 't.A': 5, 't.B': 6 }]);
+    const { labelLayout } = (await lastOption()).series[0];
+    const at = (height: number) => labelLayout({ rect: { width: 40, height }, labelRect: { width: 20, height: 12 } });
+    expect(at(30)).not.toHaveProperty('x');
+    expect(at(8).x).toBeLessThan(0);
   });
   test('the points of a scatter chart are coloured by the legend and sized by the size', async () => {
     await show({
@@ -192,6 +223,11 @@ describe('tables', () => {
     }, [{ g0: 'x', g1: 'good' }, { g0: 'y', g1: 'bad' }]);
     expect((await screen.findByText('y')).style.backgroundColor).toBe('rgb(249, 223, 186)');
     expect(screen.getByText('x').style.backgroundColor).toBe('');
+  });
+  test('numbers stand on the right', async () => {
+    await show({ visualType: 'tableEx', query: roles({ Values: [C('c'), C('n')] }) }, [{ g0: 'x', g1: 7 }]);
+    expect((await screen.findByText('7')).style.textAlign).toBe('right');
+    expect(screen.getByText('x').style.textAlign).toBe('left');
   });
   test('a picture kept at a web address is not fetched: its place says so', async () => {
     const { container } = await show({ visualType: 'tableEx', query: roles({ Values: [C('photo'), C('c')] }) }, [{ g0: 'https://pictures.example/1', g1: 'x' }]);

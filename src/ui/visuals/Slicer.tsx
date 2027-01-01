@@ -178,12 +178,15 @@ function PowerBiTiles(props: TileProps) {
       fontFamily: strProp(objs, 'value', 'fontFamily'), textAlign: (strProp(objs, 'value', 'horizontalAlignment') ?? 'left') as CSSProperties['textAlign'],
     };
   };
+  const size = num('value', 'fontSize', label.fontSize ?? 10);
+  // Several in view may be too many for their words: then fewer are.
+  const longest = across > 1 ? Math.max(...values.slice(0, MAX_RENDERED).map((v) => textOf(v, format, grouping).length), 0) : 0;
   const more = Math.min(values.length, MAX_RENDERED) > rows * across;
   const turn = (by: number) => strip.current?.scrollBy({ left: by * strip.current.clientWidth, behavior: 'smooth' });
   return (
     <div className="odx-pbi-tiles">
       {more && <button type="button" aria-label="Show fewer" title="Back" onClick={() => turn(-1)}><ChevronLeft size={14} aria-hidden="true" /></button>}
-      <div ref={strip} className="odx-pbi-tiles__strip" style={{ gap, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`, gridAutoColumns: `calc((100% - ${gap * (across - 1)}px) / ${across})` }}>
+      <div ref={strip} className="odx-pbi-tiles__strip" style={{ gap, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`, fontSize: pt(size), gridAutoColumns: `max(calc((100% - ${gap * (across - 1)}px) / ${across}), calc(${longest}ch + 16px))` }}>
         {values.slice(0, MAX_RENDERED).map((v, i) => (
           <button key={i} type="button" className="odx-slicer__tile" aria-pressed={isSelected(v)} style={look(isSelected(v))} onClick={(e) => choose(v, e.ctrlKey || e.metaKey)}>{textOf(v, format, grouping)}</button>
         ))}

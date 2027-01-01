@@ -20,8 +20,9 @@ const at = (x: number, y: number, z = 0) => ({ x, y, z, width: 50, height: 40 })
 type Json = Record<string, unknown>;
 const visual = (name: string, type: string, extra: Json = {}, top: Json = {}): Json => ({ name, position: at(1, 2), visual: { visualType: type, ...extra }, ...top });
 
-const project = (pages: Record<string, Json[]>, page: Json = {}) => memoryProjectFiles({
+const project = (pages: Record<string, Json[]>, page: Json = {}, top: Json = {}) => memoryProjectFiles({
   'R/definition/report.json': JSON.stringify({
+    ...top,
     themeCollection: { baseTheme: { name: 'T', type: 'SharedResources' } },
     resourcePackages: [{ name: 'SharedResources', type: 'SharedResources', items: [{ name: 'T', path: 'BaseThemes/T.json' }] }],
   }),
@@ -45,7 +46,7 @@ describe('the look a Power BI file gives its visuals', () => {
       query: { queryState: { Category: { projections: [column('c')] }, Y: { projections: [measure('A'), measure('B')] } } },
       objects: {
         dataPoint: [{ properties: { fill: { solid: { color: lit("'#4A2C0C'") } } }, selector: { metadata: 'm.B' } }],
-        label: [{ properties: { size: lit('1D') } }, { properties: { size: lit('2D'), bold: lit('true') }, selector: { id: 'default' } }],
+        label: [{ properties: { size: lit('1D') } }, { properties: { size: lit('2D'), bold: lit('true') }, selector: { id: 'default', hierarchyMatching: 1 } }],
       },
     }));
     expect(objectProp(v.objects, 'dataPoint', 'fill')).toBeUndefined();
@@ -60,6 +61,22 @@ describe('the look a Power BI file gives its visuals', () => {
     expect(objectProp(chart.objects, 'valueAxis', 'showAxisTitle')).toBe(false);
     const shape = await one(visual('a', 'shape'));
     expect(objectProp(shape.vcObjects, 'background', 'show')).toBe(false);
+  });
+
+  test('a summed or counted field is called that, as the report asks', async () => {
+    const sum = (Function: number) => ({ field: { Aggregation: { Expression: column('months').field, Function } }, queryRef: `F${Function}` });
+    const v = visual('a', 'columnChart', { query: { queryState: { Category: { projections: [column('dept')] }, Y: { projections: [sum(5), { ...sum(0), displayName: 'Mine' }, sum(0)] } } } });
+    const names = async (settings: Json) => {
+      const files = project({ p: [v] }, {}, { settings });
+      return (await loadReport(files, 'R')).pages[0].visuals[0].roles.Y.map((p) => p.displayName);
+    };
+    expect(await names({ useDefaultAggregateDisplayName: true })).toEqual(['Count of months', 'Mine', 'Sum of months']);
+    expect(await names({})).toEqual([undefined, 'Mine', undefined]);
+  });
+
+  test('the words around a chart are as small as Power BI makes them', async () => {
+    const v = await one(visual('a', 'lineChart', { objects: { legend: [{ properties: { fontSize: lit('12D') } }] } }));
+    expect(['categoryAxis', 'valueAxis', 'labels', 'legend'].map((o) => objectProp(v.objects, o, 'fontSize'))).toEqual([9, 9, 9, 12]);
   });
 
   test('a chart is named after its fields unless it has a title or wants none', async () => {

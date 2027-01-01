@@ -1771,6 +1771,7 @@ button.odx-comments__place:hover, .odx-comments__link:hover { color: var(--odx-t
 .odx-pbi-cards { display: flex; width: 100%; height: 100%; margin: 0; padding: 0; list-style: none; overflow: hidden; }
 .odx-pbi-cards li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; white-space: nowrap; }
 .odx-pbi-tiles { display: flex; align-items: stretch; width: 100%; height: 100%; }
-.odx-pbi-tiles > button { flex: none; display: inline-flex; align-items: center; padding: 0 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.odx-pbi-tiles .odx-slicer__tile { padding: 0 6px; }
+.odx-pbi-tiles > button { flex: none; display: inline-flex; align-items: center; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .odx-pbi-tiles__strip { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; overflow-x: auto; scrollbar-width: none; }
 .odx-pbi-tiles .odx-slicer__tile[aria-pressed="true"] { font-weight: inherit; }

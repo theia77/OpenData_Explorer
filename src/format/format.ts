@@ -253,11 +253,15 @@ const ISO_DATE_VALUE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2})(:\d{2})(?:\
 /** Date tokens, quoted text and separators; a format with anything else (times, named formats) is not handled here. */
 const DATE_TOKEN = /yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|"[^"]*"|\\.|\[t\]|[\s\-/.,]/gy;
 
+/** The date formats Power BI has names for, as it writes them in English. */
+const NAMED_DATES: Record<string, string> = { 'long date': 'dddd, mmmm d, yyyy', 'short date': 'm/d/yyyy' };
+
 /**
  * A date value (ISO text, as the engine returns it) in a Power BI date format such as `mmm yyyy` or `dd/mm/yyyy`, in
  * English; undefined when the value is not a date or the format has parts other than days, months and years.
  */
-export function formatDateText(v: string, formatString: string): string | undefined {
+export function formatDateText(v: string, format: string): string | undefined {
+  const formatString = NAMED_DATES[format.toLowerCase()] ?? format;
   const d = ISO_DATE_VALUE.exec(v);
   if (!d || formatString === '') return undefined;
   const [y, mo, day] = [Number(d[1]), Number(d[2]), Number(d[3])];

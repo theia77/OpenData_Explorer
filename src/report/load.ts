@@ -349,7 +349,7 @@ export async function loadReport(files: ProjectFiles, reportDir: string): Promis
         : {}),
     });
   }
-  applyPowerBiLook(pages, theme);
+  applyPowerBiLook(pages, theme, report.settings?.useDefaultAggregateDisplayName === true);
   applySavedSelections(pages);
   return { pages, filters: parseFilters(report.filterConfig), theme };
 }

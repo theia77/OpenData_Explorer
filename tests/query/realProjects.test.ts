@@ -80,6 +80,9 @@ describe('what real projects ask of a visual', () => {
     const s = build(mk('scatterChart', { Category: [c('size')], Series: [c('shop')], X: [m('V')], Y: [m('N')], Size: [m('V')] }));
     expect(Object.keys(s.roles)).toEqual(['Category', 'Series', 'X', 'Y', 'Size']);
     expect(await rows(s.query)).toHaveLength(5);
+    // Its legend lists the values in their order.
+    const sized = build(mk('scatterChart', { Category: [c('shop')], Series: [c('size')], X: [m('V')], Y: [m('N')] }));
+    expect([...new Set((await rows(sized.query)).map((r) => r.g1))]).toEqual([null, 'Small', 'Medium', 'Large']);
   });
 });
 

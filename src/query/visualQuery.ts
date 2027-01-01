@@ -437,6 +437,8 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
       sort = [{ ...firstGroup, dir: 'asc' }];
     }
   }
+  // A scatter chart's points have no order of their own; its legend lists the values in theirs.
+  if (visual.type === 'scatterChart' && roles.Series) sort = [{ key: roles.Series[0].key, dir: 'asc', field: roles.Series[0].field }];
   const orderBy = sort.map((x) => ({ key: x.key, dir: x.dir, nulls: x.dir === 'asc' ? 'first' as const : 'last' as const }));
   const check = (q: VisualQuery) => {
     const compiled = compileQuery(model, q);
