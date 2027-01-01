@@ -33,6 +33,7 @@ function ownRow(e: DaxExpr | null, table: string, names: string[]): DaxExpr | nu
       return { ...e, args: e.args.map((a) => ownRow(a, table, names)) };
     case 'bin': return { ...e, l: go(e.l), r: go(e.r) };
     case 'neg': case 'not': return { ...e, e: go(e.e) };
+    case 'var': return { ...e, value: go(e.value), body: go(e.body) };
     default: return e;
   }
 }
@@ -64,6 +65,7 @@ export function formulaColumns(text: string): string[] {
     if (e?.k === 'col' || e?.k === 'bracket') out.push(e.name);
     else if (e?.k === 'call') e.args.forEach(visit);
     else if (e?.k === 'bin') { visit(e.l); visit(e.r); } else if (e?.k === 'neg' || e?.k === 'not') visit(e.e);
+    else if (e?.k === 'var') { visit(e.value); visit(e.body); }
   };
   try { visit(parseDax(text)); } catch { /* refused when it is used */ }
   return out;

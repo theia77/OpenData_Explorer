@@ -48,7 +48,7 @@ describe('loadModel', () => {
       'M.SemanticModel/definition/relationships.tmdl':
         'relationship mm\n\ttoCardinality: many\n\tfromColumn: F.K\n\ttoColumn: D.K\n\n'
         + 'relationship oo\n\tfromCardinality: one\n\tfromColumn: F.K\n\ttoColumn: E.K\n\n'
-        + 'relationship dt\n\tjoinOnDateBehavior: datePartOnly\n\tfromColumn: F.Day\n\ttoColumn: L.Date\n\n'
+        + 'relationship dt\n\tjoinOnDateBehavior: other\n\tfromColumn: F.Day\n\ttoColumn: L.Date\n\n'
         + 'relationship ok\n\tfromColumn: F.K2\n\ttoColumn: G.K\n\n',
     });
     const m = await loadModel(f, 'M.SemanticModel');
@@ -56,7 +56,7 @@ describe('loadModel', () => {
     expect(m.unsupported).toEqual([
       { where: relationshipWhere('mm'), reason: 'many-to-many relationship' },
       { where: relationshipWhere('oo'), reason: 'one-to-one relationship' },
-      { where: relationshipWhere('dt'), reason: 'relationship joinOnDateBehavior datePartOnly' },
+      { where: relationshipWhere('dt'), reason: 'relationship joinOnDateBehavior other' },
     ]);
   });
 

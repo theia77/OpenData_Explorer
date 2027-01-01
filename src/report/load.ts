@@ -178,7 +178,8 @@ function parseFilter(f: Json): FilterDef {
 }
 
 function parseFilters(cfg: Json): FilterDef[] {
-  return (cfg?.filters ?? []).map(parseFilter);
+  // A filter card on something we can't name, with nothing chosen in it, filters nothing.
+  return (cfg?.filters ?? []).filter((f: Json) => f.filter || parseField(f.field)).map(parseFilter);
 }
 
 function parseVisual(v: Json): Visual {

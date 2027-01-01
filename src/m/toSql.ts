@@ -60,17 +60,39 @@ function cultureProblem(duckType: string, culture: string): string | undefined {
     }
     const order = new Intl.DateTimeFormat(culture).formatToParts(new Date(2001, 10, 22))
       .filter((p) => p.type === 'year' || p.type === 'month' || p.type === 'day').map((p) => p.type).join('-');
-    return order === 'year-month-day' ? undefined : `dates in source culture ${culture} (${order} order)`;
+    return order === 'year-month-day' || DATE_ORDERS[order] ? undefined : `dates in source culture ${culture} (${order} order)`;
   } catch {
     return `source culture ${culture}`;
   }
 }
 
+/** How a culture's short dates are written, for those that don't put the year first. */
+const DATE_ORDERS: Record<string, string> = { 'month-day-year': '%m/%d/%Y', 'day-month-year': '%d/%m/%Y' };
+const TIMES = ['', ' %H:%M', ' %H:%M:%S', ' %I:%M %p', ' %I:%M:%S %p'];
+
+/**
+ * Text as a date the way Power BI reads it in `culture`: year first means the same everywhere, anything else follows the
+ * culture's own order. What fits neither is NULL, which castCheckSql counts.
+ */
+function dateSql(x: string, duckType: string, culture: string): string {
+  const order = new Intl.DateTimeFormat(culture).formatToParts(new Date(2001, 10, 22))
+    .filter((p) => p.type === 'year' || p.type === 'month' || p.type === 'day').map((p) => p.type).join('-');
+  const format = DATE_ORDERS[order];
+  if (!format) return `TRY_CAST(${x} AS ${duckType})`;
+  const text = `trim(CAST(${x} AS VARCHAR))`;
+  const own = '^(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})';
+  return `(CASE WHEN regexp_matches(${text}, '^\\d{4}[-/]') THEN TRY_CAST(${text} AS ${duckType}) `
+    + `WHEN regexp_matches(${text}, '${own}($|\\s)') THEN CAST(TRY_STRPTIME(regexp_replace(${text}, '${own}', '\\1/\\2/\\3'), `
+    + `[${TIMES.map((t) => sqlString(format + t)).join(', ')}]) AS ${duckType}) ELSE NULL END)`;
+}
+
 type Registered = Map<string, string>;
-/** `base` yields the relation before type casts; `casts` (column, DuckDB type) are applied on top of it. */
-interface Rel { kind: 'rel'; base(reg: Registered): string; casts: Array<[string, string]>; cols: string[] | null }
+/** A column made into a type: `sql` turns an expression into its value, or NULL where the text does not fit. */
+interface Cast { column: string; type: string; sql(x: string): string }
+/** `base` yields the relation before type casts; `casts` are applied on top of it. */
+interface Rel { kind: 'rel'; base(reg: Registered): string; casts: Cast[]; cols: string[] | null }
 interface Csv { kind: 'csv'; path: string; delim: string; quote: string; header: boolean }
-type Val = { kind: 'file'; path: string } | Csv | Rel;
+type Val = { kind: 'file'; path: string } | { kind: 'text'; value: string } | Csv | Rel;
 
 function duckType(m: string): string {
   const t = TYPE_MAP[m];
@@ -93,16 +115,29 @@ class Planner {
   needs: FileNeed[] = [];
   private env = new Map<string, Val>();
 
-  constructor(private culture: string) {}
+  constructor(private culture: string, private parameters: Record<string, string>, private modelTypes: Map<string, string>) {}
+
+  /** Text written out, held by a parameter or a step, or put together with `&`. */
+  private text(e: MExpr, what: string): string {
+    if (e === undefined) throw new PlanError(`M ${what} is missing`);
+    const v = e.k === 'str' || e.k === 'concat' || e.k === 'id' ? this.eval(e) : undefined;
+    if (v?.kind !== 'text') throw new PlanError(`M ${what} must be a text literal`);
+    return v.value;
+  }
 
   eval(e: MExpr): Val {
     switch (e.k) {
+      case 'str':
+        return { kind: 'text', value: e.value };
+      case 'concat':
+        return { kind: 'text', value: this.text(e.l, 'operand of &') + this.text(e.r, 'operand of &') };
       case 'let': {
         for (const b of e.bindings) this.env.set(b.name, this.eval(b.value));
         return this.eval(e.body);
       }
       case 'id': {
         const v = this.env.get(e.name);
+        if (!v && Object.hasOwn(this.parameters, e.name)) return { kind: 'text', value: this.parameters[e.name] };
         if (!v) throw new PlanError(`M identifier ${e.name}`);
         return v;
       }
@@ -119,7 +154,7 @@ class Planner {
     const a = e.args;
     switch (fn) {
       case 'File.Contents':
-        return { kind: 'file', path: strOf(a[0], 'File.Contents path') };
+        return { kind: 'file', path: this.text(a[0], 'File.Contents path') };
       case 'Csv.Document':
         return this.csv(a);
       case 'Table.PromoteHeaders': {
@@ -171,6 +206,7 @@ class Planner {
   toRel(v: Val): Rel {
     if (v.kind === 'rel') return v;
     if (v.kind === 'file') throw new PlanError('M value File.Contents is not a table');
+    if (v.kind === 'text') throw new PlanError('M text is not a table');
     return {
       kind: 'rel',
       cols: null,
@@ -191,7 +227,7 @@ class Planner {
     const cultureArg = a[2];
     if (cultureArg && cultureArg.k !== 'str') throw new PlanError('M function Table.TransformColumnTypes (culture must be a text literal)');
     const culture = cultureArg ? cultureArg.value : this.culture;
-    const casts: Array<[string, string]> = [];
+    const casts: Cast[] = [];
     for (const item of list.items) {
       if (item.k !== 'list' || item.items.length !== 2) throw new PlanError('M function Table.TransformColumnTypes (bad type pair)');
       const name = strOf(item.items[0], 'column name');
@@ -199,17 +235,20 @@ class Planner {
       const t = typeOf(item.items[1]);
       const problem = cultureProblem(t, culture);
       if (problem) throw new PlanError(problem);
-      casts.push([name, t]);
+      casts.push({ column: name, type: t, sql: (x) => (DATE_TYPES.has(t) ? dateSql(x, t, culture) : `TRY_CAST(${x} AS ${t})`) });
     }
-    const merged = new Map(src.casts);
-    for (const [n, t] of casts) merged.set(n, t);
-    return { ...src, casts: [...merged] };
+    const merged = new Map(src.casts.map((c) => [c.column, c]));
+    for (const c of casts) merged.set(c.column, c);
+    return { ...src, casts: [...merged.values()] };
   }
 
   private inlineTable(a: MExpr[]): Rel {
     const [type, rows] = a;
-    if (!type || type.k !== 'tableType' || !rows || rows.k !== 'list') throw new PlanError('M function #table (type table [...] and row list required)');
-    const cols = type.columns.map((c) => ({ name: c.name, type: duckType(c.type) }));
+    if (!type || (type.k !== 'tableType' && type.k !== 'list') || !rows || rows.k !== 'list') throw new PlanError('M function #table (type table [...] and row list required)');
+    // A plain list of names leaves the types open: the model's own are what Power BI then loads them as.
+    const cols = type.k === 'list'
+      ? type.items.map((c) => strOf(c, '#table column name')).map((name) => ({ name, type: this.modelTypes.get(name) ?? 'VARCHAR' }))
+      : type.columns.map((c) => ({ name: c.name, type: duckType(c.type) }));
     const literal = (c: MExpr): string => {
       if (c.k === 'str') return sqlString(c.value);
       if (c.k === 'num') return c.text;
@@ -240,13 +279,14 @@ function loadedColumns(table: Table): Column[] {
  * from a CSV header, or a type step naming one, therefore fails loudly as a DuckDB binder error when
  * the SQL runs, never as a silent NULL column. Inline `#table` sources are checked here. `culture` is the model's
  * sourceQueryCulture: type steps that parse text the way DuckDB would not in that culture are Unsupported.
+ * `parameters` are the model's text parameters, by name.
  */
-export function planPartition(table: Table, culture = 'en-US'): LoadPlan {
+export function planPartition(table: Table, culture = 'en-US', parameters: Record<string, string> = {}): LoadPlan {
   const p = table.partitions[0];
   if (!p) return { ok: false, reason: `table ${table.name} has no partition` };
   if (p.kind !== 'm') return { ok: false, reason: `partition kind ${p.kind}` };
   try {
-    const planner = new Planner(culture);
+    const planner = new Planner(culture, parameters, new Map(loadedColumns(table).map((c) => [c.sourceColumn ?? c.name, MODEL_TYPE_MAP[c.dataType]])));
     const val = planner.eval(parseM(p.expression));
     if (val.kind !== 'rel' && val.kind !== 'csv') throw new PlanError('M result is not a table');
     const rel = planner.toRel(val);
@@ -262,12 +302,12 @@ export function planPartition(table: Table, culture = 'en-US'): LoadPlan {
     }
     // Stage the uncast text so castCheckSql can compare it with the TRY_CAST result.
     const stage = sqlIdent(`__stage_${table.name}`);
-    const repl = rel.casts.map(([n, t]) => `TRY_CAST(${sqlIdent(n)} AS ${t}) AS ${sqlIdent(n)}`).join(', ');
+    const repl = rel.casts.map((c) => `${c.sql(sqlIdent(c.column))} AS ${sqlIdent(c.column)}`).join(', ');
     const checks = rel.casts
-      .filter(([, t]) => t !== 'VARCHAR')
+      .filter((c) => c.type !== 'VARCHAR')
       .map(
-        ([n, t]) =>
-          `SELECT ${sqlString(n)} AS "column", COUNT(*) FILTER (WHERE trim(CAST(${sqlIdent(n)} AS VARCHAR)) <> '' AND TRY_CAST(${sqlIdent(n)} AS ${t}) IS NULL) AS failed FROM ${stage}`,
+        ({ column: n, sql }) =>
+          `SELECT ${sqlString(n)} AS "column", COUNT(*) FILTER (WHERE trim(CAST(${sqlIdent(n)} AS VARCHAR)) <> '' AND ${sql(sqlIdent(n))} IS NULL) AS failed FROM ${stage}`,
       );
     return {
       ok: true,

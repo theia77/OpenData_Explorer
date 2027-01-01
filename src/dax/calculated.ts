@@ -3,8 +3,8 @@ import { MODEL_TYPE_MAP } from '../m/toSql';
 import { findColumn } from '../model/load';
 import type { Column, DataType, Model, Table, UnsupportedItem } from '../model/types';
 import type { DaxExpr } from './ast';
-import { compileRowExpression, unavailableWhere, type Ty } from './compile';
-import { UnsupportedError } from './context';
+import { compileRowExpression, SqlCompiler, unavailableWhere, type Ty } from './compile';
+import { emptyContext, UnsupportedError } from './context';
 import { DaxSyntaxError, parseDax } from './parse';
 
 const DATATABLE_TYPES: Record<string, DataType> = {
@@ -90,9 +90,28 @@ export function constantTable(e: DaxExpr): { names: string[]; select: string } |
   return { names: t.names, select: `SELECT * FROM (VALUES ${values}) AS v(${t.names.map(sqlIdent).join(', ')})` };
 }
 
-/** A calculated table's SQL (see constantRows). Updates the column types. */
-function calculatedTableSql(table: Table, expression: string): string {
+/** CALENDAR(first, last) as a SELECT of its days. */
+export function calendarSelect(model: Model, args: (DaxExpr | null)[]): string {
+  if (args.length !== 2) return fail('CALENDAR takes a first and a last date');
+  const c = new SqlCompiler(model, true);
+  const [a, b] = args.map((x) => {
+    const v = c.expr(x!, emptyContext());
+    return v.ty === 'date' ? `CAST(${v.sql} AS TIMESTAMP)` : fail('CALENDAR takes two dates, such as DATE(2025, 1, 1)');
+  });
+  return `SELECT CAST(d AS TIMESTAMP) AS "Date" FROM generate_series(${a}, ${b}, INTERVAL 1 DAY) AS s(d)`;
+}
+
+/** A calculated table's SQL (see constantRows, calendarSelect). Updates the column types. */
+function calculatedTableSql(model: Model, table: Table, expression: string): string {
   const e = parse(expression);
+  if (e.k === 'call' && e.fn === 'CALENDAR') {
+    const days = table.columns.filter((c) => c.expression === undefined);
+    for (const c of days) {
+      if ((c.sourceColumn ?? c.name).replace(/^\[(.*)\]$/, '$1').toLowerCase() !== 'date') fail(`column ${c.name} is not in the calculated table`);
+      c.dataType = 'dateTime';
+    }
+    return `CREATE OR REPLACE TABLE ${sqlIdent(table.name)} AS SELECT ${days.map((c) => `"Date" AS ${sqlIdent(c.name)}`).join(', ')} FROM (${calendarSelect(model, e.args)}) AS c`;
+  }
   const { names, types, rows } = constantRows(e) ?? fail(`calculated table expression ${e.k === 'call' ? e.fn : e.k}`);
 
   const picks = table.columns.filter((c) => c.expression === undefined).map((c) => {
@@ -112,18 +131,19 @@ function calculatedTableSql(table: Table, expression: string): string {
   return `CREATE OR REPLACE TABLE ${target} AS SELECT ${select.join(', ')} FROM (VALUES ${values}) AS v(${vcols.join(', ')})`;
 }
 
-/** The calculated columns that an expression references (any table). */
-function calculatedRefs(model: Model, e: DaxExpr, out: Column[] = []): Column[] {
+/** The calculated columns that an expression references (any table); `[name]` is one of its own table, `own`. */
+function calculatedRefs(model: Model, own: string, e: DaxExpr, out: Column[] = []): Column[] {
   switch (e.k) {
-    case 'col': {
-      const c = findColumn(model, e.table, e.name);
+    case 'col': case 'bracket': {
+      const c = findColumn(model, e.k === 'col' ? e.table : own, e.name);
       if (c?.expression !== undefined && !out.includes(c)) out.push(c);
       break;
     }
-    case 'call': for (const a of e.args) if (a) calculatedRefs(model, a, out); break;
-    case 'bin': calculatedRefs(model, e.l, out); calculatedRefs(model, e.r, out); break;
-    case 'neg': case 'not': calculatedRefs(model, e.e, out); break;
-    case 'list': for (const r of e.items) for (const x of r) calculatedRefs(model, x, out); break;
+    case 'call': for (const a of e.args) if (a) calculatedRefs(model, own, a, out); break;
+    case 'bin': calculatedRefs(model, own, e.l, out); calculatedRefs(model, own, e.r, out); break;
+    case 'neg': case 'not': calculatedRefs(model, own, e.e, out); break;
+    case 'var': calculatedRefs(model, own, e.value, out); calculatedRefs(model, own, e.body, out); break;
+    case 'list': for (const r of e.items) for (const x of r) calculatedRefs(model, own, x, out); break;
   }
   return out;
 }
@@ -151,20 +171,22 @@ export async function materializeCalculated(engine: Engine, model: Model): Promi
     model.unsupported.push(item);
   };
 
+  const missing = new Set<string>();
   for (const t of model.tables) {
     const p = t.partitions[0];
     if (p?.kind !== 'calculated') continue;
     try {
-      await engine.exec(calculatedTableSql(t, p.expression));
+      await engine.exec(calculatedTableSql(model, t, p.expression));
     } catch (err) {
       report(`table ${t.name}`, errorMessage(err));
+      missing.add(t.name);
     }
   }
 
   // Calculated columns, each after the calculated columns it references.
   const done = new Set<Column>();
   const exprs = new Map<Column, DaxExpr | Error>();
-  let pending = model.tables.flatMap((t) => t.columns.filter((c) => c.expression !== undefined));
+  let pending = model.tables.filter((t) => !missing.has(t.name)).flatMap((t) => t.columns.filter((c) => c.expression !== undefined));
   for (const c of pending) {
     try {
       exprs.set(c, parse(c.expression!));
@@ -176,7 +198,7 @@ export async function materializeCalculated(engine: Engine, model: Model): Promi
   while (pending.length) {
     const ready = pending.filter((c) => {
       const e = exprs.get(c)!;
-      return e instanceof Error || calculatedRefs(model, e).every((r) => r === c || done.has(r));
+      return e instanceof Error || calculatedRefs(model, c.table, e).every((r) => r === c || done.has(r));
     });
     if (ready.length === 0) {
       for (const c of pending) report(`column ${c.table}[${c.name}]`, 'circular calculated column reference');

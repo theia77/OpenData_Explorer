@@ -77,7 +77,9 @@ describe('parseDax', () => {
   test('errors', () => {
     expect(() => parseDax('SUM(T[c]')).toThrow(DaxSyntaxError);
     try { parseDax('SUM(T[c]'); } catch (e) { expect((e as DaxSyntaxError).pos).toBe(8); }
-    expect(() => parseDax('VAR x = 1 RETURN x')).toThrow('VAR not supported');
+    expect(() => parseDax('VAR x = 1')).toThrow('Expected RETURN');
+    expect(() => parseDax('1 RETURN 2')).toThrow(DaxSyntaxError);
+    expect(() => parseDax('VAR = 1 RETURN 1')).toThrow('Expected a variable name');
     expect(() => parseDax('1 + ')).toThrow(DaxSyntaxError);
     expect(() => parseDax('1 2')).toThrow(DaxSyntaxError);
   });

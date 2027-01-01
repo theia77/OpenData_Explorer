@@ -27,6 +27,8 @@ export interface Relationship {
   toColumn: string;
   crossFilter: 'single' | 'both';
   isActive: boolean;
+  /** The many side matches by its day, whatever its time: Power BI's own date tables. */
+  datePartOnly?: boolean;
 }
 export interface UnsupportedItem { where: string; reason: string }
 export interface Model {
@@ -37,6 +39,8 @@ export interface Model {
   tables: Table[];
   relationships: Relationship[];
   unsupported: UnsupportedItem[];
+  /** The text parameters of its queries, such as the folder the files are in. */
+  parameters?: Record<string, string>;
   docs: TmdlDocument[];
   /** Totals without a format of their own get thousands separators (a built report whose digits were chosen). */
   groupTotals?: boolean;

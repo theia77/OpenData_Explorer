@@ -89,7 +89,7 @@ export const VISUAL_ROLES: Readonly<Record<string, Readonly<Record<string, RoleU
   areaChart: SPLIT_ROLES,
   pieChart: PIE_ROLES,
   donutChart: PIE_ROLES,
-  scatterChart: { Category: 'group', X: 'measure', Y: 'measure' },
+  scatterChart: { Category: 'group', Series: 'group', X: 'measure', Y: 'measure', Size: 'measure' },
   tableEx: { Values: 'auto' },
   pivotTable: { Rows: 'group', Columns: 'group', Values: 'measure' },
   kpi: { TrendLine: 'group', Indicator: 'measure', Goal: 'measure' },
@@ -199,9 +199,9 @@ class Builder {
 
   constructor(private model: Model) {}
 
-  column(f: FieldRef): { key: ColKey; dataType: DataType; sortByColumn?: string } {
+  column(f: FieldRef): { key: ColKey; dataType: DataType } {
     const c = findColumn(this.model, f.table, f.name) ?? fail(`unknown column ${f.table}[${f.name}]`);
-    return { key: { table: c.table, column: c.name }, dataType: c.dataType, sortByColumn: c.sortByColumn };
+    return { key: { table: c.table, column: c.name }, dataType: c.dataType };
   }
 
   /** A DAX expression for a field used as a value: a measure, an aggregation, or a column by its summarizeBy. */
@@ -299,10 +299,6 @@ function matrixQueries(
   if (columns.length > 1) fail('matrix with several column fields');
   if (b.measureFilters.length) fail('visual filter on a measure in a matrix');
   if (objectProp(visual.objects, 'values', 'valuesOnRow') === true) fail('matrix with its values on rows');
-  for (const g of [...rows, ...columns]) {
-    const by = b.column(g.field).sortByColumn;
-    if (by) fail(`field ${g.field.name}, which is sorted by column ${by}`);
-  }
   const byValue = sort.find((x) => !/^g\d+$/.test(x.key));
   const order = (key: string, dir: 'asc' | 'desc') => ({ key, dir, nulls: dir === 'asc' ? 'first' as const : 'last' as const });
   const level = (depth: number, cols: boolean): VisualQuery => {
@@ -356,8 +352,6 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
   if (legend) {
     if (!roles.Category) fail('legend without an X axis field');
     if ((roles.Y ?? []).length !== 1) fail('legend with several Y values');
-    const by = b.column(roles.Series[0].field).sortByColumn;
-    if (by) fail(`legend field ${roles.Series[0].field.name}, which is sorted by column ${by}`);
   }
 
   const split = SMALL_MULTIPLES.has(visual.type) && roles.Rows !== undefined;
@@ -367,8 +361,6 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
     if (roles.Rows.length > 1) fail('small multiples by several fields');
     const f = roles.Rows[0].field;
     if ([...roles.Category, ...(roles.Series ?? [])].some((x) => sameField(x.field, f))) fail(`small multiples by ${f.name}, which the chart already shows`);
-    const by = b.column(f).sortByColumn;
-    if (by) fail(`small multiples by ${f.name}, which is sorted by column ${by}`);
   }
 
   // Report, page and visual filters.
@@ -445,12 +437,6 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
       sort = [{ ...firstGroup, dir: 'asc' }];
     }
   }
-  for (const x of sort) {
-    if (x.field.kind !== 'column') continue;
-    const by = b.column(x.field).sortByColumn;
-    if (by) fail(`sort by ${x.field.name}, which is sorted by column ${by}`);
-  }
-
   const orderBy = sort.map((x) => ({ key: x.key, dir: x.dir, nulls: x.dir === 'asc' ? 'first' as const : 'last' as const }));
   const check = (q: VisualQuery) => {
     const compiled = compileQuery(model, q);
@@ -460,14 +446,16 @@ function build(report: Report, page: Page, whole: Visual, model: Model, s: Inter
   if (legend || split) {
     // The categories, sorted as asked, come from the measure at category level (Power BI sorts a legend chart by the
     // category's total); the values per category and series are listed by series, then category.
-    if (b.measureFilters.length) fail(`visual filter on a measure in ${split ? 'small multiples' : 'a chart with a legend'}`);
     if (legend && sort.some((x) => x.key === roles.Series[0].key)) fail('sort by the legend field');
     if (split && sort.some((x) => x.key === roles.Rows[0].key)) fail('sort by the small multiples field');
     // The line of a combo chart is not split by the legend, so its values come from the category level too.
     const shown = new Set([...roles.Y, ...(roles.Y2 ?? [])].map((x) => x.key));
     const categoryQuery = check({ groupBy: [b.groupBy[0]], measures: b.measures.filter((m) => shown.has(m.key)), filters: b.filters, measureFilters: [], orderBy });
+    // A filter by a measure is held against each part of the chart. When all pass, the totals are right as they are;
+    // when one doesn't, the totals would need to leave it out, so the query refuses.
     const query = check({
-      groupBy: b.groupBy, measures: b.measures, filters: b.filters, measureFilters: [],
+      groupBy: b.groupBy, measures: b.measures, filters: b.filters, measureFilters: b.measureFilters,
+      ...(b.measureFilters.length ? { leavesOut: `a visual filter on a measure that leaves out part of ${split ? 'small multiples' : 'a chart with a legend'}` } : {}),
       orderBy: [...(split ? roles.Rows : []), ...(roles.Series ?? []), ...roles.Category].map((x) => ({ key: x.key, dir: 'asc' as const, nulls: 'first' as const })),
     });
     const lines = split && legend ? roles.Y2 : undefined;

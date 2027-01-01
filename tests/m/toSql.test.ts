@@ -255,9 +255,10 @@ describe('source culture', () => {
   test('dotDecimalCultureKeepsNumericCasts', () => {
     expect(planPartition(typed('{"A", type number}'), 'en-IN').ok).toBe(true);
   });
-  test('dateCastsNeedAYearFirstCulture', () => {
-    expect(planPartition(typed('{"A", type date}'), 'en-IN').ok).toBe(false);
-    expect(planPartition(typed('{"A", type datetime}'), 'en-US').ok).toBe(false);
+  test('dateCastsNeedACultureWhoseDatesCanBeRead', () => {
+    expect(planPartition(typed('{"A", type date}'), 'en-IN').ok).toBe(true);
+    expect(planPartition(typed('{"A", type datetime}'), 'en-US').ok).toBe(true);
+    expect(planPartition(typed('{"A", type date}'), 'not a culture').ok).toBe(false);
     expect(planPartition(typed('{"A", type date}'), 'ja-JP').ok).toBe(true);
   });
   test('typeStepCultureArgumentOverridesTheModel', () => {
