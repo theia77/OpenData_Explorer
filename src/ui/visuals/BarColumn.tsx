@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart, CustomChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
+import { LabelLayout } from 'echarts/features';
 import { SVGRenderer } from 'echarts/renderers';
 import { formatValue, formatWithUnits } from '../../format/format';
 import type { Literal } from '../../report/types';
@@ -14,14 +15,15 @@ import { seriesColorOf, type SeriesKey } from '../../builder/format';
 import { colourFor, paintOf, paintsBars, rangeOfValues } from '../../builder/conditional';
 import { sameFieldRef } from '../../builder/report';
 import { STACKED_AREAS, STACKED_CHARTS } from '../../builder/roles';
-import type { FieldRef } from '../../report/types';
+import { measureKey } from '../../report/measureKey';
 import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
+import { allNames, widest, withAxisNames } from './axisNames';
 import { Chart, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
 import { extrasOf, NO_EXTRAS, trendSeries } from './trendLines';
 import { fieldFormat, labelFormat, roleItems, scaleMaxOf, useVisualData, type LabelFormat, type ReadyData } from './useVisualData';
 
-echarts.use([BarChart, CustomChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
+echarts.use([BarChart, CustomChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, LabelLayout, SVGRenderer]);
 
 /** Points (Power BI font sizes) to CSS pixels, as ECharts takes them. */
 export const px = (ptSize: number | undefined) => (ptSize === undefined ? undefined : (ptSize * 4) / 3);
@@ -83,8 +85,7 @@ export const DIMMED = 0.4;
 export const valueText = (v: Literal, fs: string | undefined, grouping: VisualProps['grouping']) =>
   (v === null ? '(Blank)' : typeof v === 'string' && fs === undefined ? cellText(v) : formatValue(v, fs, grouping));
 
-/** A value field as the report names it, such as `sum(sales.amount)`. */
-export const measureKey = (f: FieldRef) => `${f.kind === 'aggregation' ? f.fn : f.kind}(${f.table}.${f.name})`;
+export { measureKey };
 
 /** Builds the chart model from the query result(s), or the reason the chart cannot be drawn exactly. */
 export function chartModel(props: VisualProps, data: ReadyData, shared?: Shared): ChartModel | { unsupported: string } {
@@ -202,11 +203,14 @@ export function legendOption(props: VisualProps, names: string[]) {
   if (!(boolProp(props.visual.objects, 'legend', 'show') ?? true)) return undefined;
   const label = props.project.report.theme.textClasses.label ?? {};
   const position = legendPosition(props);
-  const place = position === 'Right' ? { orient: 'vertical', right: 0, top: 'middle' }
-    : position === 'Bottom' ? { bottom: 0, left: 0 } : { top: 0, left: 0 };
+  // Power BI's own places for it: TopRight, BottomCenter and so on.
+  const along = position.endsWith('Right') ? { right: 0 } : position.endsWith('Center') ? { left: 'center' } : { left: 0 };
+  const place = position.startsWith('Right') ? { orient: 'vertical', right: 0, top: 'middle' }
+    : position.startsWith('Bottom') ? { bottom: 0, ...along } : { top: 0, ...along };
+  const color = strProp(props.visual.objects, 'legend', 'labelColor') ?? label.color;
   return {
     show: true, type: 'scroll', ...place, data: names, selectedMode: false,
-    textStyle: { color: label.color, fontSize: px(label.fontSize) },
+    textStyle: { color, fontSize: px(numProp(props.visual.objects, 'legend', 'fontSize') ?? label.fontSize) },
     // The arrows of a legend too long for its chart.
     pageTextStyle: { color: label.color }, pageIconColor: label.color, pageIconInactiveColor: '#8A8886',
   };
@@ -227,9 +231,9 @@ export function legendGrid(props: VisualProps, legend: unknown, margins: { left:
   const at = legend ? legendPosition(props) : undefined;
   return {
     ...margins,
-    top: margins.top + (at === 'Top' ? LEGEND_SPACE : 0),
-    bottom: margins.bottom + (at === 'Bottom' ? LEGEND_SPACE : 0),
-    right: margins.right + (at === 'Right' ? LEGEND_WIDTH : 0),
+    top: margins.top + (at?.startsWith('Top') ? LEGEND_SPACE : 0),
+    bottom: margins.bottom + (at?.startsWith('Bottom') ? LEGEND_SPACE : 0),
+    right: margins.right + (at?.startsWith('Right') ? LEGEND_WIDTH : 0),
     containLabel: true,
   };
 }
@@ -247,6 +251,21 @@ export function axisStyle(props: VisualProps) {
     showDataLabels: boolProp(objs, 'labels', 'show') ?? false,
     dataLabel: { color: strProp(objs, 'labels', 'color') ?? label.color, fontSize: px(numProp(objs, 'labels', 'fontSize') ?? label.fontSize) },
   };
+}
+
+/** Names every column of a Power BI file's chart when there is room: left to itself the chart library skips some too soon. */
+export function allNamed(props: VisualProps, m: ChartModel): { interval?: 0 } {
+  const room = (props.visual.width - 70) / (m.categoryText.length || 1);
+  const size = axisStyle(props).categoryLabel.fontSize ?? 12;
+  return !props.project.dataset && widest(m.categoryText).length * size * 0.55 <= room ? { interval: 0 } : {};
+}
+
+/** A chart's option with the names of its category and its values beside the axes, where the report asks for them. */
+export function namedAxes(props: VisualProps, data: ReadyData, m: ChartModel, option: Record<string, unknown>, horizontal = false) {
+  const top = Math.max(0, ...m.series.map((s) => scaleMaxOf(s.values)));
+  const cat = { card: 'categoryAxis', name: roleItems(data.spec, 'Category')[0].displayName, widest: widest(m.categoryText) };
+  const val = { card: 'valueAxis', name: allNames(roleItems(data.spec, 'Y').map((y) => y.displayName)), widest: m.valueAxisLabel(top) };
+  return horizontal ? withAxisNames(props, option, val, cat) : withAxisNames(props, option, cat, val);
 }
 
 /** Clicking a category highlights it on the page (Ctrl-click adds it); clicking the same one again clears. */
@@ -281,7 +300,7 @@ function drawBars(props: VisualProps, data: ReadyData, shared?: Shared): Drawn |
   const st = axisStyle(props);
   const categoryAxis = {
     type: 'category', data: m.categoryText, inverse: horizontal,
-    axisLabel: { ...st.categoryLabel }, axisTick: { show: false },
+    axisLabel: { ...st.categoryLabel, ...(shared || horizontal ? {} : allNamed(props, m)) }, axisTick: { show: false },
   };
   const valueAxis = {
     type: 'value', show: st.showValueAxis, ...shared?.scale,
@@ -317,7 +336,7 @@ function drawBars(props: VisualProps, data: ReadyData, shared?: Shared): Drawn |
   const legend = shared ? undefined : chartLegend(props, m);
   const extras = shared ? NO_EXTRAS : extrasOf(props, m);
   const top = horizontal ? 4 : 20;
-  const option = {
+  const plain = {
     grid: legendGrid(props, legend, { left: 4, right: !horizontal ? 8 : shared && !st.showDataLabels ? 14 : 48, top: shared && !st.showDataLabels ? 6 : top, bottom: 4 }),
     tooltip: { trigger: 'item' },
     ...(legend ? { legend } : {}),
@@ -325,6 +344,7 @@ function drawBars(props: VisualProps, data: ReadyData, shared?: Shared): Drawn |
     yAxis: horizontal ? categoryAxes : valueAxis,
     series: [...base, ...highlights, ...trendSeries(props, m, extras.trends)],
   };
+  const option = shared ? plain : namedAxes(props, data, m, plain, horizontal);
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
   return { option, notes: extras.notes, onClick: m.legend ? undefined : highlightOnClick(props, data.spec, m.categories) };
 }

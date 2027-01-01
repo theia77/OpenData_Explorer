@@ -108,7 +108,7 @@ A `.pbip` project's tables can also be browsed from the Data view, read-only.
 
 In browsers that can write into a folder (Chrome and Edge), you can move, resize and delete the visuals of an opened project, with undo and redo. Grouped visuals, adding visuals, fields, formats, pages and the model are not editable.
 
-**Save** asks first, then changes only the positions you moved, removes the visuals you deleted (and their interaction settings on the page), and leaves every other byte of the project as it was. The originals of the changed files are copied into `.opendata-backup/` inside the project folder. Close the project in Power BI Desktop before saving, or it will overwrite your changes. That Power BI Desktop opens a project saved this way has not been checked yet.
+**Save** asks first, then changes only the positions you moved, removes the visuals you deleted (and their interaction settings on the page), and leaves every other byte of the project as it was. The originals of the changed files are copied into `.opendata-backup/` inside the project folder. Close the project in Power BI Desktop before saving, or it will overwrite your changes. A public report saved this way was opened and refreshed in Power BI Desktop, with its moved visuals in their new places.
 
 ### Building a report
 
@@ -261,15 +261,16 @@ To set it up in your own Supabase project:
 
 This list comes from the code (`src/ui/visuals/registry.ts`, `src/dax/compile.ts`, `src/m/toSql.ts`). It applies to imported data and to `.pbip` projects alike.
 
-**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `barChart`, `columnChart` (stacked), `hundredPercentStackedBarChart`, `hundredPercentStackedColumnChart`, `lineClusteredColumnComboChart`, `lineStackedColumnComboChart`, `lineChart`, `areaChart`, `pieChart`, `donutChart`, `scatterChart`, `stackedAreaChart`, `hundredPercentStackedAreaChart`, `ribbonChart`, `waterfallChart` (without a breakdown), `funnel`, `treemap`, `gauge`, `cardVisual`, `multiRowCard`, `advancedSlicerVisual`, `listSlicer`, `textSlicer`, `keyDriversVisual`, `decompositionTreeVisual`, `aiNarratives`, `tableEx` (table), `pivotTable` (matrix, with one column field), `kpi`, `textbox`.
+**Visual types:** `card`, `slicer`, `clusteredBarChart`, `clusteredColumnChart`, `barChart`, `columnChart` (stacked), `hundredPercentStackedBarChart`, `hundredPercentStackedColumnChart`, `lineClusteredColumnComboChart`, `lineStackedColumnComboChart`, `lineChart`, `areaChart`, `pieChart`, `donutChart`, `scatterChart`, `stackedAreaChart`, `hundredPercentStackedAreaChart`, `ribbonChart`, `waterfallChart` (without a breakdown), `funnel`, `treemap`, `gauge`, `cardVisual`, `multiRowCard`, `advancedSlicerVisual`, `listSlicer`, `textSlicer`, `keyDriversVisual`, `decompositionTreeVisual`, `aiNarratives`, `tableEx` (table), `pivotTable` (matrix, with one column field), `kpi`, `textbox`; in a `.pbip` project also its own `image`, `shape` and `actionButton`. Buttons are drawn but do nothing, and pictures from web addresses are not loaded.
 
 **DAX:**
-- Aggregates: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTROWS`, `DISTINCTCOUNT`.
+- Variables: `VAR … RETURN`, holding a value or rows.
+- Aggregates: `SUM`, `AVERAGE`, `MEDIAN`, `MIN`, `MAX` (of a column, or of two values), `COUNT`, `COUNTA`, `COUNTROWS`, `DISTINCTCOUNT`.
 - Iterators: `SUMX`, `AVERAGEX`, `MINX`, `MAXX`, `COUNTX`.
-- Filter context: `CALCULATE` (with `ALL`, `REMOVEFILTERS`, `ALLEXCEPT`, `KEEPFILTERS` and column comparisons), `FILTER`, `VALUES`, `RELATED`, `SELECTEDVALUE`, `RANKX`.
-- Time: `TOTALYTD`, `TOTALQTD`, `TOTALMTD`, `DATESYTD`, `DATESQTD`, `DATESMTD`, `SAMEPERIODLASTYEAR` and `DATEADD`, over the date column of a related date table. Years that end in another month than December are not supported.
+- Filter context: `CALCULATE` (with `ALL`, `ALLSELECTED`, `REMOVEFILTERS`, `ALLEXCEPT`, `KEEPFILTERS`, column comparisons and the rows of a one-column table), `CALCULATETABLE`, `FILTER`, `VALUES`, `TOPN`, `EXCEPT`, `RELATED`, `SELECTEDVALUE`, `HASONEVALUE`, `RANKX`. `ALLSELECTED` is refused in a visual filtered by a measure.
+- Time: `TOTALYTD`, `TOTALQTD`, `TOTALMTD`, `DATESYTD`, `DATESQTD`, `DATESMTD`, `SAMEPERIODLASTYEAR`, `DATEADD` and `DATESINPERIOD`, over the date column of a related date table. Years that end in another month than December are not supported.
 - Logic and math: `IF`, `SWITCH`, `AND`, `OR`, `NOT`, `ISBLANK`, `COALESCE`, `DIVIDE`, `ABS`, `INT`, `ROUND`, `VALUE`.
-- Text and dates: `FORMAT`, `DATE`.
+- Text and dates: `FORMAT` (days, months and years; whole numbers, decimals, percents and `$`), `DATE`, `YEAR`, `MONTH`, `DAY`, `QUARTER`, `EDATE`, `EOMONTH`, `DATEDIFF`.
 - Operators: `+ - * /`, `&`, `&&`, `||`, and the comparisons `= == <> < <= > >=`.
 - Measures that call other measures, and calculated columns, as long as they use only the above.
 

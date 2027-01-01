@@ -55,8 +55,8 @@ export function GaugeChart(props: VisualProps) {
       <svg viewBox="0 0 200 104" className="odx-gauge__dial" aria-hidden="true">
         <path d={arc(1)} fill="none" stroke={ruleColour(theme)} strokeWidth={W} />
         {value.n !== undefined && at(value.n) > 0 && <path d={arc(at(value.n))} fill="none" stroke={colour} strokeWidth={W} data-role="gauge-value" />}
-        {target?.n !== undefined && <path d={`M${point(at(target.n), R - W / 2 - 3)}L${point(at(target.n), R + W / 2 + 3)}`} stroke={label.color} strokeWidth={2} data-role="gauge-target" />}
-        <text x={100} y={98} textAnchor="middle" fill={callout.color} fontSize={words.value.length > 7 ? 15 : 22} fontWeight={600} data-role="callout">{words.value}</text>
+        {target?.n !== undefined && (boolProp(visual.objects, 'target', 'show') ?? true) && <path d={`M${point(at(target.n), R - W / 2 - 3)}L${point(at(target.n), R + W / 2 + 3)}`} stroke={label.color} strokeWidth={2} data-role="gauge-target" />}
+        {(boolProp(visual.objects, 'calloutValue', 'show') ?? true) && <text x={100} y={98} textAnchor="middle" fill={callout.color} fontSize={words.value.length > 7 ? 15 : 22} fontWeight={600} data-role="callout">{words.value}</text>}
       </svg>
       {(boolProp(visual.objects, 'labels', 'show') ?? true) && (
         <div className="odx-gauge__ends"><span>{words.min}</span>{words.target && <span>Target {words.target}</span>}<span>{words.max}</span></div>

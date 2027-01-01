@@ -11,6 +11,7 @@ import { loadReport } from '../report/load';
 import { decodeForDuckDb, emptyTableSql, planPartition, type FileNeed, type LoadPlan } from '../m/toSql';
 import { PBIX_LAYOUT_ONLY_MESSAGE } from '../project/pbix';
 import { materializeCalculated } from '../dax/calculated';
+import { projectPictures, type Pictures } from './pictures';
 import type { Dataset } from '../data/dataset';
 import type { SavedView } from '../data/odx';
 
@@ -35,6 +36,8 @@ export interface LoadedProject {
   model: Model;
   report: Report;
   engine: Engine;
+  /** The pictures stored in a Power BI report. */
+  pictures?: Pictures;
   issues: UnsupportedItem[];
   /** True when the project needs data files but none could be loaded: the report shows its layout only. */
   layoutOnly: boolean;
@@ -175,7 +178,7 @@ async function loadInto(
   const plans = new Map<Table, LoadPlan>();
   for (const t of model.tables) {
     if (t.partitions[0]?.kind === 'calculated') continue; // built by materializeCalculated
-    plans.set(t, planPartition(t, model.sourceQueryCulture));
+    plans.set(t, planPartition(t, model.sourceQueryCulture, model.parameters));
   }
 
   // Locate every needed file once (several tables may share one) and total their sizes before reading any bytes.
@@ -262,7 +265,7 @@ async function loadInto(
   await materializeCalculated(engine, model); // its failures are recorded in model.unsupported
   issues.push(...model.unsupported);
 
-  return { project, model, report, engine, issues, layoutOnly: tablesNeedingData > 0 && tablesWithData === 0 };
+  return { project, model, report, engine, issues, pictures: projectPictures(files, project.reportDir), layoutOnly: tablesNeedingData > 0 && tablesWithData === 0 };
 }
 
 function typeOf(table: Table, column: string): string {
@@ -283,6 +286,6 @@ export async function loadPbixProject(files: ProjectFiles, name: string): Promis
   const model: Model = { culture: '', sourceQueryCulture: '', valueFilterBehavior: 'automatic', tables: [], relationships: [], unsupported: [], docs: [] };
   return {
     project: { name, pbipPath: `${name}.pbix`, reportDir: 'Report', modelDir: '' },
-    model, report, engine: inertEngine, issues: [], layoutOnly: true, layoutOnlyReason: PBIX_LAYOUT_ONLY_MESSAGE,
+    model, report, pictures: projectPictures(files, 'Report'), engine: inertEngine, issues: [], layoutOnly: true, layoutOnlyReason: PBIX_LAYOUT_ONLY_MESSAGE,
   };
 }

@@ -95,6 +95,9 @@ export interface DaxColumnRef { table: string; column: string; start: number; en
 
 class Parser {
   private i = 0;
+  /** The variables that can be used here, the nearest last. */
+  private scope: { name: string; id: number }[] = [];
+  private varCount = 0;
   /** Every `table[column]` reference parsed, in order. */
   readonly columns: DaxColumnRef[] = [];
   /** Every table named on its own (`FILTER(sales, ...)`) and every `[name]` (a measure). */
@@ -117,7 +120,28 @@ class Parser {
     return e;
   }
 
-  private expr(): DaxExpr { return this.or(); }
+  private expr(): DaxExpr { return this.isWord('VAR') ? this.variable() : this.or(); }
+
+  private variable(): DaxExpr {
+    this.i++;
+    const n = this.cur;
+    if (n.t !== 'word') return this.fail('Expected a variable name');
+    this.i++;
+    this.expectOp('=');
+    // A variable is not known inside its own value.
+    const value = this.expr();
+    const id = this.varCount++;
+    this.scope.push({ name: n.v.toUpperCase(), id });
+    let body: DaxExpr;
+    if (this.isWord('VAR')) body = this.variable();
+    else {
+      if (!this.isWord('RETURN')) this.fail('Expected RETURN');
+      this.i++;
+      body = this.expr();
+    }
+    this.scope.pop();
+    return { k: 'var', id, name: n.v, value, body };
+  }
 
   private or(): DaxExpr {
     let l = this.and();
@@ -223,7 +247,8 @@ class Parser {
 
   private word(c: Extract<Tok, { t: 'word' }>): DaxExpr {
     const up = c.v.toUpperCase();
-    if (up === 'VAR' || up === 'RETURN') this.fail('VAR not supported');
+    if (up === 'VAR') return this.variable();
+    if (up === 'RETURN') this.fail('RETURN without VAR');
     this.i++;
     if (this.isOp('(')) {
       this.i++;
@@ -235,6 +260,8 @@ class Parser {
       return { k: 'call', fn: up, args };
     }
     if (this.cur.t === 'bracket') return this.afterTableName(c.v);
+    const known = this.scope.filter((v) => v.name === up).pop();
+    if (known) return { k: 'varRef', id: known.id, name: c.v };
     if (up === 'TRUE') return { k: 'bool', v: true };
     if (up === 'FALSE') return { k: 'bool', v: false };
     if (KEYWORDS.has(up)) return { k: 'kw', v: up };

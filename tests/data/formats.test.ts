@@ -29,7 +29,7 @@ test('lakhAndCroreShortenBigNumbers', () => {
 test('aCurrencyKeepsItsSymbolLongAndShort', () => {
   expect(formatValue(1234567.5, RUPEE, 'lakh')).toBe('₹12,34,567.50');
   expect(formatWithUnits(-1234567, RUPEE, 'auto', undefined, 'lakh', 1234567)).toMatch(/^-₹12\.3\d?L$/);
-  expect(() => formatWithUnits(5000, '"₹"#,0', 'auto', undefined, 'lakh', 5000)).toThrow(/display units/); // as before
+  expect(formatWithUnits(5000, '"₹"#,0', 'auto', undefined, 'lakh', 5000)).toBe('₹5.0K');
 });
 
 test('totalsGetSeparatorsAndKeepTheirDecimals', () => {

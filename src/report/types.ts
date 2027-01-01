@@ -68,6 +68,8 @@ export interface Page {
   height: number;
   visuals: Visual[];
   filters: FilterDef[];
+  /** What a Power BI page has behind its visuals; `picture` is the name of one stored in the report. */
+  background?: { picture?: string; colour?: string; scaling?: string; transparency: number };
   /** Edited interactions between visuals (page.json `visualInteractions`); absent when none are set. */
   visualInteractions?: { source: string; target: string; type: string }[];
   /** The layout for a phone: where each visual on it is, by name (src/builder/mobile.ts). */

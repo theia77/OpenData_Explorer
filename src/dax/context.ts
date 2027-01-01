@@ -87,12 +87,17 @@ export function keySql(model: Model, table: string, column: string, sql: string)
   return isTextColumn(model, { table, column }) ? `lower(${sql})` : sql;
 }
 
+/** The many side's key of a relationship, as compared with the one side's. */
+export function fkSql(model: Model, r: Relationship, sql: string): string {
+  return r.datePartOnly ? `date_trunc('day', CAST(${sql} AS TIMESTAMP))` : keySql(model, r.fromTable, r.fromColumn, sql);
+}
+
 /** `${alias}.fk` of many-side rows that match no row of the one side (BLANK keys included): the (Blank) member. */
 function unmatchedSql(model: Model, r: Relationship, alias: string): string {
   const fk = `${alias}.${sqlIdent(r.fromColumn)}`;
   const u = `${alias}_k`;
   const pk = `${u}.${sqlIdent(r.toColumn)}`;
-  return `(${fk} IS NULL OR ${keySql(model, r.fromTable, r.fromColumn, fk)} NOT IN `
+  return `(${fk} IS NULL OR ${fkSql(model, r, fk)} NOT IN `
     + `(SELECT ${keySql(model, r.toTable, r.toColumn, pk)} FROM ${sqlIdent(r.toTable)} AS ${u} WHERE ${pk} IS NOT NULL))`;
 }
 
@@ -127,7 +132,7 @@ function uniqueKeysSql(model: Model, r: Relationship, alias: string): string {
 
 /** `LEFT JOIN` of the one side of r (alias `one`) to many-side rows aliased `many`, guarded by uniqueKeysSql. */
 export function manyToOneJoin(model: Model, r: Relationship, many: string, one: string): { join: string; guard: string } {
-  const fk = keySql(model, r.fromTable, r.fromColumn, `${many}.${sqlIdent(r.fromColumn)}`);
+  const fk = fkSql(model, r, `${many}.${sqlIdent(r.fromColumn)}`);
   const pk = keySql(model, r.toTable, r.toColumn, `${one}.${sqlIdent(r.toColumn)}`);
   return {
     join: ` LEFT JOIN ${sqlIdent(r.toTable)} AS ${one} ON ${fk} = ${pk}`,
@@ -230,7 +235,7 @@ export function propagatingFilter(model: Model, ctx: FilterContext, target: stri
       const r = e.r;
       const p = sub.preds.join(' AND ');
       const pk = `${a}.${sqlIdent(r.toColumn)}`;
-      const fk = keySql(model, r.fromTable, r.fromColumn, `${s}.${sqlIdent(r.fromColumn)}`);
+      const fk = fkSql(model, r, `${s}.${sqlIdent(r.fromColumn)}`);
       // TODO(perf): this correlated IN is 15-20x slower than a join when the many side carries groupings; a
       // semi-join on pre-aggregated keys would avoid it (rare: both-directions relationships only).
       const rows = `FROM ${sqlIdent(r.fromTable)} AS ${s}${sub.joins} WHERE ${p}`;

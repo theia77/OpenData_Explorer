@@ -1,7 +1,7 @@
 import { sqlIdent } from '../engine/engine';
 import type { Model } from '../model/types';
 import type { DaxExpr } from './ast';
-import { constantTable } from './calculated';
+import { calendarSelect, constantTable } from './calculated';
 import { SqlCompiler } from './compile';
 import { UnsupportedError, type ColKey } from './context';
 import { parseFormula } from './rowFormula';
@@ -57,14 +57,7 @@ export function tableFormula(model: Model, text: string): { select: string } | {
     }
     if (e.k === 'call' && e.fn === 'SUMMARIZECOLUMNS') return { select: summarise(model, e.args) };
     const c = new SqlCompiler(model, true);
-    if (e.k === 'call' && e.fn === 'CALENDAR') {
-      if (e.args.length !== 2) return fail('CALENDAR takes a first and a last date');
-      const [a, b] = e.args.map((x) => {
-        const v = c.expr(x!, { filters: [], groups: [], rowVars: new Map() });
-        return v.ty === 'date' ? `CAST(${v.sql} AS TIMESTAMP)` : fail('CALENDAR takes two dates, such as DATE(2025, 1, 1)');
-      });
-      return { select: `SELECT CAST(d AS TIMESTAMP) AS "Date" FROM generate_series(${a}, ${b}, INTERVAL 1 DAY) AS s(d)` };
-    }
+    if (e.k === 'call' && e.fn === 'CALENDAR') return { select: calendarSelect(model, e.args) };
     if (e.k !== 'tableRef' && e.k !== 'call') return fail('This formula gives one value, not a table. Make a measure for it');
     const { columns, from } = c.table(e);
     named(columns.map((x) => x.name));

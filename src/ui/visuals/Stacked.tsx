@@ -1,8 +1,8 @@
 import type { Literal } from '../../report/types';
 import { STACKED_CHARTS } from '../../builder/roles';
-import { strProp } from '../theme';
+import { boolProp, strProp } from '../theme';
 import {
-  axisStyle, barItem, chartLegend, chartModel, escapeHtml, highlightOnClick, legendGrid, type ChartModel,
+  allNamed, axisStyle, barItem, chartLegend, chartModel, escapeHtml, highlightOnClick, legendGrid, namedAxes, type ChartModel,
 } from './BarColumn';
 import { Chart, hasLineAxis, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
@@ -54,7 +54,7 @@ function drawStacks(props: VisualProps, data: ReadyData, shared?: Shared): Drawn
   const ownLabelColour = strProp(objects, 'labels', 'color');
 
   const categoryAxis = {
-    type: 'category', data: m.categoryText, inverse: horizontal, axisLabel: { ...st.categoryLabel }, axisTick: { show: false },
+    type: 'category', data: m.categoryText, inverse: horizontal, axisLabel: { ...st.categoryLabel, ...(shared || horizontal ? {} : allNamed(props, m)) }, axisTick: { show: false },
   };
   const valueAxis = {
     type: 'value', show: st.showValueAxis, ...(parts ? { min: 0, max: 1, interval: shared ? 0.5 : 0.25 } : shared?.scale),
@@ -86,7 +86,10 @@ function drawStacks(props: VisualProps, data: ReadyData, shared?: Shared): Drawn
         return parts ? (part ? percent(part) : '') : s.label(s.values[p.dataIndex] ?? null);
       },
     },
-    labelLayout: { hideOverlap: true },
+    // A Power BI file's label is left out where its part of the stack is lower than the text.
+    labelLayout: stacked && !props.project.dataset
+      ? (p: { rect: { width: number; height: number }; labelRect: { width: number; height: number } }) => ((horizontal ? p.rect.width < p.labelRect.width : p.rect.height < p.labelRect.height) ? { x: -9999 } : {})
+      : { hideOverlap: true },
     tooltip: {
       valueFormatter: (v: Literal) => s.label(v),
       ...(parts ? {
@@ -110,16 +113,25 @@ function drawStacks(props: VisualProps, data: ReadyData, shared?: Shared): Drawn
     tooltip: { valueFormatter: (v: Literal) => s.label(v) },
     ...(second ? { yAxisIndex: 1 } : {}),
   }));
+  // What each stack adds up to, over it: a line without a line or points, which only carries the numbers.
+  const sums = stacked && !parts && boolProp(objects, 'totals', 'show') === true
+    ? m.categories.map((_, i) => m.series.reduce<number | null>((t, s) => (typeof s.values[i] === 'number' ? (t ?? 0) + (s.values[i] as number) : t), null)) : undefined;
+  const totals = sums ? [{
+    type: 'line', name: 'Total', data: sums.map((v) => v ?? '-'), silent: true, symbol: 'circle', symbolSize: 1, itemStyle: { opacity: 0 }, lineStyle: { opacity: 0 }, tooltip: { show: false },
+    label: { show: true, opacity: 1, position: horizontal ? 'right' : 'top', ...st.dataLabel, formatter: (p: { dataIndex: number }) => m.series[0].label(sums[p.dataIndex]) },
+    labelLayout: { hideOverlap: true },
+  }] : [];
   const legend = shared ? undefined : chartLegend(props, m);
   const values = second ? [valueAxis, lineAxis] : valueAxis;
-  const option = {
+  const plain = {
     grid: legendGrid(props, legend, { left: 4, right: horizontal ? (shared ? 14 : 24) : 8, top: horizontal ? 4 : shared ? 6 : 20, bottom: 4 }),
     tooltip: { trigger: lines.length ? 'axis' : 'item' },
     ...(legend ? { legend } : {}),
     xAxis: horizontal ? valueAxis : categoryAxis,
     yAxis: horizontal ? categoryAxis : values,
-    series: [...bars, ...overlay],
+    series: [...bars, ...overlay, ...totals],
   };
+  const option = shared ? plain : namedAxes(props, data, m, plain, horizontal);
   // As in the other charts, a click with a legend would select two things at once.
   return { option, onClick: m.legend ? undefined : highlightOnClick(props, data.spec, m.categories) };
 }

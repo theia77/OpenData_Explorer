@@ -117,7 +117,7 @@ describe('legend (series) charts', () => {
     const noCat = mk('lineChart', { Series: [column('product')], Y: [sum('amount')] });
     expect(reason(build(noCat))).toBe('legend without an X axis field');
     const measureFilter = column3({ filters: [{ name: 'f', field: sum('amount'), condition: { op: 'cmp', cmp: '>', value: 1 } }] });
-    expect(reason(build(measureFilter))).toBe('visual filter on a measure in a chart with a legend');
+    expect(reason(build(measureFilter))).toBeUndefined(); // see realProjects.test.ts for what it does
   });
 
   test('aCategorySetMismatchIsUnsupported', () => {
@@ -187,6 +187,6 @@ describe('pie, donut, area and scatter queries', () => {
     expect(r.rows.map((row) => [row.g0, row[x], row[y]])).toEqual(expected.map((e) => [e.c, e.x, e.y]));
     const one = await run(spec(build(mk('scatterChart', { X: [sum('amount')], Y: [sum('qty')] }))).query);
     expect(one.rows).toHaveLength(1);
-    expect(reason(build(mk('scatterChart', { X: [sum('amount')], Y: [sum('qty')], Size: [sum('n')] })))).toBe('role Size of scatterChart');
+    expect(spec(build(mk('scatterChart', { X: [sum('amount')], Y: [sum('qty')], Size: [sum('n')] }))).roles.Size).toHaveLength(1);
   });
 });

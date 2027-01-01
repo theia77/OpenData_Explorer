@@ -10,6 +10,7 @@ export type MExpr =
   | { k: 'record'; fields: { name: string; value: MExpr }[] }
   | { k: 'list'; items: MExpr[] }
   | { k: 'call'; fn: MExpr; args: MExpr[] }
+  | { k: 'concat'; l: MExpr; r: MExpr }
   | { k: 'type'; name: string }
   | { k: 'tableType'; columns: { name: string; type: string }[] };
 
@@ -118,7 +119,7 @@ function lex(src: string): Tok[] {
       i += m[0].length;
       continue;
     }
-    if ('(){}[],=-'.includes(c)) {
+    if ('(){}[],=-&'.includes(c)) {
       toks.push({ t: 'p', v: c, pos: i });
       i++;
       continue;
@@ -153,6 +154,14 @@ class Parser {
 
   private expr(): MExpr {
     if (this.isKw('let')) return this.letExpr();
+    let e = this.postfix();
+    while (this.isP('&')) { this.i++; e = { k: 'concat', l: e, r: this.postfix() }; }
+    // What a value says about itself (`meta [IsParameterQuery=true]`) does not change it.
+    if (this.isKw('meta')) { this.i++; this.postfix(); }
+    return e;
+  }
+
+  private postfix(): MExpr {
     let e = this.primary();
     while (this.isP('(')) {
       this.i++;

@@ -1,3 +1,4 @@
+import { parseM } from '../m/parse';
 import type { ProjectFiles } from '../project/files';
 import { joinPath } from '../project/files';
 import { parseTmdl, type TmdlNode } from '../tmdl/parse';
@@ -71,6 +72,7 @@ function loadColumn(table: string, n: TmdlNode, unsupported: UnsupportedItem[]):
   if (n.props.sourceColumn !== undefined) col.sourceColumn = n.props.sourceColumn.replace(/^\[(.*)\]$/, '$1');
   if (n.expression !== undefined && n.expression !== '') col.expression = n.expression;
   if (n.props.formatString !== undefined) col.formatString = n.props.formatString;
+  if (n.props.dataCategory !== undefined) col.dataCategory = n.props.dataCategory;
   if (n.props.sortByColumn !== undefined) col.sortByColumn = unquote(n.props.sortByColumn);
   return col;
 }
@@ -97,7 +99,20 @@ function loadTable(n: TmdlNode, unsupported: UnsupportedItem[]): Table {
       unsupported.push({ where: `${c.kind}${c.name ? ' ' + c.name : ''} in table ${name}`, reason: `${c.kind} is not supported` });
     }
   }
+  // "Mark as date table" keeps the date column as the table's key.
+  const key = (n.props.dataCategory ?? '').toLowerCase() === 'time' ? n.children.find((c) => c.kind === 'column' && isFlag(c, 'isKey')) : undefined;
+  if (key?.name !== undefined) t.dateColumn = key.name;
   return t;
+}
+
+/** The text a shared query holds, when it is a text parameter. */
+function textParameter(n: TmdlNode): string | undefined {
+  try {
+    const e = parseM(n.expression ?? '');
+    return e.k === 'str' ? e.value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function loadRelationship(n: TmdlNode): Relationship {
@@ -111,6 +126,7 @@ function loadRelationship(n: TmdlNode): Relationship {
     toColumn: to.column,
     crossFilter: (n.props.crossFilteringBehavior ?? '').toLowerCase() === 'bothdirections' ? 'both' : 'single',
     isActive: (n.props.isActive ?? 'true').toLowerCase() !== 'false',
+    ...(n.props.joinOnDateBehavior === 'datePartOnly' ? { datePartOnly: true } : {}),
   };
 }
 
@@ -121,7 +137,7 @@ export const relationshipWhere = (name: string) => `relationship ${name}`;
 function relationshipProblem(n: TmdlNode): string | undefined {
   if ((n.props.toCardinality ?? '').toLowerCase() === 'many') return 'many-to-many relationship';
   if ((n.props.fromCardinality ?? '').toLowerCase() === 'one') return 'one-to-one relationship';
-  if (n.props.joinOnDateBehavior !== undefined) return `relationship joinOnDateBehavior ${n.props.joinOnDateBehavior}`;
+  if (n.props.joinOnDateBehavior !== undefined && n.props.joinOnDateBehavior !== 'datePartOnly') return `relationship joinOnDateBehavior ${n.props.joinOnDateBehavior}`;
   return undefined;
 }
 
@@ -139,7 +155,7 @@ export async function loadModel(files: ProjectFiles, modelDir: string): Promise<
   const docs = [];
   for (const p of paths) docs.push(parseTmdl(p, await files.readText(p)));
 
-  const model: Model = { culture: 'en-US', sourceQueryCulture: 'en-US', valueFilterBehavior: 'automatic', tables: [], relationships: [], unsupported: [], docs };
+  const model: Model = { culture: 'en-US', sourceQueryCulture: 'en-US', valueFilterBehavior: 'automatic', tables: [], relationships: [], unsupported: [], parameters: {}, docs };
   for (const doc of docs) {
     for (const n of doc.roots) {
       if (n.kind === 'model') {
@@ -156,7 +172,9 @@ export async function loadModel(files: ProjectFiles, modelDir: string): Promise<
         const problem = relationshipProblem(n);
         if (problem) model.unsupported.push({ where: relationshipWhere(r.name), reason: problem });
       }
-      if (!IGNORED_ROOTS.has(n.kind)) {
+      const text = n.kind === 'expression' && n.name ? textParameter(n) : undefined;
+      if (text !== undefined) model.parameters![n.name!] = text;
+      else if (!IGNORED_ROOTS.has(n.kind)) {
         model.unsupported.push({ where: `${n.kind}${n.name ? ' ' + n.name : ''}`, reason: `${n.kind} is not supported` });
       }
     }

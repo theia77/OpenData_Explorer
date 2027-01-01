@@ -202,12 +202,12 @@ describe('DAX functions', () => {
     }));
     expect(r.rows).toEqual([{ a: 'Monday', b: 'Mar', c: 'March 5, 2015', d: '05/03/2015', e: '3-5' }]);
     expect(reasonOf(q({ measures: [m('x', 'FORMAT(DATE(2015, 3, 5), "hh:nn")')] }))).toContain('FORMAT');
-    expect(reasonOf(q({ measures: [m('x', 'FORMAT(1.5, "0.0")')] }))).toContain('FORMAT');
+    expect(reasonOf(q({ measures: [m('x', 'FORMAT(1.5, "0.0;(0.0)")')] }))).toContain('FORMAT');
   });
 
   test('unsupportedFunctionsStayUnsupported', () => {
     expect(reasonOf(q({ measures: [m('x', 'RANKX(ALL(f[depot]), [Rate], , 1)')] }))).toContain('RANKX');
-    expect(reasonOf(q({ measures: [m('x', 'SUMX(VALUES(f), 1)')] }))).toContain('VALUES');
+    expect(reasonOf(q({ measures: [m('x', 'SUMX(DISTINCT(f), 1)')] }))).toContain('DISTINCT');
     expect(reasonOf(q({ measures: [m('x', 'IF(1, "a", 2)')] }))).toBeDefined();
     expect(reasonOf(q({ measures: [m('x', 'SUMX(ALL(f[depot]), f[depot])')] }))).toBeDefined();
   });

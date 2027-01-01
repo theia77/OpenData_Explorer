@@ -130,13 +130,29 @@ const selectorOf = (key: SeriesKey): Json => ('measure' in key ? { metadata: key
   } } }],
 });
 
-const sameSelector = (entry: Json, key: SeriesKey) => JSON.stringify(entry?.selector) === JSON.stringify(selectorOf(key));
+/** Power BI writes a whole number as 2025L, this app as 2025D. */
+const asWritten = (selector: Json) => JSON.stringify(selector)?.replace(/"Value":"(-?\d+)L"/g, '"Value":"$1D"');
+const sameSelector = (entry: Json, key: SeriesKey) => asWritten(entry?.selector) === asWritten(selectorOf(key));
 
 export function seriesColorOf(objects: Record<string, unknown>, key: SeriesKey): string | undefined {
   const entry = ((objects.dataPoint as Json[] | undefined) ?? []).find((e) => sameSelector(e, key));
   const colour = entry && objectProp({ dataPoint: [entry] }, 'dataPoint', 'fill');
   return typeof colour === 'string' ? colour : undefined;
 }
+
+/** A setting of one series of a chart: its own, else the one all have. */
+export function seriesProp(objects: Record<string, unknown>, obj: string, key: SeriesKey, prop: string): Literal | undefined {
+  const entry = ((objects[obj] as Json[] | undefined) ?? []).find((e) => sameSelector(e, key));
+  return (entry && objectProp({ x: [entry] }, 'x', prop)) ?? objectProp(objects, obj, prop);
+}
+
+/** A visual's settings as they are for one of its measures: its own over those all have. */
+export const settingsOf = (objects: Record<string, unknown>, key: SeriesKey): Record<string, unknown> => Object.fromEntries(
+  Object.entries(objects).map(([obj, list]) => {
+    const own = Array.isArray(list) ? list.find((e) => sameSelector(e, key)) : undefined;
+    return [obj, own ? [{ properties: { ...(list as Json[])[0].properties, ...own.properties } }] : list];
+  }),
+);
 
 export function setSeriesColor(r: Report, visual: string, key: SeriesKey, value: string | null): Report {
   return mapVisual(r, visual, (v) => {

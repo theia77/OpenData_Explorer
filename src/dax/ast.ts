@@ -16,4 +16,7 @@ export type DaxExpr =
   | { k: 'bin'; op: DaxBinOp; l: DaxExpr; r: DaxExpr }
   | { k: 'neg'; e: DaxExpr }
   | { k: 'not'; e: DaxExpr }
-  | { k: 'list'; items: DaxExpr[][] };
+  | { k: 'list'; items: DaxExpr[][] }
+  /** `VAR name = value RETURN body`; several in a row nest. `id` tells variables of one formula apart. */
+  | { k: 'var'; id: number; name: string; value: DaxExpr; body: DaxExpr }
+  | { k: 'varRef'; id: number; name: string };

@@ -45,9 +45,11 @@ const tableText = (t: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(t) && !RESERVE
 
 /** The formula of an expression. Parsing it gives the expression back. */
 export function toDax(e: DaxExpr): string {
-  const level = (x: DaxExpr) => (x.k === 'bin' ? PRECEDENCE[x.op] : x.k === 'not' ? 3 : x.k === 'neg' ? 8 : 10);
+  const level = (x: DaxExpr) => (x.k === 'var' ? 0 : x.k === 'bin' ? PRECEDENCE[x.op] : x.k === 'not' ? 3 : x.k === 'neg' ? 8 : 10);
   const at = (x: DaxExpr, min: number) => (level(x) < min ? `(${toDax(x)})` : toDax(x));
   switch (e.k) {
+    case 'var': return `VAR ${e.name} = ${toDax(e.value)} ${e.body.k === 'var' ? '' : 'RETURN '}${toDax(e.body)}`;
+    case 'varRef': return e.name;
     case 'num': return String(e.v);
     case 'str': return `"${e.v.replace(/"/g, '""')}"`;
     case 'bool': return e.v ? 'TRUE()' : 'FALSE()';
@@ -82,6 +84,7 @@ function measuresIn(e: Arg, out: string[] = []): string[] {
   else if (e.k === 'call') e.args.forEach((a) => measuresIn(a, out));
   else if (e.k === 'bin') { measuresIn(e.l, out); measuresIn(e.r, out); }
   else if (e.k === 'neg' || e.k === 'not') measuresIn(e.e, out);
+  else if (e.k === 'var') { measuresIn(e.value, out); measuresIn(e.body, out); }
   return out;
 }
 
@@ -108,9 +111,15 @@ class Explainer {
       case 'blank': return 'blank';
       case 'col': return e.name;
       case 'bracket': return findMeasure(this.model, e.name)?.name ?? e.name;
-      case 'tableRef': return e.name;
+      case 'tableRef': case 'varRef': return e.name;
       case 'kw': return e.v;
       case 'list': return toDax(e);
+      case 'var': {
+        const named: string[] = [];
+        let last: DaxExpr = e;
+        for (; last.k === 'var'; last = last.body) named.push(`${last.name} is ${this.part(last.value)}`);
+        return `${this.part(last)}, where ${join(named)}`;
+      }
       case 'neg': return e.e.k === 'num' ? `-${e.e.v}` : `minus ${this.part(e.e)}`;
       case 'not': return `not ${this.part(e.e)}`;
       case 'bin': return this.binary(e);

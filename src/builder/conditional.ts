@@ -59,8 +59,9 @@ function conditionOf(e: Json, v: Visual): { when: Condition; by: FieldRef } | un
   if (e?.Comparison) {
     const cmp = CMP[e.Comparison.ComparisonKind];
     const by = fieldOf(e.Comparison.Left, v);
-    const value = numberOf(e.Comparison.Right);
-    return cmp && by && value !== undefined ? { when: { op: 'cmp', cmp, value }, by } : undefined;
+    const text = e.Comparison.Right?.Literal?.Value;
+    const value = typeof text === 'string' ? parseLiteralStrict(text)?.value : undefined;
+    return cmp && by && (typeof value === 'number' || (typeof value === 'string' && cmp === '=')) ? { when: { op: 'cmp', cmp, value }, by } : undefined;
   }
   const both = e?.And ?? e?.Or;
   if (!both) return undefined;
@@ -70,7 +71,8 @@ function conditionOf(e: Json, v: Visual): { when: Condition; by: FieldRef } | un
   return { when: { op: e.And ? 'and' : 'or', left: left.when, right: right.when }, by: left.by };
 }
 
-function decode(e: Json, v: Visual): Painted | undefined {
+/** How a colour follows a field's values, from the expression that says so. */
+export function decode(e: Json, v: Visual): Painted | undefined {
   if (e?.FillRule) {
     const by = fieldOf(e.FillRule.Input, v);
     const g = e.FillRule.FillRule?.linearGradient3 ?? e.FillRule.FillRule?.linearGradient2;
@@ -217,10 +219,13 @@ export function mix(a: string, b: string, t: number): string {
   return `#${[0, 1, 2].map((i) => Math.round(part(a, i) + (part(b, i) - part(a, i)) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-function fits(c: Condition, v: number): boolean {
+function fits(c: Condition, v: number | string): boolean {
   if (c.op === 'and') return fits(c.left, v) && fits(c.right, v);
   if (c.op === 'or') return fits(c.left, v) || fits(c.right, v);
-  if (c.op !== 'cmp' || typeof c.value !== 'number') return false;
+  if (c.op !== 'cmp') return false;
+  // Texts are only compared for being the same, whatever their capitals.
+  if (typeof c.value === 'string') return typeof v === 'string' && c.cmp === '=' && v.toLowerCase() === c.value.toLowerCase();
+  if (typeof c.value !== 'number' || typeof v !== 'number') return false;
   switch (c.cmp) {
     case '=': return v === c.value;
     case '>': return v > c.value;
@@ -232,7 +237,7 @@ function fits(c: Condition, v: number): boolean {
 
 /** The colour of a value among those of `range`; undefined where it keeps its usual one. */
 export function colourFor(paint: Paint, value: Literal | undefined, range: Range | undefined): string | undefined {
-  if (paint.kind === 'rules') return typeof value === 'number' ? paint.rules.find((r) => fits(r.when, value))?.color : undefined;
+  if (paint.kind === 'rules') return typeof value === 'number' || typeof value === 'string' ? paint.rules.find((r) => fits(r.when, value))?.color : undefined;
   const v = value === null && paint.blanks === 'zero' ? 0 : value;
   if (typeof v !== 'number' || !range) return undefined;
   const lo = paint.min.value ?? range.min;

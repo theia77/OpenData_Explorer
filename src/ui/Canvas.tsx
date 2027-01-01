@@ -19,9 +19,10 @@ import type { InteractionAction } from './interaction';
 import { createExportTracker, ExportTrackerContext, type ExportTracker } from './exportState';
 import { activeFilters, FilterMark, type ActiveFilters } from './FilterMark';
 import { VisualMenu } from './VisualMenu';
-import { boolProp, DEFAULT_VISUAL_BORDER, numProp, pageBackground, pt, strProp } from './theme';
+import { boolProp, DEFAULT_VISUAL_BORDER, numProp, pageBackground, pt, strProp, withTransparency } from './theme';
 import { Placeholder } from './visuals/Placeholder';
-import { elementRegistry, visualRegistry } from './visuals/registry';
+import { FIT, StoredPicture } from './visuals/PowerBiElement';
+import { elementRegistry, powerBiElements, visualRegistry } from './visuals/registry';
 
 interface Props {
   project: LoadedProject;
@@ -85,14 +86,6 @@ function swallowNextClick() {
 /** Elements inside a visual that keep the pointer to themselves (no move starts there). */
 const INTERACTIVE = 'input, select, textarea, button, a, label, [role="menu"], .odx-visualmenu, .odx-handle';
 
-/** '#RRGGBB' with a Power BI transparency percentage as an rgba() colour. */
-function withTransparency(color: string, transparency: number | undefined): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(color);
-  if (!m || !transparency) return color;
-  const n = parseInt(m[1], 16);
-  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${1 - transparency / 100})`;
-}
-
 /** The visual container: position, background, border, padding, title and subtitle (`visualContainerObjects`). */
 function VisualFrame({ page, visual, selected, onSelect, menu, children, editing, scale, lock, grid, filtered, built, drilled, drillBar }: {
   page: Page; visual: Visual; selected: boolean; onSelect?: (visual: string | undefined) => void; menu: boolean; children: ReactNode;
@@ -108,11 +101,14 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   const [dropping, setDropping] = useState(false);
   const vc = visual.vcObjects;
   const rect = live ?? visual;
+  const free = isSlicer(visual.type) || (built && isElement(visual.type));
+  // The handles lie half outside the frame: while they are there, only what is in the frame is cut off at its edge.
+  const handles = editing !== undefined && !lock && selected;
   const style: CSSProperties = {
     position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height,
     zIndex: menuOpen ? 2_147_483_647 : visual.z, // an open menu reaches over the visuals next to it
     boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
-    overflow: isSlicer(visual.type) || isElement(visual.type) || menuOpen ? 'visible' : 'hidden',
+    overflow: free || handles || menuOpen ? 'visible' : 'hidden',
     paddingTop: numProp(vc, 'padding', 'top'), paddingBottom: numProp(vc, 'padding', 'bottom'),
     paddingLeft: numProp(vc, 'padding', 'left'), paddingRight: numProp(vc, 'padding', 'right'),
   };
@@ -123,6 +119,10 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
   if (boolProp(vc, 'border', 'show')) {
     style.border = `${numProp(vc, 'border', 'width') ?? 1}px solid ${strProp(vc, 'border', 'color') ?? DEFAULT_VISUAL_BORDER}`;
     style.borderRadius = numProp(vc, 'border', 'radius');
+  }
+  if (boolProp(vc, 'dropShadow', 'show')) {
+    const n = (prop: string, usual: number) => numProp(vc, 'dropShadow', prop) ?? usual;
+    style.boxShadow = `0 ${n('shadowDistance', 3)}px ${n('shadowBlur', 10)}px ${n('shadowSpread', 0)}px ${withTransparency(strProp(vc, 'dropShadow', 'color') ?? '#000000', n('transparency', 70))}`;
   }
   if (selected && !editing) style.outline = '1px dashed var(--odx-text-2)';
   const heading = (obj: 'title' | 'subTitle') => {
@@ -253,7 +253,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
       {heading('title')}
       {heading('subTitle')}
       {drilled && <div className="odx-drillpath">{drilled}</div>}
-      <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{children}</div>
+      <div className="odx-visual-body" style={{ flex: 1, minHeight: 0, position: 'relative', overflow: handles && !free ? 'hidden' : undefined }}>{children}</div>
       {filtered.length > 0 && <FilterMark active={filtered} always={built} />}
       {menu && drillBar}
       {menu && (
@@ -262,7 +262,7 @@ function VisualFrame({ page, visual, selected, onSelect, menu, children, editing
           extraItems={editing?.menuItems?.(visual)}
         />
       )}
-      {editing && !lock && selected && HANDLES.map((h) => (
+      {handles && HANDLES.map((h) => (
         <div
           key={h} {...{ [EXPORT_IGNORE_ATTR]: '' }} aria-hidden="true"
           className={`odx-handle odx-handle--${h}`} data-handle={h}
@@ -312,6 +312,7 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
   }, [page.width, page.height, pageView]);
   useEffect(() => { onScale?.(scale); }, [scale, onScale]);
 
+  const behind = page.background;
   // Group containers draw nothing; their children are positioned on the page themselves.
   const visuals = page.visuals.filter((v) => v.type !== 'visualGroup' && !isHidden(v, page)).sort((a, b) => a.z - b.z);
   return (
@@ -337,7 +338,7 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
         style={{
           position: 'absolute', left: 0, top: 0, width: page.width, height: page.height,
           transform: `scale(${scale})`, transformOrigin: '0 0',
-          background: pageBackground(project.report.theme), color: project.report.theme.foreground,
+          background: behind?.colour ? withTransparency(behind.colour, behind.transparency) : pageBackground(project.report.theme), color: project.report.theme.foreground,
           fontFamily: '"Segoe UI", sans-serif',
           ['--odx-canvas-scale' as string]: scale,
         }}
@@ -357,6 +358,12 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
           editing.onDropField(drag, { at });
         } : undefined}
       >
+        {behind?.picture && (
+          <StoredPicture
+            project={project} name={behind.picture}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: behind.scaling === 'Normal' ? 'none' : behind.scaling === 'Fill' ? 'fill' : FIT[behind.scaling ?? 'Fit'], opacity: 1 - behind.transparency / 100, pointerEvents: 'none' }}
+          />
+        )}
         {view.gridlines && (
           <div {...{ [EXPORT_IGNORE_ATTR]: '' }} aria-hidden="true" className="odx-gridlines" style={{ backgroundSize: `${GRID}px ${GRID}px` }} />
         )}
@@ -369,7 +376,7 @@ export function Canvas({ project, page, state, dispatch, grouping, selected, onS
             const down = mode && at.level < levels.length - 1 && a.type === 'highlight' && a.source === v.name && sameFieldRef(a.field, levels[at.level].field);
             dispatch(down ? { type: 'drill', visual: v.name, to: drillInto(at, a.value) } : a);
           };
-          const Visual = visualRegistry[v.type] ?? (project.dataset ? elementRegistry?.[v.type] : undefined);
+          const Visual = visualRegistry[v.type] ?? (project.dataset ? elementRegistry : powerBiElements)?.[v.type];
           const empty = renderEmpty?.(whole);
           return (
             <VisualFrame
