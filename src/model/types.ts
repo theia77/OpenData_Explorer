@@ -11,6 +11,8 @@ export interface Column {
   summarizeBy: string;
   formatString?: string;
   sortByColumn?: string;
+  /** What its texts are, such as ImageUrl. */
+  dataCategory?: string;
   isHidden: boolean;
 }
 export interface Measure { table: string; name: string; expression: string; formatString?: string }

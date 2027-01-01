@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { barsOf, barSpan, colourFor, paintOf, rangeOfValues, type Range } from '../../builder/conditional';
 import { sameFieldRef } from '../../builder/report';
 import type { RoleItem } from '../../query/visualQuery';
-import type { Literal, Visual } from '../../report/types';
+import type { FieldRef, Literal, Visual } from '../../report/types';
 import { onColour } from './Stacked';
 
 /** The ranges of a table's columns, by key: what the lowest and highest colours stand for. */
@@ -11,6 +11,10 @@ export const rangesOf = (items: RoleItem[], rows: Iterable<(key: string) => Lite
   const all = [...rows];
   return new Map(items.map((c) => [c.key, rangeOfValues(all.map((at) => at(c.key)))]));
 };
+
+/** The first or last of a column's values in a row that shows the column: that value itself. */
+const isItsColumn = (by: FieldRef, shown: FieldRef) => by.kind === 'aggregation' && (by.fn === 'min' || by.fn === 'max')
+  && sameFieldRef({ kind: 'column', table: by.table, name: by.name }, shown);
 
 /**
  * How the cells of a table's columns follow their values: for each cell, its style from the row's values (`at`) and
@@ -23,7 +27,7 @@ export function cellPainter(visual: Visual, items: RoleItem[]): ((key: string, a
     // A colour that follows a field the table does not show is left out: its values are not at hand.
     const paint = (target: 'backColor' | 'fontColor') => {
       const p = paintOf(visual, target, ref);
-      const by = p && items.find((x) => sameFieldRef(x.field, p.by));
+      const by = p && items.find((x) => sameFieldRef(x.field, p.by) || isItsColumn(p.by, x.field));
       return p && by && { paint: p.paint, key: by.key };
     };
     const own = { back: paint('backColor'), font: paint('fontColor'), bars: barsOf(visual, ref) };

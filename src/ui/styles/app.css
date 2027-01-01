@@ -1765,3 +1765,12 @@ button.odx-comments__place:hover, .odx-comments__link:hover { color: var(--odx-t
 .odx-comments__who span { color: var(--odx-text-2); }
 .odx-comments__link { padding: 2px 0; border: 0; background: none; font: inherit; font-size: var(--odx-fs-xs); color: var(--odx-text-2); }
 .odx-comments__replies { display: grid; gap: var(--odx-s-2); padding-left: var(--odx-s-3); border-left: 2px solid var(--odx-border); }
+
+/* What a Power BI file draws itself: its pictures, shapes and buttons, cards and slicer tiles. */
+.odx-pbi-element { position: absolute; inset: 0; box-sizing: border-box; display: flex; align-items: center; overflow: hidden; }
+.odx-pbi-cards { display: flex; width: 100%; height: 100%; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.odx-pbi-cards li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; white-space: nowrap; }
+.odx-pbi-tiles { display: flex; align-items: stretch; width: 100%; height: 100%; }
+.odx-pbi-tiles > button { flex: none; display: inline-flex; align-items: center; padding: 0 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.odx-pbi-tiles__strip { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; overflow-x: auto; scrollbar-width: none; }
+.odx-pbi-tiles .odx-slicer__tile[aria-pressed="true"] { font-weight: inherit; }

@@ -72,6 +72,7 @@ function loadColumn(table: string, n: TmdlNode, unsupported: UnsupportedItem[]):
   if (n.props.sourceColumn !== undefined) col.sourceColumn = n.props.sourceColumn.replace(/^\[(.*)\]$/, '$1');
   if (n.expression !== undefined && n.expression !== '') col.expression = n.expression;
   if (n.props.formatString !== undefined) col.formatString = n.props.formatString;
+  if (n.props.dataCategory !== undefined) col.dataCategory = n.props.dataCategory;
   if (n.props.sortByColumn !== undefined) col.sortByColumn = unquote(n.props.sortByColumn);
   return col;
 }

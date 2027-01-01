@@ -138,6 +138,12 @@ export function seriesColorOf(objects: Record<string, unknown>, key: SeriesKey):
   return typeof colour === 'string' ? colour : undefined;
 }
 
+/** A setting of one series of a chart: its own, else the one all have. */
+export function seriesProp(objects: Record<string, unknown>, obj: string, key: SeriesKey, prop: string): Literal | undefined {
+  const entry = ((objects[obj] as Json[] | undefined) ?? []).find((e) => sameSelector(e, key));
+  return (entry && objectProp({ x: [entry] }, 'x', prop)) ?? objectProp(objects, obj, prop);
+}
+
 export function setSeriesColor(r: Report, visual: string, key: SeriesKey, value: string | null): Report {
   return mapVisual(r, visual, (v) => {
     const list = (v.objects.dataPoint as Json[] | undefined) ?? [];

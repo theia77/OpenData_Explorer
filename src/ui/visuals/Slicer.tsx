@@ -7,9 +7,9 @@ import {
   type Range as Ends, type Relative,
 } from '../../query/slicer';
 import type { Literal } from '../../report/types';
-import { Check, ChevronDown, Eraser } from '../icons';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Eraser } from '../icons';
 import { frameColours } from '../../builder/format';
-import { boolProp, numProp, pt, strProp } from '../theme';
+import { boolProp, numProp, pt, strProp, themeColor, withTransparency } from '../theme';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { sameLiteral } from '../interaction';
@@ -50,11 +50,13 @@ export function Slicer(props: VisualProps) {
   // The browser's own parts of a date box (its calendar button) follow this.
   const scheme: CSSProperties = { colorScheme: onColour(paper) === '#FFFFFF' ? 'dark' : 'light' };
   const checklist = <Checklist {...props} state={state} values={values} format={fieldFormat(project.model, item.field)} />;
+  // The tiles of a Power BI file have no header: its visual has a title instead.
+  const tiles = !project.dataset && visual.type === 'advancedSlicerVisual';
   const ranged = kind === 'range' || kind === 'relative' || kind === 'text';
   if (kind === 'text' && type !== 'string') return <Placeholder reason="a text slicer on a column that isn't text" />;
   return (
     <div className="odx-slicer" style={scheme}>
-      {(boolProp(objs, 'header', 'show') ?? true) && (
+      {(boolProp(objs, 'header', 'show') ?? !tiles) && (
         <div
           className="odx-slicer__header"
           style={{
@@ -85,7 +87,8 @@ export function Slicer(props: VisualProps) {
           </Dropdown>
         )}
         {kind === 'list' && checklist}
-        {kind === 'buttons' && <Buttons {...props} state={state} values={values} format={fieldFormat(project.model, item.field)} />}
+        {kind === 'buttons' && tiles && <PowerBiTiles {...props} state={state} values={values} format={fieldFormat(project.model, item.field)} />}
+        {kind === 'buttons' && !tiles && <Buttons {...props} state={state} values={values} format={fieldFormat(project.model, item.field)} />}
         {kind === 'text' && <TextSearch key={current?.op === 'contains' ? current.value : ''} name={item.displayName} current={current?.op === 'contains' ? current.value : ''} onPick={(value) => pick(value === '' ? null : { op: 'contains', value })} />}
       </div>
     </div>
@@ -137,14 +140,63 @@ function Checklist({ visual, state, dispatch, grouping, values, format }: Visual
   );
 }
 
-/** The values as tiles. A click picks one, and again lets it go; Ctrl and a click adds. */
-function Buttons({ visual, state, dispatch, grouping, values, format }: VisualProps & { values: Literal[]; format: string | undefined }) {
+type TileProps = VisualProps & { values: Literal[]; format: string | undefined };
+
+/** A click picks one, and again lets it go; Ctrl and a click adds. */
+function picking({ visual, state, dispatch }: VisualProps) {
   const selected = state.slicers.get(visual.name) ?? [];
   const isSelected = (v: Literal) => selected.some((s) => sameLiteral(s, v));
   const choose = (v: Literal, adds: boolean) => dispatch({
     type: 'slicer', visual: visual.name,
     values: adds ? (isSelected(v) ? selected.filter((s) => !sameLiteral(s, v)) : [...selected, v]) : selected.length === 1 && isSelected(v) ? [] : [v],
   });
+  return { isSelected, choose };
+}
+
+/** The tiles of a Power BI file: as many in view as it says, in its colours; an arrow brings the next ones. */
+function PowerBiTiles(props: TileProps) {
+  const { visual, grouping, values, format, project } = props;
+  const { isSelected, choose } = picking(props);
+  const strip = useRef<HTMLDivElement>(null);
+  const objs = visual.objects;
+  const num = (obj: string, prop: string, usual: number) => numProp(objs, obj, prop) ?? usual;
+  // Three rows in a strip of one row's height are three side by side.
+  const fits = visual.height / num('layout', 'rowCount', 1) >= 24;
+  const rows = fits ? num('layout', 'rowCount', 1) : 1;
+  const across = Math.max(1, num('layout', 'columnCount', 3) * (fits ? 1 : num('layout', 'rowCount', 1)));
+  const gap = num('layout', 'cellPadding', 6);
+  const whenPicked = Object.fromEntries(Object.entries(objs).map(([k, list]) => [k, (Array.isArray(list) ? list : []).filter((e) => e?.selector?.id === 'selection:selected')]));
+  const colour = (obj: string, prop: string, on: boolean) => (on ? strProp(whenPicked, obj, prop) : undefined) ?? strProp(objs, obj, prop);
+  const label = project.report.theme.textClasses.label ?? {};
+  const look = (on: boolean): CSSProperties => {
+    const fill = colour('fillCustom', 'fillColor', on) ?? (on ? themeColor(project.report.theme, 0) : undefined);
+    return {
+      borderRadius: num('shapeCustomRectangle', 'rectangleRoundedCurve', 4),
+      borderColor: (boolProp(objs, 'outline', 'show') ?? true) ? colour('outline', 'lineColor', on) : 'transparent',
+      background: fill && withTransparency(fill, on ? numProp(whenPicked, 'fillCustom', 'transparency') ?? num('fillCustom', 'transparency', 0) : num('fillCustom', 'transparency', 0)),
+      color: colour('value', 'fontColor', on) ?? label.color, fontSize: pt(num('value', 'fontSize', label.fontSize ?? 10)),
+      fontFamily: strProp(objs, 'value', 'fontFamily'), textAlign: (strProp(objs, 'value', 'horizontalAlignment') ?? 'left') as CSSProperties['textAlign'],
+    };
+  };
+  const more = Math.min(values.length, MAX_RENDERED) > rows * across;
+  const turn = (by: number) => strip.current?.scrollBy({ left: by * strip.current.clientWidth, behavior: 'smooth' });
+  return (
+    <div className="odx-pbi-tiles">
+      {more && <button type="button" aria-label="Show fewer" title="Back" onClick={() => turn(-1)}><ChevronLeft size={14} aria-hidden="true" /></button>}
+      <div ref={strip} className="odx-pbi-tiles__strip" style={{ gap, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`, gridAutoColumns: `calc((100% - ${gap * (across - 1)}px) / ${across})` }}>
+        {values.slice(0, MAX_RENDERED).map((v, i) => (
+          <button key={i} type="button" className="odx-slicer__tile" aria-pressed={isSelected(v)} style={look(isSelected(v))} onClick={(e) => choose(v, e.ctrlKey || e.metaKey)}>{textOf(v, format, grouping)}</button>
+        ))}
+      </div>
+      {more && <button type="button" aria-label="Show more" title="More" onClick={() => turn(1)}><ChevronRight size={14} aria-hidden="true" /></button>}
+    </div>
+  );
+}
+
+/** The values as tiles. */
+function Buttons(props: TileProps) {
+  const { grouping, values, format } = props;
+  const { isSelected, choose } = picking(props);
   return (
     <>
       <div className="odx-slicer__tiles">

@@ -1,9 +1,11 @@
 import type { Literal } from '../../report/types';
 import { STACKED_AREAS } from '../../builder/roles';
 import { boolProp, numProp } from '../theme';
+import { seriesProp } from '../../builder/format';
 import { percent } from './additive';
+import { widest } from './axisNames';
 import {
-  axisStyle, chartLegend, chartModel, highlightOnClick, legendGrid, SELECTED_BORDER, valueText, type ChartModel,
+  axisStyle, chartLegend, chartModel, highlightOnClick, legendGrid, namedAxes, SELECTED_BORDER, valueText, type ChartModel,
 } from './BarColumn';
 import { Chart, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
@@ -14,6 +16,8 @@ import { fieldFormat, roleItems, useVisualData, type ReadyData } from './useVisu
 /** How opaque an area chart's fill is (Power BI draws it light, so overlapping series stay readable). */
 export const AREA_OPACITY = 0.35;
 const STACKED_OPACITY = 0.7;
+const LINE: Record<string, string> = { dashed: 'dashed', dotted: 'dotted' };
+const MARKER: Record<string, string> = { circle: 'circle', square: 'rect', diamond: 'diamond', triangle: 'triangle', plus: 'path://M4.4,0H5.6V4.4H10V5.6H5.6V10H4.4V5.6H0V4.4H4.4Z' };
 
 /**
  * Line and area charts. An area chart fills under each line and its series overlap; the two stacked ones stand on top
@@ -52,7 +56,9 @@ function drawLines(props: VisualProps, data: ReadyData, shared?: Shared): Drawn 
       splitLine: { show: false },
     }
     : { type: 'category', data: categoryText, boundaryGap: false, axisLabel: { ...st.categoryLabel } };
-  const showMarker = boolProp(objs, 'lineStyles', 'showMarker') ?? false;
+  const styled = (s: ChartModel['series'][number], prop: string) => seriesProp(objs, 'lineStyles', s.key, prop);
+  // Each line's name at its end, as well as or instead of a legend.
+  const atEnd = !shared && boolProp(objs, 'seriesLabels', 'show') === true;
   const point = (v: Literal, i: number) => {
     const y = v === null ? (stacked ? 0 : '-') : v;
     const value = continuous ? [m.categories[i], y] : y;
@@ -69,10 +75,12 @@ function drawLines(props: VisualProps, data: ReadyData, shared?: Shared): Drawn 
     name: s.name,
     data: values.map(point),
     color: s.color,
-    lineStyle: { width: numProp(objs, 'lineStyles', 'strokeWidth') ?? (stacked ? 1.5 : 3), opacity: 1 },
+    lineStyle: { width: styled(s, 'strokeWidth') ?? (stacked ? 1.5 : 3), type: LINE[String(styled(s, 'lineStyle'))] ?? 'solid', opacity: 1 },
     itemStyle: { opacity: 1 },
-    showSymbol: showMarker || Boolean(m.selected?.some(Boolean)),
-    symbolSize: (numProp(objs, 'lineStyles', 'markerSize') ?? 4) * 1.5,
+    showSymbol: styled(s, 'showMarker') === true || Boolean(m.selected?.some(Boolean)),
+    symbolSize: Number(styled(s, 'markerSize') ?? 4) * 1.5,
+    ...(MARKER[String(styled(s, 'markerShape'))] ? { symbol: MARKER[String(styled(s, 'markerShape'))] } : {}),
+    ...(atEnd ? { endLabel: { show: true, formatter: s.name, color: s.color, fontSize: st.valueLabel.fontSize, distance: 8 } } : {}),
     label: {
       show: labels, position: 'top', ...st.dataLabel,
       formatter: (p: { value: Literal | Literal[]; dataIndex: number }) => (parts ? percent(parts[k][p.dataIndex] ?? 0) : stacked ? s.label(s.values[p.dataIndex] ?? null) : s.label(Array.isArray(p.value) ? p.value[1] : p.value)),
@@ -84,8 +92,8 @@ function drawLines(props: VisualProps, data: ReadyData, shared?: Shared): Drawn 
   const legend = shared ? undefined : chartLegend(props, m);
   const place = continuous ? (i: number) => categories[i] : undefined;
   const more = Boolean(extras.trends || extras.forecast);
-  const option = {
-    grid: legendGrid(props, legend, { left: 4, right: 12, top: 12, bottom: 4 }),
+  const plain = {
+    grid: legendGrid(props, legend, { left: 4, right: atEnd ? 24 + Math.round(widest(m.series.map((s) => s.name)).length * 7) : 12, top: 12, bottom: 4 }),
     tooltip: {
       trigger: 'axis',
       ...(more ? {
@@ -108,6 +116,7 @@ function drawLines(props: VisualProps, data: ReadyData, shared?: Shared): Drawn 
       ...(extras.forecast ? forecastSeries(m, extras.forecast, place ?? ((i) => i), continuous) : []),
     ],
   };
+  const option = shared ? plain : namedAxes(props, data, m, plain);
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
   return { option, notes: extras.notes, onClick: m.legend ? undefined : highlightOnClick(props, data.spec, m.categories) };
 }

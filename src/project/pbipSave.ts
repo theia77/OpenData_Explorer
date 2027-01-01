@@ -58,6 +58,9 @@ function write(value: unknown, like: string): string {
   return (like.startsWith('﻿') ? '﻿' : '') + body + (like.endsWith('\n') ? eol : '');
 }
 
+/** The name a visual has in its file (`name` can differ: see nameApart in src/report/powerBiLook.ts). */
+const fileName = (v: Visual) => (v.raw as { name?: string } | null)?.name ?? v.name;
+
 /** What the files should hold for `now`, compared with what `disk` holds. `opened` is the report as first read. */
 export function diskChanges(original: Snapshot, disk: Snapshot, reportDir: string, opened: Report, now: Report): FileChange[] {
   const root = pagesDir(reportDir);
@@ -73,7 +76,7 @@ export function diskChanges(original: Snapshot, disk: Snapshot, reportDir: strin
     if (!m) continue;
     const [, pageFolder, visualFolder] = m;
     const json = parse(text);
-    const find = (r: Report) => r.pages.find((p) => p.name === pageFolders.get(pageFolder))?.visuals.find((v) => v.name === json.name);
+    const find = (r: Report) => r.pages.find((p) => p.name === pageFolders.get(pageFolder))?.visuals.find((v) => fileName(v) === json.name);
     const was = find(opened);
     if (!was) continue;
     const is = find(now);

@@ -17,6 +17,7 @@ import { Line } from './Line';
 import { Matrix } from './Matrix';
 import { Narrative } from './Narrative';
 import { Pie } from './Pie';
+import { PowerBiElement } from './PowerBiElement';
 import { Ribbon } from './Ribbon';
 import { Scatter } from './Scatter';
 import { Slicer } from './Slicer';
@@ -78,4 +79,11 @@ export const elementRegistry: Record<string, FC<VisualProps>> = {
   shape: Element,
   image: Element,
   actionButton: Element,
+};
+
+/** The same in a Power BI file, drawn from the settings it keeps. */
+export const powerBiElements: Record<string, FC<VisualProps>> = {
+  shape: PowerBiElement,
+  image: PowerBiElement,
+  actionButton: PowerBiElement,
 };

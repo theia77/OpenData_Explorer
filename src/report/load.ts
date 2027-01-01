@@ -1,6 +1,7 @@
 import { joinPath, type ProjectFiles } from '../project/files';
 import { isSlicer } from '../builder/roles';
 import { isRange } from '../query/slicer';
+import { applyPowerBiLook, pageBehind } from './powerBiLook';
 import type {
   AggFn, Condition, FieldRef, FilterDef, Literal, Page, Projection, Report, Theme, Visual,
 } from './types';
@@ -279,6 +280,12 @@ async function tryReadJson(files: ProjectFiles, path: string): Promise<Json | un
   return files.list().includes(path) ? readJson(files, path) : undefined;
 }
 
+/** A custom theme changes single settings of the base theme's styles: visual type, style, card. */
+function stylesOver(base: Json, custom: Json, depth = 0): Json {
+  if (depth === 3 || !base || !custom) return Array.isArray(base) && Array.isArray(custom) ? [{ ...base[0], ...custom[0] }, ...custom.slice(1)] : custom ?? base;
+  return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(custom)])].map((k) => [k, stylesOver(base[k], custom[k], depth + 1)]));
+}
+
 async function loadTheme(files: ProjectFiles, reportDir: string, report: Json): Promise<Theme> {
   const collection = report.themeCollection ?? {};
   const load = async (ref: Json): Promise<Json> => {
@@ -297,7 +304,7 @@ async function loadTheme(files: ProjectFiles, reportDir: string, report: Json): 
   for (const k of new Set([...Object.keys(base.textClasses ?? {}), ...Object.keys(custom.textClasses ?? {})])) {
     textClasses[k] = { ...base.textClasses?.[k], ...custom.textClasses?.[k] };
   }
-  const raw = { ...base, ...custom, textClasses };
+  const raw = { ...base, ...custom, textClasses, ...(base.visualStyles || custom.visualStyles ? { visualStyles: stylesOver(base.visualStyles, custom.visualStyles) } : {}) };
   return {
     dataColors: raw.dataColors ?? [],
     background: raw.background ?? '#FFFFFF',
@@ -316,6 +323,7 @@ export async function loadReport(files: ProjectFiles, reportDir: string): Promis
     .filter((p) => p.startsWith(`${def}/pages/`) && p.endsWith('/page.json'))
     .map((p) => p.slice(`${def}/pages/`.length).split('/')[0]);
 
+  const theme = await loadTheme(files, reportDir, report);
   const pages: Page[] = [];
   for (const name of pageNames) {
     const dir = `${def}/pages/${name}`;
@@ -323,6 +331,7 @@ export async function loadReport(files: ProjectFiles, reportDir: string): Promis
     const visualPaths = all.filter((p) => p.startsWith(`${dir}/visuals/`) && p.endsWith('/visual.json')).sort();
     const visuals: Visual[] = [];
     for (const vp of visualPaths) visuals.push(parseVisual(await readJson(files, vp)));
+    const background = pageBehind(page.objects, theme);
     pages.push({
       name: page.name ?? name,
       displayName: page.displayName ?? name,
@@ -330,6 +339,7 @@ export async function loadReport(files: ProjectFiles, reportDir: string): Promis
       height: page.height ?? 720,
       visuals,
       filters: parseFilters(page.filterConfig),
+      ...(background ? { background } : {}),
       ...(Array.isArray(page.visualInteractions) && page.visualInteractions.length
         ? {
           visualInteractions: page.visualInteractions.map((i: Json) => ({
@@ -339,6 +349,7 @@ export async function loadReport(files: ProjectFiles, reportDir: string): Promis
         : {}),
     });
   }
+  applyPowerBiLook(pages, theme);
   applySavedSelections(pages);
-  return { pages, filters: parseFilters(report.filterConfig), theme: await loadTheme(files, reportDir, report) };
+  return { pages, filters: parseFilters(report.filterConfig), theme };
 }

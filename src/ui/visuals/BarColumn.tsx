@@ -14,8 +14,9 @@ import { seriesColorOf, type SeriesKey } from '../../builder/format';
 import { colourFor, paintOf, paintsBars, rangeOfValues } from '../../builder/conditional';
 import { sameFieldRef } from '../../builder/report';
 import { STACKED_AREAS, STACKED_CHARTS } from '../../builder/roles';
-import type { FieldRef } from '../../report/types';
+import { measureKey } from '../../report/measureKey';
 import { boolProp, numProp, ruleColour, strProp, themeColor } from '../theme';
+import { allNames, widest, withAxisNames } from './axisNames';
 import { Chart, type Drawn, type Shared } from './Chart';
 import type { VisualProps } from './registry';
 import { extrasOf, NO_EXTRAS, trendSeries } from './trendLines';
@@ -83,8 +84,7 @@ export const DIMMED = 0.4;
 export const valueText = (v: Literal, fs: string | undefined, grouping: VisualProps['grouping']) =>
   (v === null ? '(Blank)' : typeof v === 'string' && fs === undefined ? cellText(v) : formatValue(v, fs, grouping));
 
-/** A value field as the report names it, such as `sum(sales.amount)`. */
-export const measureKey = (f: FieldRef) => `${f.kind === 'aggregation' ? f.fn : f.kind}(${f.table}.${f.name})`;
+export { measureKey };
 
 /** Builds the chart model from the query result(s), or the reason the chart cannot be drawn exactly. */
 export function chartModel(props: VisualProps, data: ReadyData, shared?: Shared): ChartModel | { unsupported: string } {
@@ -249,6 +249,14 @@ export function axisStyle(props: VisualProps) {
   };
 }
 
+/** A chart's option with the names of its category and its values beside the axes, where the report asks for them. */
+export function namedAxes(props: VisualProps, data: ReadyData, m: ChartModel, option: Record<string, unknown>, horizontal = false) {
+  const top = Math.max(0, ...m.series.map((s) => scaleMaxOf(s.values)));
+  const cat = { card: 'categoryAxis', name: roleItems(data.spec, 'Category')[0].displayName, widest: widest(m.categoryText) };
+  const val = { card: 'valueAxis', name: allNames(roleItems(data.spec, 'Y').map((y) => y.displayName)), widest: m.valueAxisLabel(top) };
+  return horizontal ? withAxisNames(props, option, val, cat) : withAxisNames(props, option, cat, val);
+}
+
 /** Clicking a category highlights it on the page (Ctrl-click adds it); clicking the same one again clears. */
 export function highlightOnClick(props: VisualProps, spec: VisualSpec, categories: Literal[]) {
   const [cat] = roleItems(spec, 'Category');
@@ -317,7 +325,7 @@ function drawBars(props: VisualProps, data: ReadyData, shared?: Shared): Drawn |
   const legend = shared ? undefined : chartLegend(props, m);
   const extras = shared ? NO_EXTRAS : extrasOf(props, m);
   const top = horizontal ? 4 : 20;
-  const option = {
+  const plain = {
     grid: legendGrid(props, legend, { left: 4, right: !horizontal ? 8 : shared && !st.showDataLabels ? 14 : 48, top: shared && !st.showDataLabels ? 6 : top, bottom: 4 }),
     tooltip: { trigger: 'item' },
     ...(legend ? { legend } : {}),
@@ -325,6 +333,7 @@ function drawBars(props: VisualProps, data: ReadyData, shared?: Shared): Drawn |
     yAxis: horizontal ? categoryAxes : valueAxis,
     series: [...base, ...highlights, ...trendSeries(props, m, extras.trends)],
   };
+  const option = shared ? plain : namedAxes(props, data, m, plain, horizontal);
   // A click on a legend chart would select a category and a legend value together, which a highlight cannot hold.
   return { option, notes: extras.notes, onClick: m.legend ? undefined : highlightOnClick(props, data.spec, m.categories) };
 }
