@@ -60,9 +60,24 @@ function setting(v: Json, theme: Theme): Json {
 const FROM_THEME: Record<'frame' | 'own', Record<string, readonly string[]>> = {
   frame: {
     background: ['show', 'color', 'transparency'], border: ['show', 'color', 'radius', 'width'], title: ['show', 'fontSize', 'fontColor', 'fontFamily'],
-    padding: ['top', 'bottom', 'left', 'right'],
+    padding: ['top', 'bottom', 'left', 'right'], subTitle: ['fontSize', 'fontColor', 'fontFamily'],
+    dropShadow: ['show', 'color', 'shadowDistance', 'shadowBlur', 'shadowSpread', 'transparency'],
   },
-  own: { categoryAxis: ['showAxisTitle'], valueAxis: ['showAxisTitle'] },
+  own: {
+    categoryAxis: ['showAxisTitle', 'fontSize', 'labelColor'],
+    valueAxis: ['showAxisTitle', 'show', 'fontSize', 'labelColor', 'gridlineShow', 'gridlineColor'],
+    legend: ['show', 'position', 'fontSize', 'labelColor'],
+    labels: ['show', 'fontSize', 'color', 'fontFamily'],
+    categoryLabels: ['show', 'fontSize', 'color', 'fontFamily'],
+    lineStyles: ['strokeWidth', 'showMarker', 'markerSize'],
+    header: ['show', 'fontColor', 'textSize', 'fontFamily'],
+    items: ['fontColor', 'background', 'textSize', 'fontFamily'],
+    columnHeaders: ['fontSize', 'fontColor', 'backColor', 'fontFamily'],
+    values: ['fontSize', 'fontFamily', 'fontColorPrimary', 'backColorPrimary', 'fontColorSecondary', 'backColorSecondary'],
+    grid: ['gridHorizontal', 'gridHorizontalColor'],
+    total: ['fontColor', 'backColor'],
+    rowTotal: ['fontColor', 'backColor'],
+  },
 };
 
 function withTheme(objs: Objects, type: string, which: 'frame' | 'own', theme: Theme): Objects {

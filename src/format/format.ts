@@ -321,9 +321,26 @@ function autoUnit(scaleMax: number, grouping: Grouping): DisplayUnit {
 /** A number format with nothing but digit placeholders, grouping, decimal point, sign and section separators. */
 const PLAIN_NUMBER_FORMAT = /^[0#,.;\-\s]*$/;
 
+type Around = [before: string, after: string];
+
+/** What a currency format writes around a number above, below and at zero; undefined for any other format. */
+function aroundNumber(formatString: string): { plus: Around; minus: Around; zero: Around } | undefined {
+  if (PLAIN_NUMBER_FORMAT.test(formatString)) return undefined;
+  const parts: Around[] = [];
+  for (const { segs, percents, general } of splitSections(formatString).map(parseSection)) {
+    const at = segs.findIndex((s) => 'num' in s);
+    const words = segs.map((s) => ('lit' in s ? s.lit : ''));
+    const [before, after] = [words.slice(0, at).join(''), words.slice(at + 1).join('')];
+    if (at < 0 || percents || general || !['', ')'].includes(after)) return undefined;
+    parts.push([before, after]);
+  }
+  const [plus, minus = [`-${plus[0]}`, plus[1]] as Around, zero = plus] = parts;
+  return { plus, minus, zero };
+}
+
 /**
- * Display-unit formatting. How Power BI combines a unit with a format's literal text, currency symbol or percent is
- * not verified, so scaling such a format throws (Unsupported) instead of dropping them. `scaleMax` is used by its absolute value;
+ * Display-unit formatting. Text before the number, such as a currency symbol, and brackets around it stay; how Power BI
+ * combines a unit with a percent or with words after the number is not verified, so that throws (Unsupported). `scaleMax` is used by its absolute value;
  * a zero/NaN scaleMax resolves 'auto' to none. Unit text uses `decimals` (default 1) and the grouping
  * style; 'none' uses formatString.
  */
@@ -339,13 +356,19 @@ export function formatWithUnits(
   const u: DisplayUnit = unit === 'auto' ? autoUnit(scaleMax, grouping) : unit;
   if (u === 'none' || u === 'auto') return formatNumber(formatString ? v : tidyDecimal(v), formatString, grouping);
   const symbol = CURRENCY_FORMAT.exec(formatString ?? '')?.[1] ?? '';
-  if (symbol === '' && formatString !== undefined && formatString !== GROUPED && formatString.trim().toLowerCase() !== 'general' && !PLAIN_NUMBER_FORMAT.test(formatString)) {
+  const around = symbol === '' && formatString && formatString !== GROUPED ? aroundNumber(formatString) : undefined;
+  if (symbol === '' && !around && formatString !== undefined && formatString !== GROUPED && formatString.trim().toLowerCase() !== 'general' && !PLAIN_NUMBER_FORMAT.test(formatString)) {
     unsupported(`display units with the literal text, currency or percent of "${formatString}"`);
   }
   if (!Number.isFinite(v)) return formatNumber(v, undefined, grouping);
   const { div, suffix } = UNIT[u];
   const d = decimals ?? 1;
   const r = fixedHalfUp(Math.abs(v / div), d);
-  const sign = v < 0 && !/^0*$/.test(r.int + r.frac) ? '-' : '';
+  const isZero = /^0*$/.test(r.int + r.frac);
+  if (around) {
+    const [before, after] = isZero ? around.zero : v < 0 ? around.minus : around.plus;
+    return `${before}${groupInt(r.int, grouping)}${d > 0 ? '.' + r.frac : ''}${suffix}${after}`;
+  }
+  const sign = v < 0 && !isZero ? '-' : '';
   return `${sign}${symbol}${groupInt(r.int, grouping)}${d > 0 ? '.' + r.frac : ''}${suffix}`;
 }

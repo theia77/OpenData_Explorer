@@ -203,11 +203,14 @@ export function legendOption(props: VisualProps, names: string[]) {
   if (!(boolProp(props.visual.objects, 'legend', 'show') ?? true)) return undefined;
   const label = props.project.report.theme.textClasses.label ?? {};
   const position = legendPosition(props);
-  const place = position === 'Right' ? { orient: 'vertical', right: 0, top: 'middle' }
-    : position === 'Bottom' ? { bottom: 0, left: 0 } : { top: 0, left: 0 };
+  // Power BI's own places for it: TopRight, BottomCenter and so on.
+  const along = position.endsWith('Right') ? { right: 0 } : position.endsWith('Center') ? { left: 'center' } : { left: 0 };
+  const place = position.startsWith('Right') ? { orient: 'vertical', right: 0, top: 'middle' }
+    : position.startsWith('Bottom') ? { bottom: 0, ...along } : { top: 0, ...along };
+  const color = strProp(props.visual.objects, 'legend', 'labelColor') ?? label.color;
   return {
     show: true, type: 'scroll', ...place, data: names, selectedMode: false,
-    textStyle: { color: label.color, fontSize: px(numProp(props.visual.objects, 'legend', 'fontSize') ?? label.fontSize) },
+    textStyle: { color, fontSize: px(numProp(props.visual.objects, 'legend', 'fontSize') ?? label.fontSize) },
     // The arrows of a legend too long for its chart.
     pageTextStyle: { color: label.color }, pageIconColor: label.color, pageIconInactiveColor: '#8A8886',
   };
@@ -228,9 +231,9 @@ export function legendGrid(props: VisualProps, legend: unknown, margins: { left:
   const at = legend ? legendPosition(props) : undefined;
   return {
     ...margins,
-    top: margins.top + (at === 'Top' ? LEGEND_SPACE : 0),
-    bottom: margins.bottom + (at === 'Bottom' ? LEGEND_SPACE : 0),
-    right: margins.right + (at === 'Right' ? LEGEND_WIDTH : 0),
+    top: margins.top + (at?.startsWith('Top') ? LEGEND_SPACE : 0),
+    bottom: margins.bottom + (at?.startsWith('Bottom') ? LEGEND_SPACE : 0),
+    right: margins.right + (at?.startsWith('Right') ? LEGEND_WIDTH : 0),
     containLabel: true,
   };
 }

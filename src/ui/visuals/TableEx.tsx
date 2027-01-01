@@ -4,7 +4,7 @@ import { findColumn } from '../../model/load';
 import type { Literal } from '../../report/types';
 import { Image } from '../icons';
 import { boolProp, numProp, pt, ruleColour, strProp } from '../theme';
-import { cellPainter, rangesOf } from './cellPaint';
+import { cellPainter, rangesOf, rowLook, totalLook } from './cellPaint';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
@@ -66,12 +66,12 @@ export function TableEx(props: VisualProps) {
         </thead>
         <tbody>
           {rows.slice(0, MAX_RENDERED).map((r, i) => (
-            <tr key={i}>
+            <tr key={i} style={rowLook(objs, i)}>
               {cols.map((c) => <td key={c.key} style={{ ...cell(c), ...painter?.(c.key, (k) => r[k] ?? null, ranges!) }}>{c.picture && r[c.key] ? WEB_PICTURE : text(r[c.key] ?? null, c)}</td>)}
             </tr>
           ))}
           {totals && (
-            <tr style={{ fontWeight: 'bold' }}>
+            <tr style={totalLook(objs, 'total')}>
               {cols.map((c, i) => (
                 <td key={c.key} style={cell(c)}>
                   {isGroup(c.key) ? (i === 0 ? 'Total' : '') : text(totals[c.key] ?? null, c)}

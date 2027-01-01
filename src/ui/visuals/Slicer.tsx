@@ -82,7 +82,7 @@ export function Slicer(props: VisualProps) {
         )}
         {kind === 'relative' && <RelativePicker name={item.displayName} current={current?.op === 'relative' ? current : undefined} today={state.today ?? todayIso()} onPick={pick} />}
         {kind === 'dropdown' && (
-          <Dropdown name={item.displayName} text={summary(state.slicers.get(visual.name) ?? [], fieldFormat(project.model, item.field), grouping)} style={{ ...itemStyle, ...scheme, background: paper }}>
+          <Dropdown box={project.dataset ? undefined : strProp(objs, 'items', 'background')} name={item.displayName} text={summary(state.slicers.get(visual.name) ?? [], fieldFormat(project.model, item.field), grouping)} style={{ ...itemStyle, ...scheme, background: (!project.dataset && strProp(objs, 'items', 'background')) || paper }}>
             {checklist}
           </Dropdown>
         )}
@@ -224,7 +224,7 @@ function TextSearch({ name, current, onPick }: { name: string; current: string; 
 }
 
 /** A button that opens its content over the page, where no other visual can cover it. */
-function Dropdown({ name, text, style, children }: { name: string; text: string; style: CSSProperties; children: ReactNode }) {
+function Dropdown({ box, name, text, style, children }: { box?: string; name: string; text: string; style: CSSProperties; children: ReactNode }) {
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -268,7 +268,7 @@ function Dropdown({ name, text, style, children }: { name: string; text: string;
     <>
       <button
         ref={button} type="button" className="odx-slicer__box odx-slicer__drop" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined}
-        aria-label={`${name}: ${text}`} onClick={() => setOpen(!open)}
+        aria-label={`${name}: ${text}`} onClick={() => setOpen(!open)} style={box ? { background: box } : undefined}
       >
         <span>{text}</span><ChevronDown size={12} aria-hidden="true" />
       </button>

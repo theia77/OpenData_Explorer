@@ -6,7 +6,7 @@ import type { Literal } from '../../report/types';
 import { ChevronDown, ChevronRight } from '../icons';
 import { boolProp, numProp, pt, ruleColour, strProp } from '../theme';
 import { valueText } from './BarColumn';
-import { cellPainter, rangesOf, type Ranges } from './cellPaint';
+import { cellPainter, rangesOf, rowLook, totalLook, type Ranges } from './cellPaint';
 import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { capNote, fieldFormat, MAX_RENDERED, roleItems, useVisualData } from './useVisualData';
@@ -107,12 +107,12 @@ export function Matrix(props: VisualProps) {
           )}
         </thead>
         <tbody>
-          {rows.slice(0, MAX_RENDERED).map((n) => {
+          {rows.slice(0, MAX_RENDERED).map((n, i) => {
             const name = valueText(n.value, rowFormats[n.depth], grouping);
             const parent = n.children.length > 0;
             const open = isOpen(n);
             return (
-              <tr key={n.id} style={parent && open ? { fontWeight: 'bold' } : undefined}>
+              <tr key={n.id} style={{ ...rowLook(objs, i), ...(parent && open ? { fontWeight: 'bold' } : {}) }}>
                 <th scope="row" style={{ ...side, fontWeight: 'inherit', paddingLeft: 8 + n.depth * 16 }}>
                   {parent ? (
                     <button type="button" className="odx-matrix__toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`} onClick={() => toggle(n.id)}>
@@ -126,7 +126,7 @@ export function Matrix(props: VisualProps) {
             );
           })}
           {(rowTotals || rowFields.length === 0) && (
-            <tr style={{ fontWeight: 'bold' }}>
+            <tr style={totalLook(objs, 'rowTotal')}>
               <th scope="row" style={{ ...side, fontWeight: 'inherit' }}>{rowFields.length ? 'Total' : ''}</th>
               {cells(m.root, false)}
             </tr>

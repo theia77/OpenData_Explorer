@@ -95,7 +95,7 @@ function SmallMultiples({ props, data, draw }: { props: VisualProps; data: Ready
   // The space there is, on the page's own scale: what is drawn is then the same on any screen and in an export.
   const position = legendPosition(props);
   const hasLegend = (roleItems(data.spec, 'Series').length > 0 || roleItems(data.spec, 'Y').length + roleItems(data.spec, 'Y2').length > 1) && (boolProp(objs, 'legend', 'show') ?? true);
-  const width = visual.width - 24 - (hasLegend && position === 'Right' ? 120 : 0);
+  const width = visual.width - 24 - (hasLegend && position.startsWith('Right') ? 120 : 0);
   const height = visual.height - 34 - (objectProp(visual.vcObjects, 'title', 'show') === true ? 24 : 0) - (hasLegend && position !== 'Right' ? 22 : 0);
   // Bars lying down have their names one under the other, and each needs a line (up to a point, as in a whole chart).
   const line = 1.35 * (px(numProp(objs, 'categoryAxis', 'fontSize') ?? project.report.theme.textClasses.label?.fontSize) ?? 13);

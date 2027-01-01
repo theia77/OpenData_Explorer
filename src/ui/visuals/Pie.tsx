@@ -77,7 +77,7 @@ export function Pie(props: VisualProps) {
     series: [{
       type: 'pie',
       radius: donut ? ['42%', '68%'] : [0, '68%'],
-      center: !legend ? ['50%', '50%'] : legendPosition(props) === 'Right' ? ['38%', '50%'] : ['50%', legendPosition(props) === 'Bottom' ? '45%' : '55%'],
+      center: !legend ? ['50%', '50%'] : legendPosition(props).startsWith('Right') ? ['38%', '50%'] : ['50%', legendPosition(props).startsWith('Bottom') ? '45%' : '55%'],
       data: m.slices.map((s) => ({
         name: s.name,
         value: s.value,

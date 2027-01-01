@@ -246,3 +246,44 @@ test('the handles of a selected visual are whole, and its content stays inside',
   expect(frame.querySelector<HTMLElement>('.odx-visual-body')!.style.overflow).toBe('hidden');
   fireEvent.click(frame);
 });
+
+describe('a report in the colours of a company', () => {
+  test('a card writes a value below ten thousand whole, a larger one shortened', async () => {
+    const card = { visualType: 'card', query: roles({ Values: [M('A')] }) };
+    await show(card, [{ 't.A': 2016 }]);
+    await screen.findByText('2016');
+    cleanup();
+    await show(card, [{ 't.A': 38277 }]);
+    await screen.findByText('38.3K');
+  });
+  test('the box of a dropdown has its own colour', async () => {
+    const look = { data: props({ mode: lit("'Dropdown'") }), items: props({ fontColor: solid('#111111'), background: solid('#FFEEDD') }) };
+    await show({ visualType: 'slicer', query: roles({ Values: [C('c')] }), objects: look }, [{ g0: 'x' }]);
+    expect((await screen.findByRole('button', { name: 'c: All' })).style.background).toBe('rgb(255, 238, 221)');
+  });
+  test('a series named by a whole number has its colour, and the legend stands where the file says', async () => {
+    const year = { data: [{ scopeId: { Comparison: { ComparisonKind: 0, Left: C('n').field, Right: { Literal: { Value: '2025L' } } } } }] };
+    await show({
+      visualType: 'lineChart', query: roles({ Category: [C('c')], Y: [M('A')], Series: [C('n')] }),
+      objects: { dataPoint: props({ fill: solid('#A7B4C6') }, year), legend: props({ position: lit("'TopRight'"), labelColor: solid('#64748B') }) },
+    }, [{ g0: 'x', g1: 2025, 't.A': 1 }]);
+    const o = await lastOption();
+    expect(o.series.map((x: any) => x.color)[0]).toBe('#A7B4C6');
+    expect(o.legend).toMatchObject({ top: 0, right: 0, textStyle: { color: '#64748B' } });
+    expect(o.grid.top).toBeGreaterThan(28);
+  });
+  test('the rows of a table take turns in two colours, and the total has its own', async () => {
+    const values = props({ fontColorPrimary: solid('#111111'), backColorPrimary: solid('#FFFFFF'), fontColorSecondary: solid('#222222'), backColorSecondary: solid('#EEEEEE') });
+    const total = props({ fontColor: solid('#000099'), backColor: solid('#DDFFDD') });
+    for (const visual of [
+      { visualType: 'tableEx', query: roles({ Values: [C('c'), M('A')] }), objects: { values, total } },
+      { visualType: 'pivotTable', query: roles({ Rows: [C('c')], Values: [M('A')] }), objects: { values, rowTotal: total } },
+    ]) {
+      await show(visual, [{ g0: 'x', 't.A': 1 }, { g0: 'y', 't.A': 2 }]);
+      const row = async (t: string) => (await screen.findByText(t)).closest('tr')!.style;
+      expect([(await row('x')).background, (await row('y')).background]).toEqual(['rgb(255, 255, 255)', 'rgb(238, 238, 238)']);
+      expect((await row('y')).color).toBe('rgb(34, 34, 34)');
+      cleanup();
+    }
+  });
+});

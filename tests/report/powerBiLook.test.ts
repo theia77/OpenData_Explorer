@@ -54,6 +54,23 @@ describe('the look a Power BI file gives its visuals', () => {
     expect([objectProp(v.objects, 'label', 'size'), objectProp(v.objects, 'label', 'bold')]).toEqual([2, true]);
   });
 
+  test('labels, legends, tables and slicers follow the theme too', async () => {
+    const old = theme.visualStyles;
+    const c = (color: string) => ({ solid: { color } });
+    theme.visualStyles = {
+      '*': { '*': { legend: [{ position: 'TopRight', labelColor: c('#111111') }], subTitle: [{ fontSize: 9 }] } },
+      clusteredBarChart: { '*': { labels: [{ show: true }], valueAxis: [{ show: false }] } },
+      tableEx: { '*': { columnHeaders: [{ backColor: c('#0F2742') }], values: [{ backColorSecondary: c('#F6F8FB') }] } },
+    } as never;
+    try {
+      const bar = await one(visual('a', 'clusteredBarChart'));
+      expect(objectProp(bar.objects, 'legend', 'position')).toBe('TopRight');
+      expect([objectProp(bar.objects, 'labels', 'show'), objectProp(bar.objects, 'valueAxis', 'show')]).toEqual([true, false]);
+      expect(objectProp(bar.vcObjects, 'subTitle', 'fontSize')).toBe(9);
+      const table = await one(visual('a', 'tableEx'));
+      expect([objectProp(table.objects, 'columnHeaders', 'backColor'), objectProp(table.objects, 'values', 'backColorSecondary')]).toEqual(['#0F2742', '#F6F8FB']);
+    } finally { theme.visualStyles = old; }
+  });
   test('the theme decides what a visual leaves open', async () => {
     const chart = await one(visual('a', 'lineChart', { objects: { valueAxis: [{ properties: { showAxisTitle: lit('false') } }] } }));
     expect(objectProp(chart.vcObjects, 'background', 'color')).toBe('#FFFFFF');

@@ -3,6 +3,9 @@ import { Placeholder, Spinner } from './Placeholder';
 import type { VisualProps } from './registry';
 import { fieldFormat, labelFormat, roleItems, useVisualData } from './useVisualData';
 
+/** Left to choose the unit itself, Power BI's card writes smaller values whole. */
+const WHOLE_BELOW = 10_000;
+
 /** A single measure value (the callout) with its field name underneath. BLANK shows as empty text. */
 export function Card(props: VisualProps) {
   const data = useVisualData(props);
@@ -17,7 +20,7 @@ export function Card(props: VisualProps) {
   const v = item ? data.result.rows[0]?.[item.key] ?? null : null;
   let text: string;
   try {
-    text = item ? fmt(v, fieldFormat(project.model, item.field), typeof v === 'number' ? v : 0) : '';
+    text = item ? fmt(v, fieldFormat(project.model, item.field), typeof v === 'number' && (project.dataset || Math.abs(v) >= WHOLE_BELOW) ? v : 0) : '';
   } catch (e) {
     return <Placeholder reason={e instanceof Error ? e.message : String(e)} />;
   }

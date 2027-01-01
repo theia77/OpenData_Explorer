@@ -39,6 +39,8 @@ const COLUMN_TY: Record<DataType, Ty> = {
   int64: 'num', double: 'num', decimal: 'num', string: 'str', boolean: 'bool', dateTime: 'date',
 };
 const AGGREGATES = new Set(['COUNTROWS', 'SUM', 'AVERAGE', 'MEDIAN', 'MIN', 'MAX', 'COUNT', 'COUNTA', 'DISTINCTCOUNT']);
+/** Functions whose rows can be a filter of CALCULATE. */
+const ROW_SETS = new Set(['VALUES', 'FILTER', 'TOPN', 'EXCEPT', 'CALCULATETABLE']);
 const COMPARISONS = new Set(['=', '==', '<>', '<', '<=', '>', '>=']);
 const ITERATORS = new Set(['SUMX', 'AVERAGEX', 'MINX', 'MAXX', 'COUNTX']);
 /** What a formula worked out row by row may call. */
@@ -47,7 +49,7 @@ export const ROW_FUNCTIONS = new Set(['IF', 'SWITCH', 'AND', 'OR', 'ISBLANK', 'C
 const fail = (reason: string): never => { throw new UnsupportedError(reason); };
 
 /** A `VAR`: a value or rows, worked out where it is written. */
-interface Variable { value(): Sql; table(what: string): TableSet }
+interface Variable { value(): Sql; table(what: string): TableSet; isTable: boolean }
 
 /** A table expression: a FROM-able SQL source whose column `names[i]` holds the values of `cols[i]`. */
 interface TableSet { cols: ColKey[]; names: string[]; from: string }
@@ -89,6 +91,8 @@ export class SqlCompiler {
   private measureStack: string[] = [];
   /** The variables in scope. Each is worked out once, in the context it is written in, when something uses it. */
   private vars: ReadonlyMap<number, Variable> = new Map();
+  /** What ALLSELECTED goes back to: the filters around the visual, without its own rows and columns. */
+  private selected: ColFilter[] | string = 'ALLSELECTED outside a visual';
 
   /**
    * `rows`: for the columns and tables made in this app. A blank argument then gives a blank, dates can be compared, and
@@ -169,7 +173,18 @@ export class SqlCompiler {
     return new Map(outer).set(e.id, {
       value: () => (value ??= this.withVars(outer, () => this.expr(e.value, ctx))),
       table: (what) => this.withVars(outer, () => this.tableExpr(e.value, ctx, what)),
+      isTable: this.givesRows(e.value),
     });
+  }
+
+  /** Whether a filter of CALCULATE is a set of rows rather than a condition. */
+  private givesRows(e: DaxExpr): boolean {
+    if (e.k === 'varRef') return this.vars.get(e.id)?.isTable ?? false;
+    return e.k === 'call' && (ROW_SETS.has(e.fn) || e.fn === 'ALLSELECTED');
+  }
+
+  private selectedFilters(): ColFilter[] {
+    return typeof this.selected === 'string' ? fail(this.selected) : this.selected;
   }
 
   private variable(e: Extract<DaxExpr, { k: 'varRef' }>): Variable {
@@ -190,6 +205,7 @@ export class SqlCompiler {
             return value.ty === 'blank' ? value : { sql: `${row}.v`, ty: value.ty };
           },
           table: (what) => this.withVars(outer, () => this.tableExpr(e.value, ctx, what)),
+          isTable: this.givesRows(e.value),
         };
         const body = this.withVars(new Map(outer).set(e.id, own), () => this.expr(e.body, ctx));
         return value && value.ty !== 'blank' ? { sql: `(SELECT ${body.sql} FROM (SELECT ${value.sql} AS v) AS ${row})`, ty: body.ty } : body;
@@ -269,6 +285,7 @@ export class SqlCompiler {
   }
 
   private call(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    if ((fn === 'MIN' || fn === 'MAX') && args.length === 2) return this.lesser(fn, args, ctx);
     if (AGGREGATES.has(fn)) return this.aggregate(fn, args, ctx);
     if (ITERATORS.has(fn)) return this.iterate(fn, args, ctx);
     switch (fn) {
@@ -282,6 +299,14 @@ export class SqlCompiler {
       case 'DIVIDE': return this.divide(args, ctx);
       case 'RANKX': return this.rankx(args, ctx);
       case 'SELECTEDVALUE': return this.selectedValue(args, ctx);
+      case 'HASONEVALUE': {
+        const [c] = this.argList(fn, args, 1, 1);
+        if (c.k !== 'col') return fail(`${fn} over a ${c.k} expression`);
+        const { key } = this.resolveColumn(c.table, c.name);
+        const alias = this.newAlias();
+        return { sql: `(SELECT ${this.distinctCount(key, alias)} = 1 FROM ${this.rowsOf(key.table, ctx, alias, frameSource(this.model, key.table, alias))})`, ty: 'bool' };
+      }
+      case 'DATEDIFF': return this.rowFunction(fn, args, ctx)!;
       case 'RELATED': return this.related(args, ctx);
       case 'USERELATIONSHIP': case 'CROSSFILTER': return fail(fn);
       case 'SWITCH': return this.switchCase(args, ctx);
@@ -324,6 +349,24 @@ export class SqlCompiler {
       return { sql: `CAST(${fn.toLowerCase()}(${this.dayOf(d)}) AS BIGINT)`, ty: 'num' };
     }
     return fail(`function ${fn}`);
+  }
+
+  /** MIN or MAX of two values. A blank counts as 0 (a date: day 0) but stays a blank when it is the one picked. */
+  private lesser(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
+    const xs = this.argList(fn, args, 2, 2).map((a) => this.expr(a, ctx));
+    this.requireTypes(fn, xs, ['num', 'date', 'blank']);
+    const ty = this.unify(fn, xs);
+    const [a, b] = xs.map((x) => `COALESCE(${x.sql}, ${ty === 'date' ? DAY_ZERO : '0'})`);
+    return {
+      sql: `(CASE WHEN ${a} = ${b} THEN COALESCE(${xs[0].sql}, ${xs[1].sql}) WHEN ${a} ${fn === 'MIN' ? '<' : '>'} ${b} THEN ${xs[0].sql} ELSE ${xs[1].sql} END)`,
+      ty,
+    };
+  }
+
+  /** How many values a column has among the rows of `alias`, BLANK being one of them. */
+  private distinctCount(key: ColKey, alias: string): string {
+    const v = `${alias}.${sqlIdent(key.column)}`;
+    return `COUNT(DISTINCT ${isTextColumn(this.model, key) ? `lower(${v})` : v}) + CAST(COUNT(*) > COUNT(${v}) AS BIGINT)`;
   }
 
   /** A date that is never NULL: a blank one counts as day 0, except in this app's own columns, where it stays blank. */
@@ -490,7 +533,7 @@ export class SqlCompiler {
     }
     const alias = this.newAlias();
     const v = `${alias}.${sqlIdent(key.column)}`;
-    const distinct = `COUNT(DISTINCT ${ty === 'str' ? `lower(${v})` : v}) + CAST(COUNT(*) > COUNT(${v}) AS BIGINT)`;
+    const distinct = this.distinctCount(key, alias);
     return {
       sql: `(SELECT CASE WHEN ${distinct} = 1 THEN MIN(${v}) ELSE ${alt.sql} END FROM ${this.rowsOf(key.table, ctx, alias)})`,
       ty,
@@ -567,8 +610,45 @@ export class SqlCompiler {
       }
       case 'VALUES': {
         const [x] = this.argList('VALUES', e.args, 1, 1);
+        if (x.k === 'tableRef') return this.wholeTable(this.resolveTable(x.name), ctx, true);
         if (x.k !== 'col') return fail(`VALUES over a ${x.k} expression`);
         return this.distinctValues([this.resolveColumn(x.table, x.name).key], ctx);
+      }
+      case 'ALLSELECTED': {
+        const [x] = this.argList(e.fn, e.args, 1, 1);
+        const selected: FilterContext = { ...emptyContext(), filters: this.selectedFilters() };
+        if (x.k === 'tableRef') return this.wholeTable(this.resolveTable(x.name), selected, true);
+        if (x.k !== 'col') return fail(`ALLSELECTED over a ${x.k} expression`);
+        return this.distinctValues([this.resolveColumn(x.table, x.name).key], selected);
+      }
+      case 'CALCULATETABLE': {
+        const [body, ...filters] = this.argList(e.fn, e.args, 1, Infinity);
+        return this.tableExpr(body, this.filtered(filters, this.transition(ctx)), e.fn);
+      }
+      case 'EXCEPT': {
+        const [a, b] = this.argList(e.fn, e.args, 2, 2).map((x) => this.tableExpr(x, ctx, e.fn));
+        if (a.cols.length !== 1 || b.cols.length !== 1) return fail('EXCEPT over rows of several columns');
+        const [l, r] = [this.newAlias(), this.newAlias()];
+        const side = (set: TableSet, alias: string) => {
+          const v = `${alias}.${sqlIdent(set.names[0])}`;
+          return isTextColumn(this.model, set.cols[0]) ? `lower(${v})` : v;
+        };
+        return { ...a, from: `(SELECT * FROM ${a.from} AS ${l} WHERE NOT EXISTS (SELECT 1 FROM ${b.from} AS ${r} WHERE ${side(b, r)} IS NOT DISTINCT FROM ${side(a, l)}))` };
+      }
+      case 'TOPN': {
+        const [n, src, by, order] = this.argList(e.fn, e.args, 3, 4);
+        if (n.k !== 'num' || !Number.isSafeInteger(n.v)) return fail('TOPN of anything but a whole number');
+        if (order && !(order.k === 'kw' && ['ASC', 'DESC'].includes(order.v))) return fail('TOPN by several values');
+        const set = this.tableExpr(src, ctx, e.fn);
+        const [alias, scored, ranked] = [this.newAlias(), this.newAlias(), this.newAlias()];
+        const value = this.expr(by, this.bindRow(ctx, set, alias));
+        this.requireTypes(e.fn, [value], ['num', 'blank']);
+        const up = order?.k === 'kw' && order.v === 'ASC';
+        // Rows that tie for the last place all stay. A blank comes just below 0.
+        const rank = `rank() OVER (ORDER BY COALESCE(${scored}.s, 0) ${up ? 'ASC' : 'DESC'}, (${scored}.s IS NULL) ${up ? 'DESC' : 'ASC'})`;
+        const names = set.names.map(sqlIdent);
+        return { ...set, from: `(SELECT ${names.join(', ')} FROM (SELECT ${scored}.*, ${rank} AS r FROM (SELECT ${names.map((x) => `${alias}.${x}`).join(', ')}, `
+          + `${value.sql} AS s FROM ${set.from} AS ${alias}) AS ${scored}) AS ${ranked} WHERE ${ranked}.r <= ${n.v})` };
       }
       case 'FILTER': {
         const [src, cond] = this.argList('FILTER', e.args, 2, 2);
@@ -707,7 +787,9 @@ export class SqlCompiler {
     const culture = this.model.culture.toLowerCase();
     if (culture !== 'en-us' && culture !== 'en') fail(`FORMAT in culture ${this.model.culture}`);
     const x = this.expr(v, ctx);
+    if (x.ty === 'num') return this.formatNumber(x, fmt.v);
     if (x.ty !== 'date' && x.ty !== 'blank') fail(`FORMAT of a ${x.ty} value`);
+    if (x.ty === 'blank') return { sql: "''", ty: 'str' };
     const parts: string[] = [];
     const re = /([dmy])\1*|[ ,\-/.]+/gyi;
     let m: RegExpExecArray | null;
@@ -719,8 +801,21 @@ export class SqlCompiler {
       pos = re.lastIndex;
     }
     if (pos < fmt.v.length || parts.length === 0) fail(`FORMAT string "${fmt.v}"`);
-    if (x.ty === 'blank') return { sql: "''", ty: 'str' };
     return { sql: `(CASE WHEN ${x.sql} IS NULL THEN '' ELSE ${parts.join(' || ')} END)`, ty: 'str' };
+  }
+
+  /** FORMAT(number, "…") for whole numbers and decimals, with thousands separators, a percent sign or a `$` in front. */
+  private formatNumber(x: Sql, fmt: string): Sql {
+    const m = /^(\\?\$)?(#,##0|#,0|0)(\.0+)?(%)?$/.exec(fmt);
+    if (!m) return fail(`FORMAT string "${fmt}"`);
+    const digits = m[3] ? m[3].length - 1 : 0;
+    const r = `${this.newAlias()}`;
+    const text = `format('{:${m[2] === '0' ? '' : ','}.${digits}f}', abs(${r}.v))`;
+    return {
+      sql: `(SELECT CASE WHEN ${r}.v IS NULL THEN '' ELSE (CASE WHEN ${r}.v < 0 THEN '-' ELSE '' END) || ${sqlString(m[1] ? '$' : '')} || ${text} || ${sqlString(m[4] ?? '')} END `
+        + `FROM (SELECT round(CAST(${x.sql} AS DOUBLE)${m[4] ? ' * 100' : ''}, ${digits}) AS v) AS ${r})`,
+      ty: 'str',
+    };
   }
 
   private aggregate(fn: string, args: (DaxExpr | null)[], ctx: FilterContext): Sql {
@@ -731,7 +826,7 @@ export class SqlCompiler {
     let inner: string;
     let ty: Ty = 'num';
     if (fn === 'COUNTROWS') {
-      if (arg.k !== 'tableRef') return fail(`COUNTROWS over a ${arg.k} expression`);
+      if (arg.k !== 'tableRef') return { sql: `NULLIF((SELECT COUNT(*) FROM ${this.tableExpr(arg, ctx, fn).from} AS ${alias}), 0)`, ty: 'num' };
       table = this.resolveTable(arg.name);
       inner = 'COUNT(*)';
     } else {
@@ -760,11 +855,16 @@ export class SqlCompiler {
 
   private calculate(args: (DaxExpr | null)[], ctx: FilterContext): Sql {
     const body = args[0] ?? fail('CALCULATE without an expression');
+    return this.expr(body, this.filtered(args.slice(1), ctx));
+  }
+
+  /** ctx as the filter arguments of CALCULATE change it. */
+  private filtered(args: (DaxExpr | null)[], ctx: FilterContext): FilterContext {
     const removals: ((k: ColKey) => boolean)[] = [];
     const additions: ColFilter[] = [];
     // The columns each filter argument removes or overrides, for the valueFilterBehavior check below.
     const targets: { what: string; covers: (k: ColKey) => boolean; whole?: boolean }[] = [];
-    for (const arg of args.slice(1)) {
+    for (const arg of args) {
       if (!arg) fail('CALCULATE filter argument is empty');
       const a = arg!;
       if (a.k === 'call' && (a.fn === 'ALL' || a.fn === 'REMOVEFILTERS')) {
@@ -775,12 +875,33 @@ export class SqlCompiler {
         const t = this.allExceptTarget(a.args);
         removals.push(t.covers);
         targets.push({ what: a.fn, ...t });
+      } else if (a.k === 'call' && a.fn === 'ALLSELECTED') {
+        const t = a.args.length ? this.allTarget(a.fn, a.args) : { covers: () => true, whole: true };
+        removals.push(t.covers);
+        targets.push({ what: a.fn, ...t });
+        additions.push(...this.selectedFilters().filter((f) => t.covers(f.col)));
+      } else if (this.givesRows(a)) {
+        const set = this.tableExpr(a, ctx, 'CALCULATE filter');
+        if (set.cols.length !== 1) fail('CALCULATE filter by rows of several columns');
+        const [col] = set.cols;
+        removals.push((k) => sameCol(k, col));
+        targets.push({ what: 'filter', covers: (k) => sameCol(k, col) });
+        const alias = this.newAlias();
+        const same = (v: string) => (isTextColumn(this.model, col) ? `lower(${v})` : v);
+        const v = same(`${alias}.${sqlIdent(set.names[0])}`);
+        // IN is quicker than EXISTS; a blank among the rows keeps the blank ones.
+        additions.push({ col, sql: (c) => `(COALESCE(${same(c)} IN (SELECT ${v} FROM ${set.from} AS ${alias}), FALSE) `
+          + `OR (${c} IS NULL AND EXISTS (SELECT 1 FROM ${set.from} AS ${alias} WHERE ${v} IS NULL)))` });
       } else if (a.k === 'call' && a.fn === 'KEEPFILTERS') {
         if (a.args.length !== 1 || !a.args[0]) fail('CALCULATE filter KEEPFILTERS expects one argument');
         // KEEPFILTERS only intersects with the context: it removes no filter, so it is not a target.
         additions.push(this.booleanFilter(a.args[0]!));
       } else if (a.k === 'call' && DATE_SETS.has(a.fn)) {
-        const { key, sql } = dateSet(a, (c) => this.visibleDays(c, ctx), () => this.newAlias());
+        const { key, sql } = dateSet(a, (c) => this.visibleDays(c, ctx), () => this.newAlias(), (x) => {
+          const d = this.expr(x, ctx);
+          this.requireTypes(a.fn, [d], ['date']);
+          return d.sql;
+        });
         // The days replace every filter on the date table, not only those on its date column.
         const covers = (k: ColKey) => sameTable(k.table, key.table);
         removals.push(covers);
@@ -815,7 +936,7 @@ export class SqlCompiler {
     }
     const inner = removeWhere(ctx, (k) => removals.some((r) => r(k)));
     inner.filters = [...inner.filters, ...additions];
-    return this.expr(body, inner);
+    return inner;
   }
 
   /**
@@ -1080,6 +1201,7 @@ export class SqlCompiler {
       fail('columns from unrelated tables');
     }
     const ctx: FilterContext = { filters, groups, rowVars: new Map() };
+    this.selected = q.measureFilters.length ? 'ALLSELECTED in a visual filtered by a measure' : filters;
 
     const measureTypes = new Map<string, Ty>();
     const select = [

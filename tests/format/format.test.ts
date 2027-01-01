@@ -97,10 +97,7 @@ describe('formatWithUnits', () => {
 });
 
 describe('formatWithUnits with literal text', () => {
-  test('scaledFormatsWithPrefixSuffixOrPercentAreUnsupported', () => {
-    expect(() => formatWithUnits(1.5e6, '\\$#,0.00', 'M', undefined, 'indian', 0)).toThrow(/Unsupported/);
-    expect(() => formatWithUnits(1.5e6, '"$"#,0', 'auto', undefined, 'indian', 1.5e6)).toThrow(/Unsupported/);
-    expect(() => formatWithUnits(1.5e6, '$#,0', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
+  test('scaledFormatsWithSuffixOrPercentAreUnsupported', () => {
     expect(() => formatWithUnits(2500, '0.0%', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
     expect(() => formatWithUnits(2500, '#,0 "parcels"', 'K', undefined, 'indian', 0)).toThrow(/Unsupported/);
     expect(formatWithUnits(null, '0.0%', 'K', undefined, 'indian', 0)).toBe(''); // BLANK shows as nothing
@@ -209,4 +206,19 @@ test('datesTakePowerBiDateFormats', async () => {
   expect(formatDateText('2024-03-09T13:45:00', 'hh:mm')).toBeUndefined();
   expect(formatValue('2024-03-09T00:00:00', 'General Date', 'international')).toBe('2024-03-09T00:00:00');
   expect(formatValue('Tea', 'mmm yyyy', 'international')).toBe('Tea');
+});
+
+describe('formatWithUnits with a currency, as Power BI writes it', () => {
+  const money = '\\$#,0;(\\$#,0);\\$#,0';
+  const f = (v: number, fmt: string, unit: 'K' | 'M' | 'auto', d?: number) => formatWithUnits(v, fmt, unit, d, 'international', v);
+  test('the words of the format stay around the shortened number', () => {
+    expect(f(2687958, money, 'M', 1)).toBe('$2.7M');
+    expect(f(959163, money, 'K', 0)).toBe('$959K');
+    expect(f(-1234567, money, 'auto')).toBe('($1.2M)');
+    expect(f(1234567, 'R$ #,##0.00; (R$ #,##0.00); R$ 0.00', 'auto')).toBe('R$ 1.2M');
+    expect(f(-1234567, '\\$#,0', 'auto')).toBe('-$1.2M');
+  });
+  test('a percent is still refused', () => {
+    expect(() => f(1234567, '0.0%', 'auto')).toThrow('Unsupported number format');
+  });
 });

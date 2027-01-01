@@ -104,4 +104,58 @@ describe('DAX of real projects', () => {
     expect([Number(r[0].n), r[0].a, r[0].b]).toEqual([366, true, true]);
     expect(await e.query(`SELECT "Month" AS m, "Quarter" AS q FROM cal WHERE "Date" = TIMESTAMP '2024-08-15'`)).toEqual([{ m: 'August', q: 'Qtr 3' }]);
   });
+  // The values below are Power BI's own answers to the same formulas.
+  test('the smaller and the larger of two values: a blank counts as 0', async () => {
+    expect(await value('MIN(3, BLANK())')).toBe(null);
+    expect(await value('MAX(3, BLANK())')).toBe('3');
+    expect(await value('MIN(BLANK(), 0)')).toBe('0');
+    expect(await value('MIN(MAX(d[Date]), DATE(2024, 3, 1))')).toBe('2024-03-01');
+  });
+  test('whether a column has one value left', async () => {
+    const one = 'IF(HASONEVALUE(s[shop]), 1, 2)';
+    expect(await value(one)).toBe('2');
+    expect(await value(one, [is('s', 'shop', 'A')])).toBe('1');
+    expect(await value(one, [is('s', 'shop', 'nobody')])).toBe('2');
+  });
+  test('rows of a table formula are counted', async () => {
+    expect(await value('COUNTROWS(FILTER(s, s[v] > 10))')).toBe('3');
+    expect(await value('COUNTROWS(FILTER(s, s[v] > 999))')).toBe(null);
+    expect(await value('VAR small = CALCULATETABLE(VALUES(s[shop]), s[v] < 15) RETURN COUNTROWS(EXCEPT(VALUES(s[shop]), small))')).toBe('1');
+    expect(await value('SUMX(VALUES(s), s[v])')).toBe('331');
+  });
+  test('days counted back from a date: from a month\'s last day, whole months', async () => {
+    const first = (from: string, n: string) => value(`CALCULATE(MIN(d[Date]), DATESINPERIOD(d[Date], ${from}, ${n}))`);
+    expect(await first('DATE(2024, 4, 30)', '-1, MONTH')).toBe('2024-04-01');
+    expect(await first('DATE(2024, 4, 30)', '-2, MONTH')).toBe('2024-03-01');
+    expect(await first('DATE(2024, 4, 15)', '-1, MONTH')).toBe('2024-03-16');
+    expect(await first('DATE(2024, 4, 15)', '-10, DAY')).toBe('2024-04-06');
+    expect(await value('CALCULATE(MAX(d[Date]), DATESINPERIOD(d[Date], DATE(2024, 2, 29), 1, MONTH))')).toBe('2024-03-30');
+    expect(await value('CALCULATE([V], DATESINPERIOD(d[Date], MAX(d[Date]), -1, MONTH))', [is('d', 'ym', '2024-03')])).toBe('300');
+  });
+  test('the largest rows as a filter', async () => {
+    expect(await value('CALCULATE([V], TOPN(1, VALUES(s[shop]), [V], DESC))')).toBe('220');
+    expect(await value('VAR least = TOPN(1, VALUES(s[shop]), [V], ASC) RETURN CALCULATE([V], least)')).toBe('111');
+    expect(await value('CALCULATE([V], FILTER(s, s[v] > 10))')).toMatch(/rows of several columns/);
+  });
+  test('ALLSELECTED: what the page leaves, whatever the row of the visual', async () => {
+    const share = { groupBy: [{ table: 's', column: 'shop' }], orderBy: [{ key: 'g0', dir: 'asc' as const }], measures: [
+      { key: 'a', expr: parseDax('DIVIDE([V], CALCULATE([V], ALLSELECTED(s)))') },
+      { key: 'r', expr: parseDax('RANKX(ALLSELECTED(s[shop]), [V], , DESC, DENSE)') },
+    ] };
+    expect((await rows({ ...share, filters: [is('d', 'ym', '2024-02')] })).map((r) => [r.g0, Number(r.a), Number(r.r)])).toEqual([['A', 10 / 30, 2], ['B', 20 / 30, 1]]);
+    expect((await rows({ ...share, filters: [is('s', 'shop', 'A')] })).map((r) => [r.g0, Number(r.a), Number(r.r)])).toEqual([['A', 1, 1]]);
+    // A visual's filter on a measure narrows it too, which is not worked out.
+    await expect(rows({ ...share, measureFilters: [{ key: 'a', cond: (v) => `${v} > 0` }] })).rejects.toThrow('ALLSELECTED');
+  });
+  test('numbers and days in a text', async () => {
+    const f = (v: string, fmt: string) => value(`FORMAT(${v}, "${fmt}")`);
+    expect(await f('1234567.5', '\\$#,0')).toBe('$1,234,568');
+    expect(await f('-0.1234', '0.0%')).toBe('-12.3%');
+    expect(await f('BLANK()', '0.0%')).toBe('');
+    expect(await f('0.5', '#,0.00')).toBe('0.50');
+    expect(await f('-0.0001', '0.0%')).toBe('0.0%');
+    expect(await f('2.5', '0')).toBe('3');
+    expect(await f('1', '0;(0)')).toMatch(/FORMAT string/);
+    expect(await value('DATEDIFF(DATE(2025, 3, 1), DATE(2025, 1, 1), DAY)')).toBe('-59');
+  });
 });

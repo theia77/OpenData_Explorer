@@ -130,7 +130,9 @@ const selectorOf = (key: SeriesKey): Json => ('measure' in key ? { metadata: key
   } } }],
 });
 
-const sameSelector = (entry: Json, key: SeriesKey) => JSON.stringify(entry?.selector) === JSON.stringify(selectorOf(key));
+/** Power BI writes a whole number as 2025L, this app as 2025D. */
+const asWritten = (selector: Json) => JSON.stringify(selector)?.replace(/"Value":"(-?\d+)L"/g, '"Value":"$1D"');
+const sameSelector = (entry: Json, key: SeriesKey) => asWritten(entry?.selector) === asWritten(selectorOf(key));
 
 export function seriesColorOf(objects: Record<string, unknown>, key: SeriesKey): string | undefined {
   const entry = ((objects.dataPoint as Json[] | undefined) ?? []).find((e) => sameSelector(e, key));

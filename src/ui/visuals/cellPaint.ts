@@ -3,7 +3,21 @@ import { barsOf, barSpan, colourFor, paintOf, rangeOfValues, type Range } from '
 import { sameFieldRef } from '../../builder/report';
 import type { RoleItem } from '../../query/visualQuery';
 import type { FieldRef, Literal, Visual } from '../../report/types';
+import { strProp } from '../theme';
 import { onColour } from './Stacked';
+
+/** The colours of a row of a table or matrix: two that take turns, where the file has them. */
+export function rowLook(objs: Record<string, unknown>, i: number): CSSProperties {
+  const turn = i % 2 ? 'Secondary' : 'Primary';
+  const [color, background] = [strProp(objs, 'values', `fontColor${turn}`), strProp(objs, 'values', `backColor${turn}`)];
+  return { ...(color ? { color } : {}), ...(background ? { background } : {}) };
+}
+
+/** The colours of a total. */
+export function totalLook(objs: Record<string, unknown>, obj: 'total' | 'rowTotal'): CSSProperties {
+  const [color, background] = [strProp(objs, obj, 'fontColor'), strProp(objs, obj, 'backColor')];
+  return { fontWeight: 'bold', ...(color ? { color } : {}), ...(background ? { background } : {}) };
+}
 
 /** The ranges of a table's columns, by key: what the lowest and highest colours stand for. */
 export type Ranges = Map<string, Range | undefined>;
