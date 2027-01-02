@@ -1,5 +1,6 @@
-// Does the app work in Safari? Drives the built site (dist/) through opening files, drawing every kind of visual, saving and exporting.
+// Does the app work in Safari, and in Chrome and Firefox on Linux? Drives the built site (dist/) through opening files, drawing every kind of visual, saving and exporting.
 //   node scripts/safari/check.mjs mac|iphone|ipad   on a Mac, with `sudo safaridriver --enable` done and, for the last two, a simulator started
+//   node scripts/safari/check.mjs firefox           where Firefox and geckodriver are, such as GitHub's Linux machines
 //   node scripts/safari/check.mjs chrome            on any computer, to try this script itself (CHROME: where Chrome is)
 // A further word runs half of it: `use` (one page, everything in it) or `fresh` (the page read anew, again and again); or the name of one part of `fresh`, such as `Back`.
 // Every finding is one line; on GitHub it is also a note on the run. Pictures and exported files go to safari-out/.
@@ -33,28 +34,31 @@ if (on === 'chrome') {
   while (!t) { try { t = await connect(9395); } catch { await wait(200); } }
   await t.send('Page.enable');
   await t.send('Page.navigate', { url: `http://localhost:${PORT}/` });
+  say(true, `${(await t.send('Browser.getVersion')).product} on ${process.platform}`);
   run = (js) => t.run(`(async()=>(${js}))()`);
   picture = async () => (await t.send('Page.captureScreenshot', { format: 'png' })).data;
 } else {
-  child = spawn('safaridriver', ['-p', String(DRIVER)], { stdio: 'inherit' });
+  const firefox = on === 'firefox';
+  child = spawn(firefox ? 'geckodriver' : 'safaridriver', ['-p', String(DRIVER)], { stdio: 'inherit' });
   const call = async (method, path, body) => {
     const r = await fetch(`http://localhost:${DRIVER}${path}`, { method, ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
     const { value } = await r.json();
     if (value?.error) throw new Error(`${value.error}: ${value.message}`);
     return value;
   };
-  const wanted = on === 'mac' ? { browserName: 'safari' }
+  const wanted = firefox ? { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'] } }
+    : on === 'mac' ? { browserName: 'safari' }
     : { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceType': phone ? 'iPhone' : 'iPad' };
   let session;
   for (let i = 0; !session; i++) {
-    try { session = await call('POST', '/session', { capabilities: { alwaysMatch: wanted } }); } catch (e) { if (i > 30) { say(false, `Safari did not start, so nothing was checked: ${e.message}`); child.kill(); process.exit(1); } await wait(5000); }
+    try { session = await call('POST', '/session', { capabilities: { alwaysMatch: wanted } }); } catch (e) { if (i > 30) { say(false, `The browser did not start, so nothing was checked: ${e.message}`); child.kill(); process.exit(1); } await wait(5000); }
   }
   const s = `/session/${session.sessionId}`;
   stop = () => call('DELETE', s);
   await call('POST', `${s}/timeouts`, { script: 240_000, pageLoad: 120_000 });
-  if (on === 'mac') await call('POST', `${s}/window/rect`, { x: 0, y: 0, width: 1440, height: 900 });
+  if (on === 'mac' || firefox) await call('POST', `${s}/window/rect`, { x: 0, y: 0, width: 1440, height: 900 });
   await call('POST', `${s}/url`, { url: `http://localhost:${PORT}/` });
-  say(true, `Safari ${session.capabilities.browserVersion ?? '?'} on ${session.capabilities.platformName ?? '?'} ${session.capabilities['safari:platformVersion'] ?? ''}`);
+  say(true, `${session.capabilities.browserName} ${session.capabilities.browserVersion ?? '?'} on ${session.capabilities.platformName ?? '?'} ${session.capabilities['safari:platformVersion'] ?? ''}`);
   run = async (js) => {
     const { v, e } = await call('POST', `${s}/execute/async`, { args: [], script: `const done=arguments[arguments.length-1];(async()=>(${js}))().then((v)=>done({v:v??null}),(e)=>done({e:String(e)+' '+String(e&&e.stack||'').slice(0,300)}))` });
     if (e) throw new Error(e);
